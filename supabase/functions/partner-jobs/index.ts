@@ -1,0 +1,51 @@
+import { AuthError, error, handleOptions, jobDto, json, partnerContext } from "../_shared/partner.ts";
+
+Deno.serve(async (request) => {
+  const options = handleOptions(request);
+  if (options) return options;
+
+  try {
+    const { db, worker } = await partnerContext(request);
+    const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
+
+    const rejections = await db.from("worker_job_rejections").select("jobId").eq("workerId", worker.id);
+    const rejectedIds = new Set((rejections.data ?? []).map((item) => item.jobId));
+
+    const requestQuery = await db
+      .from("jobs")
+      .select("*, customer:users!jobs_customerId_fkey(*)")
+      .is("workerId", null)
+      .eq("status", "PENDING")
+      .order("createdAt", { ascending: false })
+      .limit(20);
+
+    const assignedQuery = await db
+      .from("jobs")
+      .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
+      .eq("workerId", worker.id)
+      .order("createdAt", { ascending: false })
+      .limit(50);
+
+    if (requestQuery.error) throw requestQuery.error;
+    if (assignedQuery.error) throw assignedQuery.error;
+
+    const requests = approved ? (requestQuery.data ?? [])
+      .filter((job) => !rejectedIds.has(job.id))
+      .map((job) => jobDto(job, job.customer, null)) : [];
+
+    const active: unknown[] = [];
+    const completed: unknown[] = [];
+
+    for (const job of assignedQuery.data ?? []) {
+      const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
+      const dto = jobDto(job, job.customer, assignment);
+      if (dto.status === "COMPLETED") completed.push(dto);
+      else if (dto.status !== "REJECTED") active.push(dto);
+    }
+
+    return json({ requests, active, upcoming: [], completed });
+  } catch (cause) {
+    if (cause instanceof AuthError) return error(cause.message, 401);
+    return error(cause instanceof Error ? cause.message : "Jobs request failed", 500);
+  }
+});

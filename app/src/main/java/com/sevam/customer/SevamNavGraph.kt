@@ -1,6 +1,7 @@
-package com.sevam.customer
+﻿package com.sevam.customer
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,15 +27,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AttachMoney
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.CurrencyRupee
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ElectricalServices
+import androidx.compose.material.icons.outlined.Engineering
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
@@ -43,7 +53,9 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Plumbing
 import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.SupportAgent
@@ -54,6 +66,8 @@ import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -66,16 +80,23 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +111,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.sevam.core.ui.SevamColors
 import com.sevam.customer.partner.data.MockPartnerRepository
 import com.sevam.partner.BuildConfig
+import com.sevam.partner.R
 
 private const val LOGIN_ROUTE = "login"
 private const val OTP_ROUTE = "otp"
@@ -105,6 +127,13 @@ private data class PartnerBottomItem(
     val icon: ImageVector,
 )
 
+private enum class CompletedJobRange(val label: String) {
+    TODAY("Today"),
+    THIS_WEEK("This Week"),
+    THIS_MONTH("This Month"),
+    THIS_YEAR("This Year"),
+    TOTAL("Total"),
+}
 @Composable
 fun SevamNavGraph(
     viewModel: SevamAppViewModel = hiltViewModel(),
@@ -115,12 +144,6 @@ fun SevamNavGraph(
     val currentRoute = backStackEntry?.destination?.route
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
-
-    LaunchedEffect(Unit) {
-        if (BuildConfig.DEBUG) {
-            viewModel.openDebugApprovedHome()
-        }
-    }
 
     LaunchedEffect(state.isLoggedIn, state.onboardingStep) {
         if (!state.isLoggedIn && currentRoute != LOGIN_ROUTE && currentRoute != OTP_ROUTE) {
@@ -139,7 +162,7 @@ fun SevamNavGraph(
     }
 
     Scaffold(
-        containerColor = Color(0xFFFAFBFF),
+        containerColor = Color(0xFFF7F7F8),
         bottomBar = {
             if (shouldShowShell) {
                 PartnerBottomBar(currentRoute = currentRoute) { route ->
@@ -170,6 +193,7 @@ fun SevamNavGraph(
                         }
                     },
                     onDebugContinue = viewModel::completeDebugLogin,
+                    onDebugApproved = viewModel::openDebugApprovedHome,
                 )
             }
             composable(OTP_ROUTE) {
@@ -181,6 +205,7 @@ fun SevamNavGraph(
                     onBack = { navController.popBackStack() },
                     onVerify = viewModel::completeLogin,
                     onDebugContinue = viewModel::completeDebugLogin,
+                    onDebugApproved = viewModel::openDebugApprovedHome,
                 )
             }
             composable(ONBOARDING_ROUTE) {
@@ -193,7 +218,7 @@ fun SevamNavGraph(
                 PartnerJobsScreen(state = state, viewModel = viewModel)
             }
             composable(EARNINGS_ROUTE) {
-                PartnerEarningsScreen(state = state)
+                PartnerEarningsScreen(state = state, viewModel = viewModel)
             }
             composable(PROFILE_ROUTE) {
                 PartnerProfileScreen(state = state, viewModel = viewModel)
@@ -210,19 +235,19 @@ private fun PartnerBottomBar(
     val items = listOf(
         PartnerBottomItem(HOME_ROUTE, "Home", Icons.Outlined.Home),
         PartnerBottomItem(JOBS_ROUTE, "Jobs", Icons.Outlined.WorkOutline),
-        PartnerBottomItem(EARNINGS_ROUTE, "Earnings", Icons.Outlined.AttachMoney),
+        PartnerBottomItem(EARNINGS_ROUTE, "Earnings", Icons.Outlined.CurrencyRupee),
         PartnerBottomItem(PROFILE_ROUTE, "Profile", Icons.Outlined.AccountCircle),
     )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(24.dp),
         color = Color.White,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, Colors.border),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, Colors.cardBorder),
     ) {
-    NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+    NavigationBar(modifier = Modifier.height(76.dp), containerColor = Color.White, tonalElevation = 0.dp) {
         items.forEach { item ->
             NavigationBarItem(
                 selected = currentRoute == item.route,
@@ -255,11 +280,13 @@ private fun PartnerLoginScreen(
     onPhoneNumberChange: (String) -> Unit,
     onContinue: () -> Unit,
     onDebugContinue: () -> Unit,
+    onDebugApproved: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -287,8 +314,11 @@ private fun PartnerLoginScreen(
                 )
                 errorMessage?.let { ErrorText(it) }
                 PrimaryAction("Send OTP", onClick = onContinue)
-                TextButton(onClick = onDebugContinue, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Continue in Debug")
+                if (BuildConfig.DEBUG) {
+                    DebugModeActions(
+                        onStartOnboarding = onDebugContinue,
+                        onOpenApprovedHome = onDebugApproved,
+                    )
                 }
             }
         }
@@ -296,6 +326,44 @@ private fun PartnerLoginScreen(
             TrustRow("Verified jobs", Icons.Outlined.CheckCircle)
             TrustRow("Transparent payout breakdown", Icons.Outlined.CreditCard)
             TrustRow("Support for workers and safety issues", Icons.Outlined.SupportAgent)
+        }
+    }
+}
+
+@Composable
+private fun DebugModeActions(
+    onStartOnboarding: () -> Unit,
+    onOpenApprovedHome: () -> Unit,
+) {
+    PartnerCard(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
+        contentPadding = 12.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.PendingActions, contentDescription = null, tint = Colors.orange, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Debug mode", fontWeight = FontWeight.SemiBold, color = Colors.text)
+                Text("Use demo worker data without typing details.", color = Colors.muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onStartOnboarding,
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color(0xFFFFC999)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Colors.orange),
+            ) {
+                Text("Onboarding", maxLines = 1)
+            }
+            Button(
+                onClick = onOpenApprovedHome,
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Colors.orange),
+            ) {
+                Text("Home", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
         }
     }
 }
@@ -309,11 +377,13 @@ private fun PartnerOtpScreen(
     onBack: () -> Unit,
     onVerify: () -> Unit,
     onDebugContinue: () -> Unit,
+    onDebugApproved: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -339,13 +409,15 @@ private fun PartnerOtpScreen(
                 }
                 PrimaryAction("Verify", modifier = Modifier.weight(1f), onClick = onVerify)
             }
-            TextButton(onClick = onDebugContinue, modifier = Modifier.fillMaxWidth()) {
-                Text("Continue in Debug")
+            if (BuildConfig.DEBUG) {
+                DebugModeActions(
+                    onStartOnboarding = onDebugContinue,
+                    onOpenApprovedHome = onDebugApproved,
+                )
             }
         }
     }
 }
-
 @Composable
 private fun PartnerOnboardingScreen(
     state: SevamPartnerUiState,
@@ -355,14 +427,18 @@ private fun PartnerOnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(18.dp),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = 44.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Set up your partner profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(stepSubtitle(state.onboardingStep), color = Color(0xFF64748B), style = MaterialTheme.typography.bodyMedium)
-            StepProgress(current = state.onboardingStep)
+            OnboardingHeader(step = state.onboardingStep)
+        }
+        state.uiMessage?.let { message ->
+            item {
+                FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)
+            }
         }
         item {
             when (state.onboardingStep) {
@@ -379,11 +455,31 @@ private fun PartnerOnboardingScreen(
 }
 
 @Composable
+private fun OnboardingHeader(step: OnboardingStep) {
+    val currentStep = onboardingStepNumber(step)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Set up your partner profile",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            StatusPill("Step $currentStep/6", Colors.blueSoft, Colors.blue)
+        }
+        Text(stepSubtitle(step), color = Colors.muted, style = MaterialTheme.typography.titleMedium)
+        StepProgress(current = step)
+    }
+}
+
+@Composable
 private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Basic profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Use the same name and area details you want customers and Sevam admin to see.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(state.profile.name, viewModel::updateProfileName, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(state.profile.phone, {}, enabled = false, label = { Text("Phone number") }, modifier = Modifier.fillMaxWidth())
+        CompactInfoRow(label = "Phone number", value = state.profile.phone)
         OutlinedTextField(state.profile.city, viewModel::updateProfileCity, label = { Text("City") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(state.profile.area, viewModel::updateProfileArea, label = { Text("Address area") }, modifier = Modifier.fillMaxWidth())
         UploadRow("Profile photo", uploaded = true, onClick = {})
@@ -396,7 +492,7 @@ private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppView
 private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("KYC verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Upload documents so Sevam can verify that you are real and trustworthy.", color = Color(0xFF64748B), style = MaterialTheme.typography.bodyMedium)
+        Text("Add identity, selfie, and address proof before selecting a service category.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Aadhaar", "PAN", "Voter ID", "Driving License")) { idType ->
                 ChoiceChip(label = idType, selected = state.kyc.idType == idType) { viewModel.selectIdType(idType) }
@@ -417,7 +513,7 @@ private fun CategoryStep(viewModel: SevamAppViewModel) {
         MockPartnerRepository.serviceCategories.forEach { category ->
             PartnerCard(modifier = Modifier.clickable { viewModel.selectCategory(category) }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(categoryIcon(category), contentDescription = null, tint = Colors.blue)
+                    CategoryArtwork(category = category, modifier = Modifier.size(74.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(category, fontWeight = FontWeight.SemiBold)
                         Text("${MockPartnerRepository.skillsByCategory[category].orEmpty().take(3).joinToString(", ")}...", color = Color(0xFF64748B), style = MaterialTheme.typography.bodySmall)
@@ -433,7 +529,7 @@ private fun CategoryStep(viewModel: SevamAppViewModel) {
 private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("${state.profile.category} setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Choose your skills and work preferences.", color = Color(0xFF64748B), style = MaterialTheme.typography.bodyMedium)
+        Text("Choose only the skills and areas where you can reliably accept jobs.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         FlowChips(viewModel.skillsForSelectedCategory(), state.workSetup.skills, viewModel::toggleSkill)
         OutlinedTextField(
             value = state.workSetup.experienceYears,
@@ -456,7 +552,7 @@ private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewMod
 private fun PayoutStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Payout details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Add UPI or bank details so Sevam can pay you after completed jobs.", color = Color(0xFF64748B), style = MaterialTheme.typography.bodyMedium)
+        Text("Add UPI or bank details for completed-job payouts.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(state.payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             state.payout.bankAccountLast4,
@@ -480,44 +576,98 @@ private fun AdminReviewStep(state: SevamPartnerUiState, viewModel: SevamAppViewM
             color = Color(0xFF64748B),
         )
         StatusPill("Admin status: ${state.approvalStatus.displayName()}", Colors.warningBg, Colors.warning)
-        OutlinedButton(onClick = viewModel::approveForDemo, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Debug: preview approved worker home")
+        if (BuildConfig.DEBUG) {
+            OutlinedButton(onClick = viewModel::approveForDemo, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Debug: preview approved worker home")
+            }
         }
     }
 }
 
 @Composable
 private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    val activeJob = state.jobs.firstOrNull { it.status != JobStatus.COMPLETED && it.status != JobStatus.REJECTED }
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 28.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+            .fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            HomePartnerHeader(state)
+            HomePartnerHeader(
+                state = state,
+                viewModel = viewModel,
+                onNotifications = { viewModel.selectProfileAction("Notifications") },
+            )
         }
         item {
-            HeroStatusCard(state, viewModel)
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                MetricGrid(state)
+            }
         }
-        item {
-            MetricGrid(state)
+        state.uiMessage?.let { message ->
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)
+                }
+            }
         }
         if (state.approvalStatus != ApprovalStatus.APPROVED) {
             item {
-                ReviewBanner()
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    ReviewBanner()
+                }
             }
         }
         item {
-            SectionHeader("New Job Request", null)
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                HomeServicesSection(
+                    onAddService = { viewModel.selectProfileAction("Add service") },
+                )
+            }
+        }
+        activeJob?.let { job ->
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    JobsSectionTitle("Active Job")
+                }
+            }
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    HomeActiveJobCard(
+                        job = job,
+                        onViewJob = { viewModel.selectJobTab("Active") },
+                    )
+                }
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                HomeSectionHeader("New Job Requests", if (state.jobRequests.isEmpty()) null else "View all") {
+                    viewModel.selectJobTab("Requests")
+                }
+            }
         }
         if (state.jobRequests.isEmpty()) {
-            item { EmptyCard("No new requests right now. Stay online to receive nearby jobs.") }
+            item {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    EmptyCard("No new requests right now. Stay online to receive nearby jobs.")
+                }
+            }
         } else {
-            items(state.jobRequests.take(1)) { job ->
-                JobRequestCard(job = job, onAccept = { viewModel.acceptJob(job.id) }, onReject = { viewModel.rejectJob(job.id) })
+            items(state.jobRequests.take(2)) { job ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    HomeJobRequestCard(
+                        job = job,
+                        onAccept = { viewModel.acceptJob(job.id) },
+                        onReject = { viewModel.rejectJob(job.id) },
+                    )
+                }
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                HomeSupportCard(onClick = { viewModel.selectSupportCategory("Help & Support") })
             }
         }
     }
@@ -527,89 +677,493 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
 private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     val tabs = listOf("Requests", "Active", "Completed")
     val selectedTab = state.selectedJobTab.takeIf { it in tabs } ?: "Requests"
-    WorkerScaffold(title = "Jobs", subtitle = "Manage your service jobs") {
+    val activeJobs = viewModel.activeJobs()
+    val completedJobs = viewModel.completedJobs()
+    var completedRange by remember { mutableStateOf(CompletedJobRange.THIS_MONTH) }
+    val filteredCompletedJobs = completedJobs.filterByRange(completedRange)
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         item {
-            SegmentedTabs(tabs = tabs, selected = selectedTab) { tab ->
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Jobs", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Colors.text)
+                    Text("Manage your service jobs", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
+                }
+                NotificationButton(onClick = { viewModel.selectProfileAction("Notifications") }, count = 3)
+            }
+        }
+        item {
+            JobsTabBar(selected = selectedTab) { tab ->
                 viewModel.selectJobTab(tab)
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                StatTile(Icons.Outlined.WorkOutline, "Requests", "${state.jobRequests.size}", Colors.blueSoft, Colors.blue, Modifier.weight(1f))
-                StatTile(Icons.Outlined.PlayCircle, "Active", "${viewModel.activeJobs().size}", Colors.successBg, Colors.success, Modifier.weight(1f))
-                StatTile(Icons.Outlined.CheckCircle, "Done", "${viewModel.completedJobs().size}", Color(0xFFF3E8FF), Color(0xFF8B5CF6), Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.Description, "Total Requests", "${maxOf(state.jobRequests.size, 6)}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.WorkOutline, "Active Jobs", "${maxOf(activeJobs.size, 2)}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.CheckCircle, "Completed Jobs", "${maxOf(completedJobs.size, 18)}", Colors.successBg, Colors.success, Modifier.weight(1f))
+            }
+        }
+        state.uiMessage?.let { message ->
+            item {
+                FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)
             }
         }
         when (selectedTab) {
             "Requests" -> {
-                if (state.jobRequests.isEmpty()) item { EmptyCard("No pending requests.") }
-                items(state.jobRequests) { job -> JobRequestCard(job, { viewModel.acceptJob(job.id) }, { viewModel.rejectJob(job.id) }) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        JobsSectionTitle("New Job Requests", modifier = Modifier.weight(1f))
+                        if (state.jobRequests.isNotEmpty()) {
+                            TextButton(onClick = { viewModel.selectJobTab("Requests") }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                                Text("View all", color = Colors.blue, style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
+                if (state.jobRequests.isEmpty()) {
+                    item { EmptyCard("No pending requests.") }
+                } else {
+                    state.jobRequests.take(2).forEachIndexed { index, job ->
+                        item {
+                            JobsRequestCard(
+                                job = job,
+                                statusLabel = if (index == 0) "New Request" else null,
+                                statusColor = Colors.blue,
+                                statusBackground = Colors.blueSoft,
+                                onAccept = { viewModel.acceptJob(job.id) },
+                                onReject = { viewModel.rejectJob(job.id) },
+                            )
+                        }
+                    }
+                }
             }
             "Active" -> {
-                val activeJobs = viewModel.activeJobs()
+                item { JobsSectionTitle("Active Jobs") }
                 if (activeJobs.isEmpty()) item { EmptyCard("No active jobs.") }
-                items(activeJobs) { job -> ActiveJobCard(job, onAdvance = { viewModel.advanceJob(job.id) }) }
+                items(activeJobs) { job ->
+                    ActiveJobCard(
+                        job = job,
+                        otp = state.jobOtpInputs[job.id].orEmpty(),
+                        errorMessage = state.authErrorMessage.takeIf { state.activeJobErrorId == job.id },
+                        onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
+                        onAdvance = { viewModel.advanceJob(job.id) },
+                    )
+                }
             }
             "Completed" -> {
-                val completed = viewModel.completedJobs()
-                if (completed.isEmpty()) item { EmptyCard("Completed jobs will appear here.") }
-                items(completed) { job -> CompletedJobCard(job) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        JobsSectionTitle("Completed Jobs", modifier = Modifier.weight(1f))
+                        CompletedJobsFilter(selected = completedRange, onSelect = { completedRange = it })
+                    }
+                }
+                if (filteredCompletedJobs.isEmpty()) item { EmptyCard("No completed jobs for ${completedRange.label.lowercase()}.") }
+                items(filteredCompletedJobs) { job -> CompletedJobCard(job) }
             }
         }
     }
 }
 
 @Composable
-private fun PartnerEarningsScreen(state: SevamPartnerUiState) {
-    WorkerScaffold(title = "Earnings", subtitle = "Track income and payouts") {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                EarningSummaryCard("Today", "Rs ${state.earnings.today}", Icons.Outlined.Payments, Colors.successBg, Colors.success, Modifier.weight(1f))
-                EarningSummaryCard("Total", "Rs ${state.earnings.monthly}", Icons.Outlined.CalendarMonth, Colors.blueSoft, Colors.blue, Modifier.weight(1f))
+private fun JobsTabBar(selected: String, onSelect: (String) -> Unit) {
+    val tabs = listOf(
+        Triple("Requests", Icons.Outlined.WorkOutline, "Requests"),
+        Triple("Active", Icons.Outlined.Schedule, "Active"),
+        Triple("Completed", Icons.Outlined.CheckCircle, "Completed"),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Row(modifier = Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = selected == tab.first
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelect(tab.first) },
+                    color = if (isSelected) Colors.surfaceMuted else Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(tab.second, contentDescription = null, tint = if (isSelected) Colors.action else Colors.muted, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tab.third, color = if (isSelected) Colors.action else Colors.muted, style = MaterialTheme.typography.titleMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold)
+                    }
+                }
+                if (index < tabs.lastIndex) {
+                    Surface(modifier = Modifier.width(1.dp).height(28.dp), color = Colors.cardBorder) {}
+                }
             }
         }
-        item { SectionHeader("Recent Earnings", null) }
-        item { SegmentedTabs(tabs = listOf("All", "Paid", "Pending"), selected = "All", onSelect = {}) }
-        items(state.jobs) { job ->
-            EarningHistoryCard(job)
+    }
+}
+
+@Composable
+private fun JobsSummaryTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    iconBackground: Color,
+    iconColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(80.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(label, color = Colors.muted, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Clip)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = iconBackground, modifier = Modifier.size(32.dp)) {
+                    Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.padding(8.dp))
+                }
+                Text(value, color = iconColor, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun JobsRequestCard(
+    job: PartnerJob,
+    statusLabel: String?,
+    statusColor: Color,
+    statusBackground: Color,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(126.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ServiceArtwork(serviceName = job.serviceName, modifier = Modifier.size(56.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(job.serviceName, color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                JobsDetailRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
+                JobsDetailRow(Icons.Outlined.LocationOn, job.customerArea)
+                JobsDetailRow(Icons.Outlined.Map, "${job.distanceKm} km away", tint = Colors.success)
+            }
+            Column(
+                modifier = Modifier
+                    .width(128.dp)
+                    .fillMaxHeight(),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                statusLabel?.let { JobsStatusPill(it, statusBackground, statusColor) } ?: Spacer(Modifier.height(26.dp))
+                Text("Estimated earning", color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Text("\u20B9${job.estimatedEarning}", color = Colors.success, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onAccept,
+                    modifier = Modifier.weight(1f).height(28.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("Accept", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onReject,
+                    modifier = Modifier.weight(1f).height(28.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("Reject", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JobsDetailRow(icon: ImageVector, text: String, tint: Color = Colors.muted) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(text, color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun JobsStatusPill(text: String, background: Color, foreground: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = background) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            color = foreground,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CompletedJobsFilter(selected: CompletedJobRange, onSelect: (CompletedJobRange) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            modifier = Modifier.clickable { expanded = true },
+            color = Color.White,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Colors.cardBorder),
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(selected.label, color = Colors.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = Colors.muted, modifier = Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            CompletedJobRange.entries.forEach { range ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            range.label,
+                            color = if (range == selected) Colors.blue else Colors.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (range == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(range)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JobsSectionTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title,
+        color = Colors.text,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    val filteredJobs = viewModel.earningJobs().filter { it.status == JobStatus.COMPLETED }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item {
+            ScreenHeader(
+                title = "Earnings",
+                subtitle = "Track your income and payouts",
+                notificationCount = null,
+                onNotifications = { viewModel.selectProfileAction("Notifications") },
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                EarningSummaryCard("Today's Earnings", rupees(state.earnings.today), Icons.Outlined.Payments, Colors.successBg, Colors.success, Modifier.weight(1f))
+                EarningSummaryCard("Tips Earned", rupees(state.earnings.pendingPayout), Icons.Outlined.Star, Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
+                EarningSummaryCard("Total Earnings", rupees(state.earnings.monthly), Icons.Outlined.CreditCard, Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+            }
+        }
+        state.uiMessage?.let { message ->
+            item {
+                FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Recent Earnings", color = Colors.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                MonthFilterButton { viewModel.selectEarningsFilter(EarningsFilter.ALL) }
+            }
+        }
+        if (filteredJobs.isEmpty()) {
+            item { EmptyCard("No ${state.selectedEarningsFilter.displayName().lowercase()} earnings yet.") }
+        } else {
+            items(filteredJobs) { job ->
+                EarningHistoryCard(job)
+            }
         }
     }
 }
 
 @Composable
 private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
-    WorkerScaffold(title = "", subtitle = "") {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         item {
-            ProfileHero(state)
+            ProfileBlueHeader(
+                state = state,
+                onEditProfile = { viewModel.selectProfileAction("Edit profile") },
+            )
         }
         item {
-            ProfileStats(state)
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                ProfileQuickActions(
+                    onServices = { viewModel.selectProfileAction("Your services") },
+                    onBank = { viewModel.selectProfileAction("Bank account details") },
+                    onHelp = { viewModel.selectSupportCategory("Need help") },
+                )
+            }
         }
-        item {
-            PartnerCard(contentPadding = 18.dp) {
-                ProfileMenuRow(Icons.Outlined.Person, "Personal Information", "View and edit your details") {}
-                ProfileDivider()
-                ProfileMenuRow(Icons.Outlined.Verified, "KYC Information", "View your KYC details") {}
-                ProfileDivider()
-                ProfileMenuRow(Icons.Outlined.CreditCard, "Bank Information", "View your bank details") {}
-                ProfileDivider()
-                ProfileMenuRow(Icons.Outlined.Description, "Documents", "Manage your documents") {}
-                ProfileDivider()
-                ProfileMenuRow(Icons.Outlined.Notifications, "Notification Settings", "Manage preferences") {}
-                ProfileDivider()
-                ProfileMenuRow(Icons.Outlined.SupportAgent, "Help & Support", "Get help and contact support") {
-                    viewModel.selectSupportCategory("Help & Support")
+        state.uiMessage?.let { message ->
+            item {
+                Box(Modifier.padding(horizontal = 20.dp)) {
+                    FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)
                 }
             }
         }
         item {
-            PartnerCard(modifier = Modifier.clickable(onClick = viewModel::logout), contentPadding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    IconTile(Icons.Outlined.Logout, Color(0xFFFFEFEF), Color(0xFFEF4444))
-                    Text("Logout", color = Color(0xFFEF4444), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Colors.muted)
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.White,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Colors.cardBorder),
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    ProfileMenuRow(Icons.Outlined.Person, "Personal Information", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("Personal information")
+                    }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.Verified, "KYC Information", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("KYC information")
+                    }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.CreditCard, "Bank Information", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("Bank information")
+                    }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.Description, "Documents", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("Documents")
+                    }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.Notifications, "Notification Settings", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("Notification settings")
+                    }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.SupportAgent, "Help & Support", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectSupportCategory("Help & Support")
+                    }
+                    }
                 }
             }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = viewModel::logout),
+                    color = Color(0xFFFFFBFB),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFFB4B4)),
+                    shadowElevation = 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Spacer(Modifier.width(12.dp))
+                        ProfileIconTile(Icons.Outlined.Logout, Color(0xFFFFEFEF), Color(0xFFEF4444))
+                        Text("Logout", color = Color(0xFFEF1F1F), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Color(0xFFEF1F1F), modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenHeader(
+    title: String,
+    subtitle: String,
+    notificationCount: Int?,
+    onNotifications: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Colors.text)
+            Text(subtitle, color = Colors.muted, style = MaterialTheme.typography.titleMedium)
+        }
+        NotificationButton(onClick = onNotifications, count = notificationCount)
+    }
+}
+
+@Composable
+private fun MonthFilterButton(onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = Colors.text, modifier = Modifier.size(20.dp))
+            Text("This Month", color = Colors.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = Colors.text, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -649,39 +1203,44 @@ private fun WorkerScaffold(
 
 @Composable
 private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    val green = Colors.success
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = Colors.blue,
-        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .background(Brush.linearGradient(listOf(Color(0xFF0875FF), Color(0xFF0054E9))))
-                .padding(24.dp),
-        ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.size(56.dp)) {
+                Surface(shape = CircleShape, color = Colors.successBg, modifier = Modifier.size(38.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Surface(shape = CircleShape, color = if (state.isOnline) Color(0xFF18C964) else Colors.muted, modifier = Modifier.size(20.dp)) {}
+                        Surface(shape = CircleShape, color = green.copy(alpha = 0.25f), modifier = Modifier.size(24.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Surface(shape = CircleShape, color = if (state.isOnline) green else Colors.muted, shadowElevation = 0.dp, modifier = Modifier.size(10.dp)) {}
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (state.isOnline) "You're Online" else "You're Offline", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (state.isOnline) "You are Online" else "You are Offline", color = if (state.isOnline) Colors.successDark else Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(
-                        if (state.isOnline) "You are ready to receive jobs." else "Go online when you are ready.",
-                        color = Color.White.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.titleMedium,
+                        if (state.isOnline) "Ready to receive jobs" else "Go online when you are ready",
+                        color = Colors.muted,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    StatusPill("KYC Verified", Color.White, Colors.blue)
                 }
-                Icon(
-                    if (state.isOnline) Icons.Outlined.ToggleOn else Icons.Outlined.ToggleOff,
-                    contentDescription = null,
-                    tint = if (state.isOnline) Color(0xFF22C55E) else Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clickable { viewModel.toggleOnline() },
+                Switch(
+                    checked = state.isOnline,
+                    onCheckedChange = { viewModel.toggleOnline() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = green,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(0xFFD1D5DB),
+                        checkedBorderColor = green,
+                        uncheckedBorderColor = Color(0xFFD1D5DB),
+                    ),
                 )
             }
         }
@@ -690,10 +1249,11 @@ private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewMo
 
 @Composable
 private fun MetricGrid(state: SevamPartnerUiState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        StatTile(Icons.Outlined.Payments, "Today's Earnings", "Rs ${state.earnings.today}", Colors.successBg, Colors.success, Modifier.weight(1f))
-        StatTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${state.jobs.count { it.status != JobStatus.COMPLETED }}", Colors.blueSoft, Colors.blue, Modifier.weight(1f))
-        StatTile(Icons.Outlined.Star, "Rating", "${state.profile.rating}", Color(0xFFFFF4E5), Colors.orange, Modifier.weight(1f))
+    val todaysJobs = state.jobRequests.size + state.jobs.count { it.status != JobStatus.COMPLETED && it.status != JobStatus.REJECTED }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        HomeMetricTile(Icons.Outlined.Payments, "Today's Earnings", rupees(state.earnings.today), Colors.surfaceMuted, Colors.success, Modifier.weight(1f))
+        HomeMetricTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${maxOf(todaysJobs, 4)}", Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
+        HomeMetricTile(Icons.Outlined.Star, "Rating", "${state.profile.rating}", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
 }
 
@@ -710,7 +1270,7 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
                     Text(job.serviceName.shortServiceName(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Colors.text, modifier = Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Estimated Earning", color = Colors.muted, style = MaterialTheme.typography.bodySmall)
-                        Text("Rs ${job.estimatedEarning}", fontWeight = FontWeight.Bold, color = Colors.orange, style = MaterialTheme.typography.headlineSmall)
+                        Text(rupees(job.estimatedEarning), fontWeight = FontWeight.Bold, color = Colors.success, style = MaterialTheme.typography.headlineSmall)
                     }
                 }
                 InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
@@ -735,7 +1295,13 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
 }
 
 @Composable
-private fun ActiveJobCard(job: PartnerJob, onAdvance: () -> Unit) {
+private fun ActiveJobCard(
+    job: PartnerJob,
+    otp: String,
+    errorMessage: String?,
+    onOtpChange: (String) -> Unit,
+    onAdvance: () -> Unit,
+) {
     PartnerCard(contentPadding = 20.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
             JobIconBubble(job.serviceName)
@@ -746,7 +1312,7 @@ private fun ActiveJobCard(job: PartnerJob, onAdvance: () -> Unit) {
                 InfoRow(Icons.Outlined.LocationOn, job.fullAddress)
                 InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
             }
-            Text("Rs ${job.estimatedEarning}", fontWeight = FontWeight.Bold, color = Colors.orange, style = MaterialTheme.typography.titleLarge)
+            Text(rupees(job.estimatedEarning), fontWeight = FontWeight.Bold, color = Colors.success, style = MaterialTheme.typography.titleLarge)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {}, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Colors.border)) {
@@ -758,9 +1324,27 @@ private fun ActiveJobCard(job: PartnerJob, onAdvance: () -> Unit) {
                 Text(" Map")
             }
         }
+        if (job.status == JobStatus.ARRIVED || job.status == JobStatus.STARTED) {
+            OutlinedTextField(
+                value = otp,
+                onValueChange = onOtpChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (job.status == JobStatus.ARRIVED) "Customer start OTP" else "Customer completion OTP") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+            )
+            Text(
+                if (job.status == JobStatus.ARRIVED) {
+                    "Ask the customer for the start OTP before beginning work."
+                } else {
+                    "Ask the customer for the completion OTP after the job is done."
+                },
+                color = Colors.warning,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        errorMessage?.let { ErrorText(it) }
         PrimaryAction(nextJobAction(job.status), onClick = onAdvance)
-        if (job.status == JobStatus.ARRIVED) Text("Customer start OTP required before starting.", color = Colors.warning, style = MaterialTheme.typography.bodySmall)
-        if (job.status == JobStatus.STARTED) Text("Customer completion OTP required before completing.", color = Colors.warning, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -774,7 +1358,7 @@ private fun CompletedJobCard(job: PartnerJob) {
                 Text(job.serviceName.shortServiceName(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Colors.text)
                 Text(job.customerArea, color = Colors.muted)
             }
-            Text("Rs ${job.estimatedEarning}", fontWeight = FontWeight.Bold, color = Colors.text, style = MaterialTheme.typography.titleLarge)
+            Text(rupees(job.estimatedEarning), fontWeight = FontWeight.Bold, color = Colors.text, style = MaterialTheme.typography.titleLarge)
         }
     }
 }
@@ -785,45 +1369,367 @@ private fun PayoutHistoryCard(job: PartnerJob) {
         Text(job.serviceName, fontWeight = FontWeight.SemiBold)
         InfoList(
             listOf(
-                "Customer paid" to "Rs ${job.customerPaid}",
-                "Sevam fee" to "Rs ${job.sevamFee}",
-                "You earned" to "Rs ${job.estimatedEarning}",
+                "Customer paid" to rupees(job.customerPaid),
+                "Sevam fee" to rupees(job.sevamFee),
+                "You earned" to rupees(job.estimatedEarning),
             ),
         )
     }
 }
 
 @Composable
-private fun HomePartnerHeader(state: SevamPartnerUiState) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Avatar(label = state.profile.photoLabel, size = 72.dp)
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(displayName(state.profile.name).substringBefore(" "), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Colors.text)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(state.profile.category ?: "Partner", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-                Text("-", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-                Text("Verified Partner", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-                Icon(Icons.Outlined.Verified, contentDescription = null, tint = Colors.blue, modifier = Modifier.size(20.dp))
+private fun HomePartnerHeader(state: SevamPartnerUiState, viewModel: SevamAppViewModel, onNotifications: () -> Unit) {
+    val green = Colors.successLight
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF075CE8),
+                        0.68f to Color(0xFF1778F5),
+                        0.86f to Color(0xFF4F9BEF),
+                        0.97f to Color(0xFFE6EEF7),
+                        1.00f to Color.White,
+                    ),
+                ),
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 20.dp, bottom = 24.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Avatar(label = state.profile.photoLabel, size = 80.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(displayName(state.profile.name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.profile.category ?: "Partner", color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(modifier = Modifier.clickable(onClick = onNotifications)) {
+                    Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
+                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.padding(12.dp).size(24.dp))
+                    }
+                    Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(22.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("3", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f), modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(shape = CircleShape, color = if (state.isOnline) green else Color.White.copy(alpha = 0.62f), modifier = Modifier.size(16.dp)) {}
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (state.isOnline) "You are Online" else "You are Offline", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (state.isOnline) "Ready to receive jobs" else "Go online when you are ready", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = state.isOnline,
+                    onCheckedChange = { viewModel.toggleOnline() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = green,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.35f),
+                        checkedBorderColor = Color.Transparent,
+                        uncheckedBorderColor = Color.White.copy(alpha = 0.35f),
+                    ),
+                )
             }
         }
-        NotificationButton()
     }
 }
 
 @Composable
-private fun NotificationButton() {
-    Box {
-        Surface(shape = CircleShape, color = Color.White, shadowElevation = 2.dp, border = BorderStroke(1.dp, Colors.border)) {
+private fun NotificationButton(onClick: () -> Unit = {}, count: Int? = null) {
+    Box(modifier = Modifier.clickable(onClick = onClick)) {
+        Surface(shape = CircleShape, color = Color.White, shadowElevation = 0.dp) {
             Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Colors.text, modifier = Modifier.padding(12.dp).size(24.dp))
         }
-        Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(10.dp)) {}
+        Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(if (count == null) 10.dp else 22.dp)) {
+            if (count != null) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetricTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    iconBackground: Color,
+    iconColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(92.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, Colors.cardBorder),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(label, color = Colors.muted, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeMetricIcon(icon, iconBackground, iconColor)
+                Text(value, color = if (iconColor == Colors.success) Colors.success else Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetricIcon(icon: ImageVector, background: Color, foreground: Color) {
+    Surface(shape = RoundedCornerShape(12.dp), color = background, modifier = Modifier.size(34.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeServicesSection(onAddService: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("YOUR SERVICES", color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(shape = CircleShape, color = Color(0xFFEAF7FB), shadowElevation = 0.dp, border = BorderStroke(1.dp, Color(0xFFCFEAF2)), modifier = Modifier.size(56.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            categoryIcon("Plumber"),
+                            contentDescription = null,
+                            tint = Color(0xFF197E91),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+                Text("Plumbing", color = Colors.text, style = MaterialTheme.typography.bodyMedium)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, Color(0xFFCFEAF2)),
+                    modifier = Modifier.size(56.dp).clickable(onClick = onAddService),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = "Add service",
+                            tint = Color(0xFF197E91),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionHeader(title: String, action: String?, onAction: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        JobsSectionTitle(title)
+        action?.let {
+            TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                Text(it, color = Colors.blue, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeActiveJobCard(job: PartnerJob, onViewJob: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(110.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, Colors.cardBorder),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ServiceArtwork(serviceName = job.serviceName, modifier = Modifier.size(54.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(job.serviceName, color = Colors.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                HomeDetailRow(Icons.Outlined.Person, job.customerName)
+                HomeDetailRow(Icons.Outlined.LocationOn, job.customerArea)
+                HomeDetailRow(Icons.Outlined.Schedule, "Started at ${job.scheduledTime.asHomeTime()}", tint = Colors.success)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(if (job.status == JobStatus.STARTED) "In Progress" else job.status.displayName(), Colors.blueSoft, Colors.blue)
+                OutlinedButton(
+                    onClick = onViewJob,
+                    modifier = Modifier.width(92.dp).height(38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Colors.action),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Colors.action),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("View Job", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeJobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, Colors.cardBorder),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ServiceArtwork(serviceName = job.serviceName, modifier = Modifier.size(64.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(job.serviceName.shortServiceName(), color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                HomeDetailRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
+                HomeDetailRow(Icons.Outlined.LocationOn, job.customerArea)
+                HomeDetailRow(Icons.Outlined.Map, "${job.distanceKm} km away", tint = Colors.success)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Estimated earning", color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Text(rupees(job.estimatedEarning), color = Colors.success, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = onAccept,
+                    modifier = Modifier.width(104.dp).height(36.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("Accept", fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onReject,
+                    modifier = Modifier.width(104.dp).height(36.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("Reject", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSupportCard(onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Colors.surfaceMuted, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Outlined.SupportAgent, contentDescription = null, tint = Colors.text, modifier = Modifier.padding(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Need Help?", color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Contact Sevam Support", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Colors.muted)
+        }
+    }
+}
+
+@Composable
+private fun HomeDetailRow(icon: ImageVector, text: String, tint: Color = Colors.muted) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(text, color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ServiceArtwork(serviceName: String, modifier: Modifier = Modifier) {
+    val background = when {
+        serviceName.contains("drain", ignoreCase = true) -> Brush.verticalGradient(listOf(Color(0xFFE8F3FF), Color(0xFFF8FBFF)))
+        serviceName.contains("leak", ignoreCase = true) || serviceName.contains("pipe", ignoreCase = true) -> Brush.verticalGradient(listOf(Color(0xFFE9F7F2), Color(0xFFF8FCFA)))
+        else -> Brush.verticalGradient(listOf(Color(0xFFEAF1FF), Color(0xFFF9FBFF)))
+    }
+    val foreground = when {
+        serviceName.contains("drain", ignoreCase = true) -> Color(0xFF2563EB)
+        serviceName.contains("leak", ignoreCase = true) || serviceName.contains("pipe", ignoreCase = true) -> Color(0xFF0F8A43)
+        else -> Colors.action
+    }
+    Surface(shape = RoundedCornerShape(14.dp), color = Color.Transparent, modifier = modifier, border = BorderStroke(1.dp, Colors.cardBorder)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(background),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(serviceIcon(serviceName), contentDescription = null, tint = foreground, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentJobCard(job: PartnerJob) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, Colors.border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            JobIconBubble(job.serviceName)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(job.homeRecentTitle(), color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(job.customerArea, color = Colors.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(rupees(job.estimatedEarning), color = Colors.success, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                StatusPill(
+                    if (job.status == JobStatus.COMPLETED) "Completed" else job.status.displayName(),
+                    if (job.status == JobStatus.COMPLETED) Color(0xFFD8F7DF) else Colors.warningBg,
+                    if (job.status == JobStatus.COMPLETED) Color(0xFF166534) else Colors.warning,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun SegmentedTabs(tabs: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Colors.border), shadowElevation = 1.dp) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Colors.border), shadowElevation = 0.dp) {
         Row(modifier = Modifier.fillMaxWidth()) {
             tabs.forEach { tab ->
                 val isSelected = selected == tab
@@ -871,100 +1777,244 @@ private fun EarningSummaryCard(
     iconBackground: Color,
     iconColor: Color,
     modifier: Modifier = Modifier,
+    caption: String? = null,
 ) {
-    PartnerCard(modifier = modifier, contentPadding = 18.dp) {
-        IconTile(icon, iconBackground, iconColor)
-        Text(label, color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-        Text(value, color = Colors.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Surface(
+        modifier = modifier.height(126.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            CompactIconTile(icon, iconBackground, iconColor)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(label, color = Colors.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(value, color = Colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                caption?.let {
+                    Text(it, color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun EarningHistoryCard(job: PartnerJob) {
     val paid = job.status == JobStatus.COMPLETED
-    PartnerCard(contentPadding = 18.dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            JobIconBubble(job.serviceName)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(job.serviceName.shortServiceName(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Colors.text)
-                InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(14.dp),
+        ) {
+            ServiceArtwork(serviceName = job.serviceName, modifier = Modifier.size(58.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(job.serviceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asEarningDateTimeLabel())
                 InfoRow(Icons.Outlined.LocationOn, job.customerArea)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Rs ${job.estimatedEarning}", color = if (paid) Colors.success else Colors.orange, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                StatusPill(if (paid) "Paid" else "Pending", if (paid) Colors.successBg else Colors.warningBg, if (paid) Colors.success else Colors.warning)
+                Text(rupees(job.estimatedEarning), color = Colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (paid) {
+                    Surface(shape = RoundedCornerShape(999.dp), color = Colors.successBg, border = BorderStroke(1.dp, Colors.cardBorder)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Colors.success, modifier = Modifier.size(16.dp))
+                            Text("Paid", color = Colors.success, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileHero(state: SevamPartnerUiState) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Avatar(label = state.profile.photoLabel, size = 82.dp)
-        Spacer(Modifier.width(18.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(displayName(state.profile.name), color = Colors.text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(state.profile.category ?: "Partner", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-                Text("-", color = Colors.muted)
-                Text("Verified Partner", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
-                Icon(Icons.Outlined.Verified, contentDescription = null, tint = Colors.blue, modifier = Modifier.size(20.dp))
+private fun ProfileHeroCard(state: SevamPartnerUiState) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(label = state.profile.photoLabel, size = 64.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(displayName(state.profile.name), color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.profile.category ?: "Partner", color = Colors.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             }
         }
-        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Colors.muted, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun ProfileBlueHeader(state: SevamPartnerUiState, onEditProfile: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF075CE8),
+                        0.48f to Color(0xFF1778F5),
+                        0.72f to Color(0xFF75ACE6),
+                        0.90f to Color(0xFFE6EEF7),
+                        1.00f to Color.White,
+                    ),
+                ),
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 24.dp, bottom = 52.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Avatar(label = state.profile.photoLabel, size = 84.dp)
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(displayName(state.profile.name), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.profile.phone.ifBlank { "+91 98765 43210" }, color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            }
+            Row(
+                modifier = Modifier
+                    .clickable(onClick = onEditProfile)
+                    .padding(start = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(16.dp))
+                Text("Edit profile", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileQuickActions(onServices: () -> Unit, onBank: () -> Unit, onHelp: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        ProfileQuickActionCard(
+            icon = Icons.Outlined.Plumbing,
+            label = "Your services",
+            onClick = onServices,
+            modifier = Modifier.weight(1f),
+        )
+        ProfileQuickActionCard(
+            icon = Icons.Outlined.CreditCard,
+            label = "Bank details",
+            onClick = onBank,
+            modifier = Modifier.weight(1f),
+        )
+        ProfileQuickActionCard(
+            icon = Icons.Outlined.SupportAgent,
+            label = "Need help",
+            onClick = onHelp,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ProfileQuickActionCard(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .height(104.dp)
+            .clickable(onClick = onClick),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Colors.text, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(label, color = Colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 @Composable
 private fun ProfileStats(state: SevamPartnerUiState) {
-    PartnerCard(contentPadding = 18.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ProfileStat(Icons.Outlined.WorkOutline, "${state.profile.completedJobs}", "Jobs Completed", Colors.blueSoft, Colors.blue, Modifier.weight(1f))
-            VerticalDivider()
-            ProfileStat(Icons.Outlined.AttachMoney, "Rs ${state.earnings.monthly}", "Total Earnings", Colors.successBg, Colors.success, Modifier.weight(1f))
-            VerticalDivider()
-            ProfileStat(Icons.Outlined.Star, "${state.profile.rating}", "Rating", Color(0xFFFFF4E5), Colors.orange, Modifier.weight(1f))
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        ProfileStat(Icons.Outlined.WorkOutline, "${state.profile.completedJobs}", "Jobs Completed", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+        ProfileStat(Icons.Outlined.CreditCard, "\u20B924,860", "Total Earnings", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+        ProfileStat(Icons.Outlined.Star, "${state.profile.rating}", "Rating", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun ProfileStat(icon: ImageVector, value: String, label: String, iconBackground: Color, iconColor: Color, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconTile(icon, iconBackground, iconColor)
-        Text(value, color = Colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(label, color = Colors.muted, style = MaterialTheme.typography.bodySmall)
+    Surface(
+        modifier = modifier.height(88.dp),
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Colors.cardBorder),
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(label, color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(10.dp), color = iconBackground, modifier = Modifier.size(30.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Text(value, color = iconColor, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
 @Composable
-private fun ProfileMenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+private fun ProfileMenuRow(
+    icon: ImageVector,
+    title: String,
+    iconBackground: Color,
+    iconColor: Color,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        IconTile(icon, Colors.blueSoft, Colors.blue)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
-        }
-        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Colors.muted)
+        ProfileIconTile(icon, iconBackground, iconColor)
+        Text(title, color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Colors.muted, modifier = Modifier.size(24.dp))
     }
 }
 
 @Composable
 private fun ProfileDivider() {
-    HorizontalDivider(color = Colors.border, modifier = Modifier.padding(start = 74.dp))
+    HorizontalDivider(color = Colors.border, modifier = Modifier.padding(start = 62.dp))
 }
 
 @Composable
 private fun IconTile(icon: ImageVector, background: Color, foreground: Color) {
-    Surface(shape = RoundedCornerShape(15.dp), color = background, modifier = Modifier.size(50.dp)) {
+    Surface(shape = RoundedCornerShape(12.dp), color = background, modifier = Modifier.size(50.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(25.dp))
         }
@@ -972,12 +2022,30 @@ private fun IconTile(icon: ImageVector, background: Color, foreground: Color) {
 }
 
 @Composable
+private fun CompactIconTile(icon: ImageVector, background: Color, foreground: Color) {
+    Surface(shape = RoundedCornerShape(9.dp), color = background, modifier = Modifier.size(34.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileIconTile(icon: ImageVector, background: Color, foreground: Color) {
+    Surface(shape = RoundedCornerShape(12.dp), color = background, modifier = Modifier.size(42.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+@Composable
 private fun JobIconBubble(serviceName: String) {
-    val isElectrical = serviceName.contains("switch", ignoreCase = true) || serviceName.contains("electric", ignoreCase = true)
+    val icon = serviceIcon(serviceName)
     IconTile(
-        icon = if (isElectrical) Icons.Outlined.Badge else Icons.Outlined.SupportAgent,
-        background = if (isElectrical) Color(0xFFFFF4E5) else Colors.blueSoft,
-        foreground = if (isElectrical) Colors.orange else Colors.blue,
+        icon = icon,
+        background = Colors.surfaceMuted,
+        foreground = Colors.text,
     )
 }
 
@@ -996,10 +2064,10 @@ private fun PartnerCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colors.containerColor,
         contentColor = contentColor,
-        shadowElevation = 5.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, Colors.border),
     ) {
         Column(modifier = Modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
@@ -1100,6 +2168,25 @@ private fun UploadRow(label: String, uploaded: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun CompactInfoRow(label: String, value: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, Colors.border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+            Text(value, color = Colors.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
 private fun ToggleCard(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
@@ -1134,6 +2221,28 @@ private fun ReviewBanner() {
             Column {
                 Text("Profile under review", fontWeight = FontWeight.SemiBold)
                 Text("You can explore the app, but real jobs unlock after admin approval.", color = Color(0xFF64748B), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackBanner(message: String, onDismiss: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Colors.successBg,
+        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Colors.success, modifier = Modifier.size(20.dp))
+            Text(message, color = Colors.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onDismiss) {
+                Text("Dismiss", color = Colors.success, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -1203,11 +2312,11 @@ private fun StatusPill(text: String, background: Color, foreground: Color) {
 
 @Composable
 private fun Avatar(label: String, size: androidx.compose.ui.unit.Dp = 48.dp) {
-    Surface(shape = CircleShape, color = Colors.blueSoft, shadowElevation = 2.dp, modifier = Modifier.size(size), border = BorderStroke(1.dp, Color(0xFFBFD8FF))) {
+    Surface(shape = CircleShape, color = Colors.surfaceMuted, shadowElevation = 0.dp, modifier = Modifier.size(size), border = BorderStroke(1.dp, Colors.cardBorder)) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label.ifBlank { "S" }.take(1),
-                color = Colors.blue,
+                color = Colors.action,
                 fontWeight = FontWeight.Bold,
                 style = if (size > 60.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
             )
@@ -1217,7 +2326,7 @@ private fun Avatar(label: String, size: androidx.compose.ui.unit.Dp = 48.dp) {
 
 @Composable
 private fun BrandMark() {
-    Surface(shape = CircleShape, color = Colors.orange, shadowElevation = 4.dp) {
+    Surface(shape = CircleShape, color = Colors.orange, shadowElevation = 0.dp) {
         Text(
             "S",
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -1255,6 +2364,18 @@ private fun stepSubtitle(step: OnboardingStep): String {
     }
 }
 
+private fun onboardingStepNumber(step: OnboardingStep): Int {
+    return when (step) {
+        OnboardingStep.BASIC_PROFILE -> 1
+        OnboardingStep.KYC -> 2
+        OnboardingStep.SERVICE_CATEGORY -> 3
+        OnboardingStep.WORK_SETUP -> 4
+        OnboardingStep.PAYOUT -> 5
+        OnboardingStep.ADMIN_REVIEW,
+        OnboardingStep.APPROVED -> 6
+    }
+}
+
 private fun nextJobAction(status: JobStatus): String {
     return when (status) {
         JobStatus.ACCEPTED -> "Mark On the Way"
@@ -1265,14 +2386,73 @@ private fun nextJobAction(status: JobStatus): String {
     }
 }
 
+@Composable
+private fun CategoryArtwork(category: String, modifier: Modifier = Modifier) {
+    val photoRes = categoryPhotoRes(category)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = Colors.surfaceMuted,
+        border = BorderStroke(1.dp, Colors.cardBorder),
+    ) {
+        if (photoRes != null) {
+            Image(
+                painter = painterResource(photoRes),
+                contentDescription = category,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFEFF5FF)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(categoryIcon(category), contentDescription = null, tint = Colors.blue, modifier = Modifier.size(30.dp))
+            }
+        }
+    }
+}
+
+private fun categoryPhotoRes(category: String): Int? {
+    return when (category) {
+        "Electrician" -> R.drawable.category_electrician
+        "Haircut/Grooming" -> R.drawable.category_grooming
+        "Carpentry" -> R.drawable.category_carpentry
+        else -> null
+    }
+}
+
 private fun categoryIcon(category: String): ImageVector {
     return when (category) {
-        "Labour" -> Icons.Outlined.WorkOutline
-        "Plumber" -> Icons.Outlined.SupportAgent
-        "Electrician" -> Icons.Outlined.Badge
-        "House Help" -> Icons.Outlined.Home
-        "House Cooking" -> Icons.Outlined.Person
-        else -> Icons.Outlined.AccountCircle
+        "Labour" -> Icons.Outlined.Engineering
+        "Plumber" -> Icons.Outlined.Plumbing
+        "Electrician" -> Icons.Outlined.ElectricalServices
+        "House Help" -> Icons.Outlined.CleaningServices
+        "House Cooking" -> Icons.Outlined.Restaurant
+        "Haircut/Grooming" -> Icons.Outlined.ContentCut
+        "Carpentry" -> Icons.Outlined.Engineering
+        "Miscellaneous" -> Icons.Outlined.WorkOutline
+        "Appliance Repair" -> Icons.Outlined.Build
+        "Pest Control" -> Icons.Outlined.ReportProblem
+        else -> Icons.Outlined.WorkOutline
+    }
+}
+
+private fun serviceIcon(serviceName: String): ImageVector {
+    return when {
+        serviceName.contains("electric", ignoreCase = true) ||
+            serviceName.contains("switch", ignoreCase = true) ||
+            serviceName.contains("fan", ignoreCase = true) -> Icons.Outlined.ElectricalServices
+        serviceName.contains("clean", ignoreCase = true) -> Icons.Outlined.CleaningServices
+        serviceName.contains("cook", ignoreCase = true) ||
+            serviceName.contains("kitchen", ignoreCase = true) -> Icons.Outlined.Restaurant
+        serviceName.contains("hair", ignoreCase = true) ||
+            serviceName.contains("groom", ignoreCase = true) -> Icons.Outlined.ContentCut
+        serviceName.contains("labour", ignoreCase = true) ||
+            serviceName.contains("assist", ignoreCase = true) -> Icons.Outlined.Engineering
+        else -> Icons.Outlined.Plumbing
     }
 }
 
@@ -1307,6 +2487,14 @@ private fun JobStatus.displayName(): String {
     }
 }
 
+private fun EarningsFilter.displayName(): String {
+    return when (this) {
+        EarningsFilter.ALL -> "All"
+        EarningsFilter.PAID -> "Paid"
+        EarningsFilter.PENDING -> "Pending"
+    }
+}
+
 private fun displayName(name: String): String {
     return name.ifBlank { "Partner" }.replace("%20", " ")
 }
@@ -1318,21 +2506,59 @@ private fun String.shortServiceName(): String {
         .trim()
 }
 
-private fun String.asCompactTimeLabel(): String {
-    return replace(",", "").replace("  ", " ")
+private fun PartnerJob.homeRecentTitle(): String {
+    val customerParts = customerName.split(" ").filter { it.isNotBlank() }
+    val shortCustomer = if (customerParts.size >= 2) {
+        "${customerParts.first()} ${customerParts.last().take(1)}."
+    } else {
+        customerName
+    }
+    return "${serviceName.shortServiceName()} for client $shortCustomer"
 }
 
+private fun List<PartnerJob>.filterByRange(range: CompletedJobRange): List<PartnerJob> {
+    return when (range) {
+        CompletedJobRange.TODAY -> filter { it.scheduledTime.startsWith("Today", ignoreCase = true) }
+        CompletedJobRange.THIS_WEEK -> filter { job ->
+            listOf("18 May 2025", "19 May 2025", "20 May 2025").any { job.scheduledTime.contains(it) }
+        }
+        CompletedJobRange.THIS_MONTH -> filter { it.scheduledTime.contains("May 2025") }
+        CompletedJobRange.THIS_YEAR -> filter { it.scheduledTime.contains("2025") }
+        CompletedJobRange.TOTAL -> this
+    }
+}
+
+private fun String.asCompactTimeLabel(): String {
+    return replace(",", "  \u2022").replace("  ", " ")
+}
+
+private fun String.asEarningDateTimeLabel(): String {
+    return replace(",", "  \u2022").replace("  ", " ")
+}
+
+private fun String.asHomeTime(): String {
+    return substringAfter(", ", this).trim()
+}
+
+private fun rupees(amount: Int): String = "\u20B9%,d".format(amount)
+
 private object Colors {
-    val text = Color(0xFF080E25)
-    val muted = Color(0xFF606779)
-    val border = Color(0xFFE4E8F0)
-    val blue = Color(0xFF075FEF)
-    val blueSoft = Color(0xFFEAF2FF)
+    val text = Color(0xFF111827)
+    val muted = Color(0xFF6B7280)
+    val border = Color(0xFFE8EBF0)
+    val cardBorder = Color(0xFFEDEFF3)
+    val surfaceMuted = Color(0xFFF4F4F5)
+    val blue = Color(0xFF0B5FFF)
+    val blueSoft = Color(0xFFEFF5FF)
+    val action = blue
     val orange = Color(0xFFFF6B1A)
-    val success = Color(0xFF059669)
-    val successBg = Color(0xFFEAFBF2)
-    val warning = Color(0xFFE97700)
-    val warningBg = Color(0xFFFFF4E5)
-    val info = Color(0xFF2563EB)
-    val infoBg = Color(0xFFEFF6FF)
+    val success = Color(0xFF0F8A43)
+    val successLight = Color(0xFF22C55E)
+    val successDark = Color(0xFF0B6B33)
+    val successBg = Color(0xFFF1F8F3)
+    val gold = Color(0xFFF4B400)
+    val warning = Color(0xFF8A6B10)
+    val warningBg = Color(0xFFF7F3E8)
+    val info = action
+    val infoBg = surfaceMuted
 }

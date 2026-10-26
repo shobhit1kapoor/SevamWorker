@@ -221,6 +221,7 @@ dependencies {
     testImplementation(libs.androidx.test.espresso.intents)
     testImplementation(libs.google.truth)
     testImplementation(libs.androidx.compose.ui.test.junit)
+    testImplementation(libs.org.json)
 
     // JVM tests - Hilt
     testImplementation(libs.hilt.android.testing)

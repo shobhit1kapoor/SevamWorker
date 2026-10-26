@@ -25,7 +25,7 @@ interface PartnerRepository {
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
-    suspend fun advanceJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
+    suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String): SevamPartnerUiState
 }
 
@@ -155,7 +155,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
 
     override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
         return if (current.approvalStatus == ApprovalStatus.APPROVED) {
-            current.copy(isOnline = online)
+            current.copy(isOnline = online, authErrorMessage = null)
         } else {
             current.copy(authErrorMessage = "Admin approval is required before going online.")
         }
@@ -173,7 +173,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
         return current.copy(jobRequests = current.jobRequests.filterNot { job -> job.id == jobId })
     }
 
-    override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
+    override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
         return current.copy(
             jobs = current.jobs.map { job ->
                 if (job.id != jobId) {
@@ -199,21 +199,29 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
 
     companion object {
         val serviceCategories = listOf(
-            "Labour",
-            "Plumber",
             "Electrician",
+            "Plumber",
             "House Help",
             "House Cooking",
             "Haircut/Grooming",
+            "Labour",
+            "Carpentry",
+            "Miscellaneous",
+            "Appliance Repair",
+            "Pest Control",
         )
 
         val skillsByCategory = mapOf(
-            "Labour" to listOf("Loading", "Unloading", "House shifting", "Gardening", "Construction help"),
-            "Plumber" to listOf("Pipe repair", "Tap repair", "Leak repair", "Drain cleaning", "Bathroom fitting"),
             "Electrician" to listOf("Wiring", "Fan install", "Light fitting", "Geyser repair", "MCB repair"),
+            "Plumber" to listOf("Pipe repair", "Tap repair", "Leak repair", "Drain cleaning", "Bathroom fitting", "Water tank cleaning", "Toilet repair"),
             "House Help" to listOf("Daily cleaning", "Deep cleaning", "Dish washing", "Laundry", "Senior help"),
             "House Cooking" to listOf("Daily cooking", "One-time cooking", "Vegetarian", "Non-vegetarian", "North Indian", "South Indian"),
             "Haircut/Grooming" to listOf("Men's haircut", "Women's haircut", "Facial", "Massage", "Mehendi", "Waxing"),
+            "Labour" to listOf("Loading", "Unloading", "House shifting", "Gardening", "Construction help"),
+            "Carpentry" to listOf("Furniture repair", "Door repair", "Cabinet repair", "Shelf installation", "Furniture assembly"),
+            "Miscellaneous" to listOf("Small repairs", "Appliance shifting", "Errand help", "General home assistance", "Other custom service"),
+            "Appliance Repair" to listOf("AC service", "Washing machine repair", "Refrigerator repair", "Microwave repair", "RO repair"),
+            "Pest Control" to listOf("General pest control", "Cockroach control", "Ant control", "Bed bug treatment", "Kitchen pest treatment"),
         )
 
         val workTypes = listOf("Instant jobs", "Scheduled jobs", "Daily work", "One-time work")
@@ -221,28 +229,28 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
         val initialJobRequests = listOf(
             PartnerJob(
                 id = "REQ-1042",
-                serviceName = "Pipe Leak Repair",
-                customerName = "Ananya Rao",
-                customerArea = "Koramangala 4th Block",
-                fullAddress = "A-204, Skyline Apartments, Koramangala 4th Block, Bengaluru 560034",
+                serviceName = "Bathroom Tap Repair",
+                customerName = "Amit Sharma",
+                customerArea = "Sector 45, Gurugram",
+                fullAddress = "House 42, Sector 45, Gurugram 122003",
                 distanceKm = 2.1,
                 scheduledTime = "Today, 2:30 PM",
-                estimatedEarning = 420,
-                customerPaid = 549,
-                sevamFee = 129,
+                estimatedEarning = 450,
+                customerPaid = 599,
+                sevamFee = 149,
                 status = JobStatus.REQUESTED,
             ),
             PartnerJob(
                 id = "REQ-1043",
-                serviceName = "Bathroom Tap Repair",
-                customerName = "Rohan Mehta",
-                customerArea = "HSR Layout Sector 2",
-                fullAddress = "23, Green Vista Homes, HSR Layout Sector 2, Bengaluru 560102",
-                distanceKm = 4.7,
-                scheduledTime = "Today, 5:00 PM",
-                estimatedEarning = 360,
-                customerPaid = 449,
-                sevamFee = 89,
+                serviceName = "Drain Cleaning",
+                customerName = "Kavya Gupta",
+                customerArea = "DLF Phase 3",
+                fullAddress = "B-18, DLF Phase 3, Gurugram 122002",
+                distanceKm = 3.5,
+                scheduledTime = "Today, 4:00 PM",
+                estimatedEarning = 700,
+                customerPaid = 899,
+                sevamFee = 199,
                 status = JobStatus.REQUESTED,
             ),
         )
@@ -250,28 +258,80 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
         val initialJobs = listOf(
             PartnerJob(
                 id = "JOB-8841",
-                serviceName = "AC Service Assistance",
-                customerName = "Nikhil Sharma",
-                customerArea = "Indiranagar",
-                fullAddress = "12, Sunrise Residency, 100 Feet Road, Indiranagar, Bengaluru 560038",
-                distanceKm = 5.8,
-                scheduledTime = "Today, 11:00 AM",
-                estimatedEarning = 520,
-                customerPaid = 699,
-                sevamFee = 179,
-                status = JobStatus.ACCEPTED,
+                serviceName = "Pipe Leakage Fix",
+                customerName = "Amit Sharma",
+                customerArea = "Sector 43, Gurugram",
+                fullAddress = "House 21, Sector 43, Gurugram 122002",
+                distanceKm = 2.8,
+                scheduledTime = "Today, 11:15 AM",
+                estimatedEarning = 500,
+                customerPaid = 650,
+                sevamFee = 150,
+                status = JobStatus.STARTED,
             ),
             PartnerJob(
                 id = "JOB-7719",
-                serviceName = "Kitchen Sink Repair",
-                customerName = "Priya Kapoor",
-                customerArea = "BTM Layout",
-                fullAddress = "56, Lake View Road, BTM Layout Stage 1, Bengaluru 560029",
-                distanceKm = 6.2,
-                scheduledTime = "Yesterday, 4:00 PM",
-                estimatedEarning = 390,
-                customerPaid = 499,
-                sevamFee = 109,
+                serviceName = "Bathroom Tap Repair",
+                customerName = "Amit Sharma",
+                customerArea = "Sector 45, Gurugram",
+                fullAddress = "House 42, Sector 45, Gurugram 122003",
+                distanceKm = 2.1,
+                scheduledTime = "20 May 2025, 02:30 PM",
+                estimatedEarning = 450,
+                customerPaid = 599,
+                sevamFee = 149,
+                status = JobStatus.COMPLETED,
+            ),
+            PartnerJob(
+                id = "JOB-7720",
+                serviceName = "Drain Cleaning",
+                customerName = "Neha Batra",
+                customerArea = "Sector 14, Gurugram",
+                fullAddress = "H-18, Sector 14, Gurugram 122001",
+                distanceKm = 4.0,
+                scheduledTime = "20 May 2025, 11:15 AM",
+                estimatedEarning = 650,
+                customerPaid = 799,
+                sevamFee = 149,
+                status = JobStatus.COMPLETED,
+            ),
+            PartnerJob(
+                id = "JOB-7721",
+                serviceName = "Bathroom Fitting",
+                customerName = "Pooja Malik",
+                customerArea = "Sector 56, Gurugram",
+                fullAddress = "C-204, Sector 56, Gurugram 122011",
+                distanceKm = 5.0,
+                scheduledTime = "19 May 2025, 10:00 AM",
+                estimatedEarning = 400,
+                customerPaid = 549,
+                sevamFee = 149,
+                status = JobStatus.COMPLETED,
+            ),
+            PartnerJob(
+                id = "JOB-7722",
+                serviceName = "Pipe Leakage Fix",
+                customerName = "Rohan Mehta",
+                customerArea = "Sector 31, Gurugram",
+                fullAddress = "A-72, Sector 31, Gurugram 122001",
+                distanceKm = 3.4,
+                scheduledTime = "19 May 2025, 04:45 PM",
+                estimatedEarning = 550,
+                customerPaid = 699,
+                sevamFee = 149,
+                status = JobStatus.COMPLETED,
+            ),
+            PartnerJob(
+                id = "JOB-7723",
+                serviceName = "Tap Mixer Replacement",
+                customerName = "Karan Grover",
+                customerArea = "Sector 21, Gurugram",
+                fullAddress = "F-11, Sector 21, Gurugram 122016",
+                distanceKm = 6.1,
+                scheduledTime = "18 May 2025, 03:10 PM",
+                estimatedEarning = 500,
+                customerPaid = 650,
+                sevamFee = 150,
                 status = JobStatus.COMPLETED,
             ),
         )
@@ -324,18 +384,20 @@ class RemoteFirstPartnerRepository @Inject constructor(
         }
     }
 
-    override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
+    override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
         val job = current.jobs.firstOrNull { it.id == jobId }
         val action = when (job?.status) {
+            JobStatus.ACCEPTED -> "ON_THE_WAY"
+            JobStatus.ON_THE_WAY -> "ARRIVED"
             JobStatus.ARRIVED -> "START"
             JobStatus.STARTED -> "COMPLETE"
             else -> null
         }
-        val remoteUpdated = action?.let { apiClient.updateJob(jobId, it, otp = "000000") } ?: false
+        val remoteUpdated = action?.let { apiClient.updateJob(jobId, it, otp = otp) } ?: false
         return if (remoteUpdated) {
-            refreshState(mockRepository.advanceJob(current, jobId))
+            refreshState(mockRepository.advanceJob(current, jobId, otp))
         } else {
-            mockRepository.advanceJob(current, jobId)
+            mockRepository.advanceJob(current, jobId, otp)
         }
     }
 
@@ -350,35 +412,72 @@ class PartnerApiClient @Inject constructor(
     private val tokenProvider: PartnerAuthTokenProvider,
     @com.sevam.customer.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val baseUrl = BuildConfig.SEVAM_API_BASE_URL.trimEnd('/')
+    private val explicitBaseUrl = BuildConfig.SEVAM_API_BASE_URL.trimEnd('/')
+    private val supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val anonKey = BuildConfig.SUPABASE_ANON_KEY
+    private val baseUrl: String
+        get() = explicitBaseUrl.ifBlank {
+            supabaseUrl.takeIf { it.isNotBlank() }?.let { "$it/functions/v1" }.orEmpty()
+        }
 
-    suspend fun getProfile(): PartnerProfileResponse? = getJson("partner/profile")?.let(::PartnerProfileResponse)
+    suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
 
     suspend fun updateProfile(state: SevamPartnerUiState): PartnerProfileResponse? {
+        val profile = JSONObject()
+            .put("name", state.profile.name)
+            .put("phone", state.profile.phone)
+            .put("city", state.profile.city)
+            .put("area", state.profile.area)
+            .put("category", state.profile.category)
+        val kyc = JSONObject()
+            .put("idType", state.kyc.idType)
+            .put("governmentIdUploaded", state.kyc.governmentIdUploaded)
+            .put("selfieUploaded", state.kyc.selfieUploaded)
+            .put("addressProofUploaded", state.kyc.addressProofUploaded)
+            .put("status", state.kyc.status.name)
+        val workSetup = JSONObject()
+            .put("skills", JSONArray(state.workSetup.skills.toList()))
+            .put("experienceYears", state.workSetup.experienceYears)
+            .put("toolsAvailable", state.workSetup.toolsAvailable)
+            .put("serviceArea", state.workSetup.serviceArea)
+            .put("availability", state.workSetup.availability)
+            .put("preferredWorkTypes", JSONArray(state.workSetup.preferredWorkTypes.toList()))
+        val payout = JSONObject()
+            .put("upiId", state.payout.upiId)
+            .put("bankAccountLast4", state.payout.bankAccountLast4)
+            .put("added", state.payout.added)
         val body = JSONObject()
             .put("name", state.profile.name)
-            .put("bio", "${state.profile.city} • ${state.profile.area}")
+            .put("phone", state.profile.phone)
+            .put("bio", "${state.profile.city} | ${state.profile.area}")
             .put("skills", JSONArray(state.workSetup.skills.map(::mapSkillToJobType)))
             .put("isOnline", state.isOnline)
-        return requestJson("PUT", "partner/profile", body)?.let(::PartnerProfileResponse)
+            .put("approvalStatus", state.approvalStatus.name)
+            .put("profile", profile)
+            .put("kyc", kyc)
+            .put("workSetup", workSetup)
+            .put("payout", payout)
+        return requestJson("PUT", "partner-profile", body)?.let(::PartnerProfileResponse)
     }
 
-    suspend fun getJobs(): PartnerJobsResponse? = getJson("partner/jobs")?.let(::PartnerJobsResponse)
+    suspend fun getJobs(): PartnerJobsResponse? = getJson("partner-jobs")?.let(::PartnerJobsResponse)
 
     suspend fun updateJob(jobId: String, action: String, otp: String? = null): Boolean {
-        val body = JSONObject().put("action", action)
+        val body = JSONObject()
+            .put("jobId", jobId)
+            .put("action", action)
         if (otp != null) body.put("otp", otp)
-        return requestJson("POST", "partner/jobs/$jobId", body) != null
+        return requestJson("POST", "partner-job-action", body) != null
     }
 
-    suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner/earnings")?.let(::PartnerEarningsResponse)
+    suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner-earnings")?.let(::PartnerEarningsResponse)
 
     suspend fun createSupportTicket(category: String): Boolean {
         val body = JSONObject()
             .put("category", category.uppercase().replace(" ", "_"))
             .put("subject", "$category issue")
             .put("description", "Partner requested help for $category from the Android app.")
-        return requestJson("POST", "partner/support", body) != null
+        return requestJson("POST", "partner-support", body) != null
     }
 
     private suspend fun getJson(path: String): JSONObject? = requestJson("GET", path, null)
@@ -393,6 +492,9 @@ class PartnerApiClient @Inject constructor(
             readTimeout = 15_000
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
+            if (anonKey.isNotBlank()) {
+                setRequestProperty("apikey", anonKey)
+            }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
@@ -432,22 +534,30 @@ class PartnerProfileResponse(private val json: JSONObject) {
         val partner = json.optJSONObject("partner")
         val skills = partner?.optJSONArray("skills").toStringSet()
         val bio = partner?.optString("bio").orEmpty()
-        val cityArea = bio.split("•").map { it.trim() }
+        val cityArea = bio.split("|", "•").map { it.trim() }
+        val primaryCategory = partner?.optString("primaryCategory").orEmpty()
+        val city = partner?.optString("city").orEmpty()
+        val area = partner?.optString("area").orEmpty()
 
         return state.copy(
             profile = state.profile.copy(
                 name = user?.optString("name").orEmpty().ifBlank { state.profile.name },
                 phone = user?.optString("phone").orEmpty().ifBlank { state.profile.phone },
-                city = cityArea.getOrNull(0).orEmpty().ifBlank { state.profile.city },
-                area = cityArea.getOrNull(1).orEmpty().ifBlank { state.profile.area },
-                category = skills.firstOrNull()?.toWorkerCategory() ?: state.profile.category,
+                city = city.ifBlank { cityArea.getOrNull(0).orEmpty() }.ifBlank { state.profile.city },
+                area = area.ifBlank { cityArea.getOrNull(1).orEmpty() }.ifBlank { state.profile.area },
+                category = primaryCategory
+                    .ifBlank { skills.firstOrNull()?.toWorkerCategory().orEmpty() }
+                    .ifBlank { state.profile.category.orEmpty() }
+                    .takeIf { it.isNotBlank() },
                 rating = partner?.optDouble("rating", state.profile.rating) ?: state.profile.rating,
                 completedJobs = partner?.optInt("totalJobs", state.profile.completedJobs) ?: state.profile.completedJobs,
             ),
             workSetup = state.workSetup.copy(skills = skills.map { it.toWorkerSkill() }.toSet()),
             isOnline = partner?.optBoolean("isOnline", state.isOnline) ?: state.isOnline,
-            approvalStatus = if (partner?.optBoolean("isApproved", false) == true) ApprovalStatus.APPROVED else ApprovalStatus.UNDER_REVIEW,
-            kyc = state.kyc.copy(status = if (partner?.optString("kycStatus") == "SUBMITTED") KycStatus.SUBMITTED else state.kyc.status),
+            approvalStatus = partner?.optString("approvalStatus").toApprovalStatus(
+                if (partner?.optBoolean("isApproved", false) == true) ApprovalStatus.APPROVED else state.approvalStatus,
+            ),
+            kyc = state.kyc.copy(status = partner?.optString("kycStatus").toKycStatus(state.kyc.status)),
         )
     }
 }
@@ -512,10 +622,32 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
 
 private fun String.toPartnerStatus(default: JobStatus): JobStatus = when (this) {
     "PENDING" -> JobStatus.REQUESTED
+    "REQUESTED" -> JobStatus.REQUESTED
     "ACCEPTED" -> JobStatus.ACCEPTED
+    "ON_THE_WAY" -> JobStatus.ON_THE_WAY
+    "ARRIVED" -> JobStatus.ARRIVED
     "IN_PROGRESS" -> JobStatus.STARTED
+    "STARTED" -> JobStatus.STARTED
     "COMPLETED" -> JobStatus.COMPLETED
     "CANCELLED" -> JobStatus.REJECTED
+    "REJECTED" -> JobStatus.REJECTED
+    else -> default
+}
+
+private fun String?.toApprovalStatus(default: ApprovalStatus): ApprovalStatus = when (this) {
+    "NOT_SUBMITTED" -> ApprovalStatus.NOT_SUBMITTED
+    "UNDER_REVIEW" -> ApprovalStatus.UNDER_REVIEW
+    "APPROVED" -> ApprovalStatus.APPROVED
+    "REJECTED" -> ApprovalStatus.REJECTED
+    else -> default
+}
+
+private fun String?.toKycStatus(default: KycStatus): KycStatus = when (this) {
+    "NOT_STARTED" -> KycStatus.NOT_STARTED
+    "SUBMITTED" -> KycStatus.SUBMITTED
+    "UNDER_REVIEW" -> KycStatus.UNDER_REVIEW
+    "VERIFIED" -> KycStatus.VERIFIED
+    "REJECTED" -> KycStatus.REJECTED
     else -> default
 }
 

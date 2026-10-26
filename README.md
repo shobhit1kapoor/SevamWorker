@@ -2,7 +2,7 @@
 
 Sevam Partner is the worker-facing Android app for Sevam service professionals such as plumbers, electricians, labourers, house helpers, home cooks, and grooming workers.
 
-This first milestone is a native Kotlin/Compose app shell with mock-backed worker flows and repository interfaces ready for future backend integration.
+This milestone is a native Kotlin/Compose partner app with mock fallback and Supabase backend wiring for phone OTP, worker onboarding, jobs, earnings, and support.
 
 ## Current Scope
 
@@ -33,17 +33,13 @@ This first milestone is a native Kotlin/Compose app shell with mock-backed worke
 
 Keep machine-specific values in `local.properties`. Do not commit API keys or SDK paths.
 
-The v1 worker milestone does not require real backend keys because worker-specific data is mocked.
+```properties
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_ANON_KEY=<anon-key>
+```
 
-## Next Backend Work
+`SEVAM_API_BASE_URL` is optional. When omitted, the app calls `SUPABASE_URL/functions/v1`.
 
-Real integrations should replace the mock repository layer for:
+## Supabase Backend
 
-- OTP/session restore
-- partner profile
-- KYC document upload and status
-- category/skills catalog
-- admin approval status
-- job requests and job progress
-- earnings and payout history
-- support tickets
+The additive migration and Edge Functions are under `supabase/`. Phone OTP requires Supabase Auth phone login with Twilio configured in the Supabase dashboard.

@@ -8,6 +8,9 @@ build/
 
 # Local config
 local.properties
+supabase/.temp/
+.env.supabase.local
+.supabase-cli-home/
 
 # Android Studio / IntelliJ
 .idea/

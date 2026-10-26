@@ -48,6 +48,7 @@ lint = "31.7.3"
 minSdk = "21"
 okhttp = "4.10.0"
 ktor = "3.1.2"
+orgJson = "20240303"
 protobuf = "3.21.12"
 protobufPlugin = "0.9.4"
 retrofit = "2.9.0"
@@ -134,6 +135,7 @@ kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime",
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 ktor-client-android = { group = "io.ktor", name = "ktor-client-android", version.ref = "ktor" }
 lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "lint" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
