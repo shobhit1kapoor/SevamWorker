@@ -217,6 +217,38 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun failedHistoryPagesRemainRetryable() = runTest {
+        var fail = true
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, nextCompletedOffset = 50, nextRequestOffset = 50,
+            )
+            override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> {
+                if (fail) error("network")
+                return emptyList<PartnerJob>() to null
+            }
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> {
+                if (fail) error("network")
+                return emptyList<PartnerJob>() to null
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.loadMoreCompletedJobs()
+        viewModel.loadMoreRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.historyLoading).isFalse()
+        assertThat(viewModel.uiState.value.requestsLoading).isFalse()
+        assertThat(viewModel.uiState.value.nextCompletedOffset).isEqualTo(50)
+        assertThat(viewModel.uiState.value.nextRequestOffset).isEqualTo(50)
+        fail = false
+        viewModel.loadMoreCompletedJobs()
+        viewModel.loadMoreRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.nextCompletedOffset).isNull()
+        assertThat(viewModel.uiState.value.nextRequestOffset).isNull()
+    }
+
+    @Test
     fun lateHistoryResponsesDoNotPopulateLoggedOutState() = runTest {
         val delegate = MockPartnerRepository()
         val old = datedJob("old-account", "2026-12-16T10:00:00Z")

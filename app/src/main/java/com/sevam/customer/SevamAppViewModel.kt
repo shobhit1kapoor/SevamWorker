@@ -1418,7 +1418,11 @@ class SevamAppViewModel @Inject constructor(
         val generation = sessionGeneration
         _uiState.update { it.copy(historyLoading = true) }
         viewModelScope.launch {
-            val page = repository.fetchCompletedPage(current, offset)
+            val page = try {
+                repository.fetchCompletedPage(current, offset)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
             if (generation != sessionGeneration) return@launch
             _uiState.update { state ->
                 if (!state.isLoggedIn) state
@@ -1461,7 +1465,11 @@ class SevamAppViewModel @Inject constructor(
         val generation = sessionGeneration
         _uiState.update { it.copy(requestsLoading = true) }
         viewModelScope.launch {
-            val page = repository.fetchRequestPage(current, offset)
+            val page = try {
+                repository.fetchRequestPage(current, offset)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
             if (generation != sessionGeneration) return@launch
             _uiState.update { state ->
                 if (!state.isLoggedIn) state
