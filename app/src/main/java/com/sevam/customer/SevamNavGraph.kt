@@ -3250,7 +3250,8 @@ private fun String.asHomeTime(): String {
     return substringAfter(", ", this).trim()
 }
 
-private fun rupees(amount: Int): String = if (amount < 0) "Unavailable" else "\u20B9%,d".format(amount)
+private fun rupees(amount: Int): String = rupees(amount.toLong())
+private fun rupees(amount: Long): String = if (amount < 0) "Unavailable" else "\u20B9%,d".format(amount)
 
 private object Colors {
     val text = Color(0xFF111827)

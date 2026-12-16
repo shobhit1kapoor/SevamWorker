@@ -599,9 +599,9 @@ class PartnerInteractionStateTest {
         val earnings = PartnerEarningsResponse(
             JSONObject().put("summary", JSONObject().put("todayEarnings", 0).put("weeklyEarnings", 0).put("totalEarnings", 0).put("todayJobs", 0)),
         ).mergeInto(demo)
-        assertThat(earnings.earnings.today).isEqualTo(0)
-        assertThat(earnings.earnings.weekly).isEqualTo(0)
-        assertThat(earnings.earnings.total).isEqualTo(0)
+        assertThat(earnings.earnings.today).isEqualTo(0L)
+        assertThat(earnings.earnings.weekly).isEqualTo(0L)
+        assertThat(earnings.earnings.total).isEqualTo(0L)
         assertThat(earnings.earnings.todayJobs).isEqualTo(0)
     }
 
@@ -614,10 +614,18 @@ class PartnerInteractionStateTest {
             ),
         ).mergeInto(SevamPartnerUiState())
 
-        assertThat(state.earnings.today).isEqualTo(120)
-        assertThat(state.earnings.weekly).isEqualTo(900)
-        assertThat(state.earnings.total).isEqualTo(4800)
+        assertThat(state.earnings.today).isEqualTo(120L)
+        assertThat(state.earnings.weekly).isEqualTo(900L)
+        assertThat(state.earnings.total).isEqualTo(4800L)
         assertThat(state.earnings.todayJobs).isEqualTo(3)
+    }
+
+    @Test
+    fun lifetimeEarningsDoNotOverflow() {
+        val state = PartnerEarningsResponse(
+            JSONObject().put("summary", JSONObject().put("totalEarnings", 3_000_000_000L)),
+        ).mergeInto(SevamPartnerUiState())
+        assertThat(state.earnings.total).isEqualTo(3_000_000_000L)
     }
 
     @Test
@@ -720,7 +728,7 @@ class PartnerInteractionStateTest {
 
         assertThat(refreshed.jobRequests).isEmpty()
         assertThat(refreshed.jobs).isEmpty()
-        assertThat(refreshed.earnings.total).isEqualTo(0)
+        assertThat(refreshed.earnings.total).isEqualTo(0L)
     }
 
     @Test
@@ -866,7 +874,7 @@ class PartnerInteractionStateTest {
         assertThat(state.workSetup.preferredWorkTypes).containsExactly("Instant jobs", "Scheduled jobs")
         assertThat(state.profile.city).isEmpty()
         assertThat(state.profile.rating).isEqualTo(0.0)
-        assertThat(state.earnings.total).isEqualTo(0)
+        assertThat(state.earnings.total).isEqualTo(0L)
         assertThat(state.jobRequests).isEmpty()
     }
 

@@ -1162,9 +1162,9 @@ class PartnerEarningsResponse(private val json: JSONObject) {
         return state.copy(
             jobs = state.jobs.map { job -> job.copy(settlementStatus = statuses[job.id] ?: job.settlementStatus) },
             earnings = EarningsSummary(
-                today = summary.optInt("todayEarnings"),
-                weekly = summary.optInt("weeklyEarnings"),
-                total = summary.optInt("totalEarnings"),
+                today = summary.optLong("todayEarnings"),
+                weekly = summary.optLong("weeklyEarnings"),
+                total = summary.optLong("totalEarnings"),
                 todayJobs = summary.optInt("todayJobs"),
             ),
         )

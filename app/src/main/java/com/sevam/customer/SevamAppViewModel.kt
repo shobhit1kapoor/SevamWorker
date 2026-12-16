@@ -155,9 +155,9 @@ data class PartnerJob(
 )
 
 data class EarningsSummary(
-    val today: Int = 0,
-    val weekly: Int = 0,
-    val total: Int = 0,
+    val today: Long = 0,
+    val weekly: Long = 0,
+    val total: Long = 0,
     val todayJobs: Int = 0,
 )
 
