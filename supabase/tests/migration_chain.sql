@@ -114,6 +114,21 @@ $$;
 \ir ../migrations/202612160045_customer_job_types.sql
 \ir ../migrations/202612160046_suspended_job_transitions.sql
 \ir ../migrations/202612160047_accepted_price_integrity.sql
+\ir ../migrations/202612160048_accept_quote.sql
+
+do $$
+begin
+  if has_function_privilege('service_role', 'public.partner_worker_job_action(text,text,text,text)', 'execute')
+    or not has_function_privilege('service_role', 'public.partner_accept_quoted_job(text,text,numeric,integer)', 'execute')
+    or has_function_privilege('authenticated', 'public.partner_accept_quoted_job(text,text,numeric,integer)', 'execute') then
+    raise exception 'Quoted acceptance permissions are incorrect';
+  end if;
+  begin
+    perform public.partner_nonaccept_job_action('worker', 'job', 'ACCEPT', '');
+    raise exception 'Unquoted acceptance was allowed';
+  exception when raise_exception then if sqlerrm <> 'Job quote changed' then raise; end if; end;
+end;
+$$;
 
 do $$
 begin
@@ -154,7 +169,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160047'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160048'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -358,7 +373,15 @@ begin
     perform public.partner_worker_job_action(worker, 'rejected-job', 'ACCEPT');
     raise exception 'Rejected job was accepted';
   exception when raise_exception then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
-  result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
+  begin
+    perform public.partner_accept_quoted_job(worker, 'job', 501, 8000);
+    raise exception 'Stale price accepted';
+  exception when raise_exception then if sqlerrm <> 'Job quote changed' then raise; end if; end;
+  begin
+    perform public.partner_accept_quoted_job(worker, 'job', 500, 7000);
+    raise exception 'Stale commission accepted';
+  exception when raise_exception then if sqlerrm <> 'Job quote changed' then raise; end if; end;
+  result := public.partner_accept_quoted_job(worker, 'job', 500, 8000);
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
   begin
     update public.jobs set "finalPrice" = 900 where id = 'job';

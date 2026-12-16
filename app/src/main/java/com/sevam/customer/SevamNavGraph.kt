@@ -1237,7 +1237,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                     HomeJobRequestCard(
                         job = job,
                         actionsEnabled = !state.jobActionInProgress && !state.jobRefreshRequired,
-                        onAccept = { viewModel.acceptJob(job.id) },
+                        onAccept = { viewModel.acceptJob(job.id, job) },
                         onReject = { viewModel.rejectJob(job.id) },
                     )
                 }
@@ -1325,7 +1325,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                             statusLabel = if (index == 0) "New Request" else null,
                             statusColor = Colors.blue,
                             statusBackground = Colors.blueSoft,
-                            onAccept = { viewModel.acceptJob(job.id) },
+                            onAccept = { viewModel.acceptJob(job.id, job) },
                             onReject = { viewModel.rejectJob(job.id) },
                         )
                     }

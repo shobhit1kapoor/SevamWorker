@@ -9,6 +9,7 @@ Deno.test("job action maps price and eligibility guards to conflicts", () => {
 });
 
 Deno.test("job action preserves OTP errors and hides unknown database failures", () => {
+  if (jobActionFailure("Job quote changed")?.status !== 409) throw new Error("Stale quote not mapped");
   if (jobActionFailure("Invalid OTP")?.status !== 422 || jobActionFailure("unexpected database error") !== null) {
     throw new Error("Unexpected error mapping");
   }

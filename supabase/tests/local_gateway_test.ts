@@ -258,11 +258,16 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(rejection.status === 200, "Job rejection failed");
   const rejectedTarget = await call("/functions/v1/partner-jobs?jobId=gateway-rejected", anon, token);
   assert(rejectedTarget.status === 200 && rejectedTarget.data?.requests?.length === 0, "Rejected job still visible");
-  const rejectedAccept = await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-rejected", action: "ACCEPT" });
+  const rejectedAccept = await call("/functions/v1/partner-job-action", anon, token, "POST", {
+    jobId: "gateway-rejected", action: "ACCEPT", quotePrice: "500", quoteBasisPoints: 8000 });
   assert(rejectedAccept.status === 409, "Rejected job was accepted");
   async function action(name: string, otp = "") {
-    return await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-job", action: name, otp });
+    return await call("/functions/v1/partner-job-action", anon, token, "POST", {
+      jobId: "gateway-job", action: name, otp, quotePrice: "500", quoteBasisPoints: 8000 });
   }
+  const staleQuote = await call("/functions/v1/partner-job-action", anon, token, "POST", {
+    jobId: "gateway-job", action: "ACCEPT", quotePrice: "501", quoteBasisPoints: 8000 });
+  assert(staleQuote.status === 409, "Stale quote was accepted");
   for (const name of ["ACCEPT", "ON_THE_WAY", "ARRIVED"]) {
     const result = await action(name);
     assert(result.status === 200, `${name} failed: ${JSON.stringify(result.data)}`);

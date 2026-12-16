@@ -167,6 +167,8 @@ data class PartnerJob(
     val status: JobStatus,
     val completedAt: String = "",
     val settlementStatus: String? = null,
+    val quotePrice: String? = null,
+    val quoteBasisPoints: Int? = null,
 )
 
 data class EarningsSummary(
@@ -814,12 +816,17 @@ class SevamAppViewModel @Inject constructor(
         _uiState.update { it.copy(selectedEarningsFilter = filter, authErrorMessage = null, activeJobErrorId = null, uiMessage = null) }
     }
 
-    fun acceptJob(jobId: String) {
+    fun acceptJob(jobId: String, displayedJob: PartnerJob? = null) {
         if (!beginJobAction()) return
         val generation = sessionGeneration
         viewModelScope.launch {
             val jobName = _uiState.value.jobRequests.firstOrNull { it.id == jobId }?.serviceName?.shortWorkerServiceName() ?: "Job"
-            val updated = repository.acceptJob(_uiState.value, jobId)
+            val current = _uiState.value
+            val quote = displayedJob?.takeIf { it.id == jobId }
+            val submitted = if (quote == null) current else current.copy(
+                jobRequests = listOf(quote) + current.jobRequests.filterNot { it.id == jobId },
+            )
+            val updated = repository.acceptJob(submitted, jobId)
             if (generation != sessionGeneration) return@launch
             if (updated.authErrorMessage != null) {
                 _uiState.value = updated.copy(jobActionInProgress = false)

@@ -687,7 +687,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
 
     override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.acceptJob(current, jobId)
-        val result = apiClient.updateJob(jobId, "ACCEPT")
+        val quote = current.jobRequests.firstOrNull { it.id == jobId }
+        val result = apiClient.updateJob(jobId, "ACCEPT", quote = quote)
         if (!result.success) {
             return current.copy(authErrorMessage = result.errorMessage)
         }
@@ -895,11 +896,14 @@ class PartnerApiClient @Inject constructor(
         return getJson("partner-jobs?jobId=$encoded")?.let(::PartnerJobsResponse)?.requestPage()?.first?.firstOrNull()
     }
 
-    suspend fun updateJob(jobId: String, action: String, otp: String? = null): PartnerAuthResult {
+    suspend fun updateJob(jobId: String, action: String, otp: String? = null, quote: PartnerJob? = null): PartnerAuthResult {
         val body = JSONObject()
             .put("jobId", jobId)
             .put("action", action)
         if (otp != null) body.put("otp", otp)
+        if (action == "ACCEPT" && quote?.quotePrice != null && quote.quoteBasisPoints != null) {
+            body.put("quotePrice", quote.quotePrice).put("quoteBasisPoints", quote.quoteBasisPoints)
+        }
         val response = requestJsonResult("POST", "partner-job-action", body)
         return if (response.body != null) PartnerAuthResult(true)
         else PartnerAuthResult(false, jobActionErrorMessage(response.status, response.error))
@@ -1125,7 +1129,8 @@ class PartnerApiClient @Inject constructor(
 internal fun jobActionErrorMessage(status: Int, serverMessage: String?): String = when (status) {
     401 -> "Your session has expired. Sign in again."
     403 -> "You are not authorized to update this job."
-    404, 409 -> "This job is no longer available or has changed. Refresh and try again."
+    404, 409 -> serverMessage?.takeIf { it.contains("quote", ignoreCase = true) && it.length <= 120 }
+        ?: "This job is no longer available or has changed. Refresh and try again."
     422, 429 -> serverMessage?.takeIf {
         it.contains("OTP", ignoreCase = true) && it.length <= 120
     } ?: "This job could not be updated. Refresh and try again."
@@ -1382,6 +1387,8 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
                     status = item.optString("status").toPartnerStatus(defaultStatus),
                     completedAt = item.optString("completedAt"),
                     settlementStatus = item.optString("settlementStatus").takeIf { it in settlementStatuses },
+                    quotePrice = if (item.isNull("quotePrice")) null else item.optString("quotePrice").takeIf { it.isNotBlank() },
+                    quoteBasisPoints = if (item.isNull("quoteBasisPoints")) null else item.optInt("quoteBasisPoints"),
                 ),
             )
         }

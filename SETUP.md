@@ -205,7 +205,13 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160047_accepted_price_integrity.sql`, run
+Deploy migration `202612160048_accept_quote.sql`, the updated
+`partner-job-action` and job/earnings functions, and the updated Android app
+together. Acceptance now requires the exact price and commission basis points
+from the displayed request. Older apps cannot accept jobs until upgraded.
+If the quote changes, refresh and review it before accepting again.
+
+After applying all migrations through `202612160048_accept_quote.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

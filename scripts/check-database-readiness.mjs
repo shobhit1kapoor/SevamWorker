@@ -30,7 +30,7 @@ export async function checkDatabase(url, key, fetcher = fetch) {
   });
   if (!response.ok) throw new Error(`Readiness RPC unavailable (${response.status})`);
   const report = await response.json();
-  return [{ name: 'schemaVersion', ok: report?.schemaVersion === '202612160047' },
+  return [{ name: 'schemaVersion', ok: report?.schemaVersion === '202612160048' },
     ...required.map(name => ({ name, ok: report?.[name] === true }))];
 }
 

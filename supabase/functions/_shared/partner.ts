@@ -201,6 +201,8 @@ export function jobDto(
     completedAt: String(job.completedAt ?? ""),
     estimatedEarning: workerAmount ?? -1,
     customerPaid: estimatedPrice,
+    quotePrice: String(job.finalPrice ?? job.estimatedPrice ?? ""),
+    quoteBasisPoints: basisPoints,
     sevamFee,
     status: statusFromJob(job, assignment),
   };

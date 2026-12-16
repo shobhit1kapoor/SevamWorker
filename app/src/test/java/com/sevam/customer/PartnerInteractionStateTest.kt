@@ -1247,6 +1247,16 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun remoteRequestRetainsExactQuoteForAcceptance() {
+        val response = PartnerJobsResponse(JSONObject().put("requests", JSONArray().put(
+            JSONObject().put("id", "job").put("quotePrice", "500.50").put("quoteBasisPoints", 8000)
+        )))
+        val request = response.requestPage().first.single()
+        assertThat(request.quotePrice).isEqualTo("500.50")
+        assertThat(request.quoteBasisPoints).isEqualTo(8000)
+    }
+
+    @Test
     fun activeJobPaginationMergesWithoutDuplicatesAndRetainsHistory() = runTest {
         val first = datedJob("first", "2026-12-16").copy(status = JobStatus.ACCEPTED)
         val second = first.copy(id = "second", status = JobStatus.ARRIVED)
