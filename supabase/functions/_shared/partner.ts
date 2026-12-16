@@ -183,7 +183,7 @@ export function jobDto(
   basisPoints: number | null = null,
   address?: Record<string, unknown> | null,
 ) {
-  const estimatedPrice = Number((String(job.status) === "COMPLETED" ? job.finalPrice ?? job.estimatedPrice : job.estimatedPrice ?? job.finalPrice) ?? 0);
+  const estimatedPrice = Number(job.finalPrice ?? job.estimatedPrice ?? 0);
   const workerAmount = basisPoints === null ? null : Math.round(estimatedPrice * basisPoints / 10000);
   const sevamFee = workerAmount === null ? -1 : Math.max(0, estimatedPrice - workerAmount);
   return {

@@ -4,6 +4,18 @@ import { verifiedE164Phone } from "./partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 import { readJson, requestBodyError } from "./partner.ts";
 
+Deno.test("job payout display uses the booked price in every state", () => {
+  for (const status of ["PENDING", "ACCEPTED", "IN_PROGRESS", "COMPLETED"]) {
+    const dto = jobDto({ id: "job", status, estimatedPrice: 500, finalPrice: 750 }, null, null, false, 8000);
+    if (dto.customerPaid !== 750 || dto.estimatedEarning !== 600 || dto.sevamFee !== 150) {
+      throw new Error(`Booked price mismatch for ${status}`);
+    }
+  }
+  if (jobDto({ estimatedPrice: 500 }, null, null, false, 8000).estimatedEarning !== 400) {
+    throw new Error("Estimated price fallback failed");
+  }
+});
+
 Deno.test("additional services match only their own category", () => {
   const worker = { primaryCategory: "Plumber", city: "Pune", area: "Central", jobCity: "Pune", jobArea: "Central",
     workPreferences: { selectedSkills: ["Tap repair"], additionalServices: { Electrician: ["Wiring"] } } };
