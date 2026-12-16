@@ -115,6 +115,31 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     assert(signedIn.status === 200 && signedIn.data?.access_token, `Local identity sign-in failed (${signedIn.status})`);
     return signedIn;
   }
+  const linkedIdentity = await fixtureIdentity("+919800000004");
+  const legacy = await call("/rest/v1/users", service, service, "POST", {
+    id: "legacy-linked-customer", phone: "+919800000004", userType: "CUSTOMER",
+  });
+  assert(legacy.status === 201, "Legacy linked customer fixture failed");
+  const beforeLink = await call("/functions/v1/partner-profile", anon, linkedIdentity.data.access_token);
+  assert(beforeLink.status === 409, "Unlinked customer identity was not blocked");
+  const link = await call("/rest/v1/rpc/partner_link_verified_identity", service, service, "POST", {
+    p_auth_id: linkedIdentity.data.user.id, p_sevam_id: "legacy-linked-customer", p_reference: "local-review-004",
+  });
+  assert(link.status === 200 || link.status === 204, `Operator link failed (${link.status})`);
+  const linkedProfile = await call("/functions/v1/partner-profile", anon, linkedIdentity.data.access_token);
+  assert(linkedProfile.status === 200 && linkedProfile.data?.user?.id === "legacy-linked-customer" &&
+    linkedProfile.data?.user?.userType === "CUSTOMER", "Linked profile did not preserve customer identity");
+  const linkedTicket = await call("/functions/v1/partner-support", anon, linkedIdentity.data.access_token, "POST", {
+    category: "GENERAL", subject: "Linked account", description: "Disposable linked account test",
+  });
+  assert(linkedTicket.status === 201 && linkedTicket.data?.ticket?.id, "Linked support ticket failed");
+  const linkedReply = await call("/functions/v1/partner-support", anon, linkedIdentity.data.access_token, "POST", {
+    ticketId: linkedTicket.data.ticket.id, reply: "Linked account reply",
+  });
+  assert(linkedReply.status === 200, "Linked support reply failed");
+  await call("/rest/v1/users?id=eq.legacy-linked-customer", service, service, "PATCH", { bannedAt: new Date().toISOString() });
+  const suspendedLink = await call("/functions/v1/partner-profile", anon, linkedIdentity.data.access_token);
+  assert(suspendedLink.status === 403, "Suspended linked account remained accessible");
   const other = await fixtureIdentity(otherPhone);
   const isolated = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}`, anon, other.data.access_token);
   assert(isolated.status === 404, `Other worker accessed support ticket (${isolated.status})`);
