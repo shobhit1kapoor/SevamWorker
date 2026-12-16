@@ -155,18 +155,23 @@ Deno.serve(async (request) => {
     if (action === "closures") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {
+        const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+        if (!/^\d{1,8}$/.test(rawOffset) || Number(rawOffset) > 10000000) return error("Invalid closure offset", 422);
+        const offset = Number(rawOffset);
         const queue = await db.from("partner_closure_requests").select("workerId,status,requestedAt")
-          .in("status", ["REQUESTED", "REVIEWED"]).is("purgedAt", null).order("requestedAt").limit(100);
+          .in("status", ["REQUESTED", "REVIEWED"]).is("purgedAt", null).order("requestedAt")
+          .order("workerId").range(offset, offset + 100);
         if (queue.error) throw queue.error;
-        const ids = (queue.data ?? []).map((row) => row.workerId);
+        const rows = (queue.data ?? []).slice(0, 100);
+        const ids = rows.map((row) => row.workerId);
         const workers = ids.length ? await db.from("worker_profiles").select("id,userId").in("id", ids) : { data: [], error: null };
         if (workers.error) throw workers.error;
         const userIds = (workers.data ?? []).map((row) => row.userId);
         const users = userIds.length ? await db.from("users").select("id,name").in("id", userIds) : { data: [], error: null };
         if (users.error) throw users.error;
-        return json({ closures: (queue.data ?? []).map((row) => ({
+        return json({ closures: rows.map((row) => ({
           ...row, name: users.data?.find((u) => u.id === workers.data?.find((w) => w.id === row.workerId)?.userId)?.name ?? "Partner",
-        })) });
+        })), nextOffset: (queue.data ?? []).length > 100 ? offset + 100 : null });
       }
       const body = await readJson(request);
       const result = await db.rpc("partner_review_closure", {

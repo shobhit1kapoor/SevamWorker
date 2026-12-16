@@ -58,6 +58,8 @@ interface PartnerRepository {
     suspend fun fetchAdminTicketPage(offset: Int): Pair<List<AdminSupportTicket>, Int?>? =
         if (offset == 0) fetchAdminTickets()?.let { it to null } else null
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
+    suspend fun fetchAdminClosurePage(offset: Int): Pair<List<AdminClosureRequest>, Int?>? =
+        if (offset == 0) fetchAdminClosures()?.let { it to null } else null
     suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
     suspend fun fetchAdminSettlementPage(offset: Int): Pair<List<AdminSettlement>, Int?>? =
@@ -555,6 +557,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
     override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
+    override suspend fun fetchAdminClosurePage(offset: Int) = apiClient.getAdminClosurePage(offset)
     override suspend fun purgeClosure(workerId: String) = apiClient.purgeClosure(workerId)
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
     override suspend fun fetchAdminSettlementPage(offset: Int) = apiClient.getAdminSettlementPage(offset)
@@ -974,14 +977,18 @@ class PartnerApiClient @Inject constructor(
             .put("amount", job.amount).put("provider", provider).put("reference", reference).put("verified", true))
             ?.optBoolean("ok") == true
 
-    suspend fun getAdminClosures(): List<AdminClosureRequest>? {
-        val rows = getJson("partner-admin-review?action=closures")?.optJSONArray("closures") ?: return null
-        return buildList {
+    suspend fun getAdminClosures(): List<AdminClosureRequest>? = getAdminClosurePage(0)?.first
+
+    suspend fun getAdminClosurePage(offset: Int): Pair<List<AdminClosureRequest>, Int?>? {
+        val response = getJson("partner-admin-review?action=closures&offset=$offset") ?: return null
+        val rows = response.optJSONArray("closures") ?: return null
+        val closures = buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
                 add(AdminClosureRequest(row.optString("workerId"), row.optString("name"), row.optString("requestedAt"), row.optString("status")))
             }
         }
+        return closures to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
     }
 
     suspend fun purgeClosure(workerId: String): Boolean =

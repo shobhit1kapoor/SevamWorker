@@ -172,6 +172,16 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     "Approval queue pagination failed");
   assert((await call("/functions/v1/partner-admin-review?offset=-1", anon, admin.data.access_token)).status === 422,
     "Invalid review offset accepted");
+  const closures = reviewWorkers.map(worker => ({ workerId: worker.id, status: "REQUESTED", requestedAt: "2020-01-01T00:00:00Z" }));
+  assert((await call("/rest/v1/partner_closure_requests", service, service, "POST", closures)).status === 201, "Closure fixture failed");
+  const closureFirst = await call("/functions/v1/partner-admin-review?action=closures", anon, admin.data.access_token);
+  const closureOlder = await call("/functions/v1/partner-admin-review?action=closures&offset=100", anon, admin.data.access_token);
+  assert(closureFirst.data?.closures?.length === 100 && closureFirst.data?.nextOffset === 100 &&
+    closureOlder.data?.closures?.length === 1 && closureOlder.data?.nextOffset === null &&
+    !closureFirst.data.closures.some((row: { workerId: string }) => row.workerId === closureOlder.data.closures[0].workerId),
+    "Closure queue pagination failed");
+  assert((await call("/functions/v1/partner-admin-review?action=closures&offset=-1", anon, admin.data.access_token)).status === 422,
+    "Invalid closure offset accepted");
   const approved = await call("/functions/v1/partner-admin-review", anon, admin.data.access_token, "POST", {
     workerId, decision: "APPROVED",
   });

@@ -256,6 +256,8 @@ data class SevamPartnerUiState(
     val nextAdminTicketOffset: Int? = null,
     val adminTicketsLoading: Boolean = false,
     val adminClosures: List<AdminClosureRequest> = emptyList(),
+    val nextClosureOffset: Int? = null,
+    val closuresLoading: Boolean = false,
     val adminSettlements: List<AdminSettlement> = emptyList(),
     val nextSettlementOffset: Int? = null,
     val settlementsLoading: Boolean = false,
@@ -992,12 +994,25 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun loadAdminClosures() {
-        if (!_uiState.value.isAdmin) return
+        loadClosurePage(0)
+    }
+
+    fun loadMoreAdminClosures() {
+        val offset = _uiState.value.nextClosureOffset ?: return
+        loadClosurePage(offset)
+    }
+
+    private fun loadClosurePage(offset: Int) {
+        if (!_uiState.value.isAdmin || _uiState.value.closuresLoading) return
+        _uiState.update { it.copy(closuresLoading = true) }
         viewModelScope.launch {
-            val closures = repository.fetchAdminClosures()
+            val page = repository.fetchAdminClosurePage(offset)
             _uiState.update { if (!it.isAdmin) it else it.copy(
-                adminClosures = closures ?: it.adminClosures,
-                authErrorMessage = if (closures == null) "Couldn't load closure requests. Super admin access is required." else null,
+                adminClosures = if (page == null) it.adminClosures else
+                    (if (offset == 0) page.first else it.adminClosures + page.first).distinctBy { row -> row.workerId },
+                nextClosureOffset = if (page == null) it.nextClosureOffset else page.second,
+                closuresLoading = false,
+                authErrorMessage = if (page == null) "Couldn't load closure requests. Super admin access is required." else null,
             ) }
         }
     }

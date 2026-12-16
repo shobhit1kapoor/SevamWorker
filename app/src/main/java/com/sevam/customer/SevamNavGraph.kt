@@ -454,11 +454,16 @@ private fun PartnerAdminReviewScreen(
                 }
             }
         }
-        if (state.adminClosures.isNotEmpty()) {
+        if (state.adminClosures.isNotEmpty() || state.nextClosureOffset != null) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminClosures, key = { it.workerId }) { request ->
                     OutlinedButton(onClick = { closureReason = ""; verified = false; closure = request }) {
                         Text("${request.name} · ${request.status}")
+                    }
+                }
+                if (state.nextClosureOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreAdminClosures, enabled = !state.closuresLoading) {
+                        Text(if (state.closuresLoading) "Loading..." else "Older closure requests")
                     }
                 }
             }
