@@ -372,6 +372,29 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun olderInboxItemsRemainWhenMarkedRead() = runTest {
+        val first = PartnerNotification("first", "First", "Body", "2026-12-16")
+        val older = PartnerNotification("older", "Older", "Body", "2026-12-15")
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, hasLoadedPartnerData = true)
+            override suspend fun fetchInboxPage(current: SevamPartnerUiState, offset: Int) =
+                if (offset == 0) listOf(first) to 100 else listOf(older) to null
+            override suspend fun readNotification(current: SevamPartnerUiState, id: String) = listOf(first)
+        }
+        val viewModel = createViewModel(repository = repository)
+        advanceUntilIdle()
+        viewModel.refreshInbox()
+        advanceUntilIdle()
+        viewModel.loadMoreInbox()
+        advanceUntilIdle()
+        viewModel.readNotification(older.id)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.notifications.map { it.id }).containsExactly("first", "older").inOrder()
+        assertThat(viewModel.uiState.value.notifications.last().readAt).isNotNull()
+        assertThat(viewModel.uiState.value.nextInboxOffset).isNull()
+    }
+
+    @Test
     fun notificationInboxLoadsAndMarksItemsRead() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()

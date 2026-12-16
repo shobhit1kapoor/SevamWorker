@@ -202,6 +202,8 @@ data class SevamPartnerUiState(
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
     val notifications: List<PartnerNotification> = emptyList(),
     val inboxLoading: Boolean = false,
+    val nextInboxOffset: Int? = null,
+    val inboxLoadingMore: Boolean = false,
     val inboxError: String? = null,
     val approvalStatus: ApprovalStatus = ApprovalStatus.NOT_SUBMITTED,
     val reviewRejectionReason: String? = null,
@@ -1113,11 +1115,28 @@ class SevamAppViewModel @Inject constructor(
         if (_uiState.value.inboxLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(inboxLoading = true, inboxError = null) }
-            val items = repository.fetchInbox(_uiState.value)
+            val page = repository.fetchInboxPage(_uiState.value, 0)
             _uiState.update {
                 if (!it.isLoggedIn) it
-                else if (items == null) it.copy(inboxLoading = false, inboxError = "Couldn't load notifications. Please retry.")
-                else it.copy(notifications = items, inboxLoading = false)
+                else if (page == null) it.copy(inboxLoading = false, inboxError = "Couldn't load notifications. Please retry.")
+                else it.copy(notifications = page.first, nextInboxOffset = page.second, inboxLoading = false)
+            }
+        }
+    }
+
+    fun loadMoreInbox() {
+        val current = _uiState.value
+        val offset = current.nextInboxOffset ?: return
+        if (current.inboxLoadingMore || current.inboxLoading) return
+        val generation = sessionGeneration
+        _uiState.update { it.copy(inboxLoadingMore = true, inboxError = null) }
+        viewModelScope.launch {
+            val page = repository.fetchInboxPage(current, offset)
+            if (generation != sessionGeneration) return@launch
+            _uiState.update { state ->
+                if (page == null) state.copy(inboxLoadingMore = false, inboxError = "Couldn't load older notifications. Please retry.")
+                else state.copy(notifications = (state.notifications + page.first).distinctBy { it.id },
+                    nextInboxOffset = page.second, inboxLoadingMore = false)
             }
         }
     }
@@ -1128,7 +1147,10 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update {
                 if (!it.isLoggedIn) it
                 else if (items == null) it.copy(inboxError = "Couldn't mark this notification as read. Please retry.")
-                else it.copy(notifications = items, inboxError = null)
+                else it.copy(notifications = it.notifications.map { notification ->
+                    if (notification.id == id) notification.copy(readAt = items.find { item -> item.id == id }?.readAt ?: "read")
+                    else notification
+                }, inboxError = null)
             }
         }
     }

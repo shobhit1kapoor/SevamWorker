@@ -89,6 +89,20 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(admin.status === 200 && admin.data?.user?.id, "Admin login failed");
   const adminId = admin.data.user.id;
   const workerId = profile.data.partner.id;
+  const inboxRows = Array.from({ length: 101 }, (_, index) => ({
+    workerId, eventKey: `gateway-inbox-${index}`, title: "Test update", body: "Disposable notification",
+  }));
+  const inboxInsert = await call("/rest/v1/partner_inbox", service, service, "POST", inboxRows);
+  assert(inboxInsert.status === 201, "Inbox fixture failed");
+  const inboxFirst = await call("/functions/v1/partner-inbox", anon, token);
+  const inboxOlder = await call("/functions/v1/partner-inbox?offset=100", anon, token);
+  assert(inboxFirst.data?.notifications?.length === 100 && inboxFirst.data?.nextOffset === 100 &&
+    inboxOlder.data?.notifications?.length === 1 && inboxOlder.data?.nextOffset === null, "Inbox pagination failed");
+  const olderId = inboxOlder.data.notifications[0].id;
+  const readOlder = await call("/functions/v1/partner-inbox?offset=100", anon, token, "POST", { id: olderId });
+  assert(readOlder.status === 200 && readOlder.data?.notifications?.[0]?.readAt, "Older inbox item was not marked read");
+  const invalidInbox = await call("/functions/v1/partner-inbox?offset=-1", anon, token);
+  assert(invalidInbox.status === 422, "Invalid inbox offset accepted");
   const customerId = other.data.user.id;
   const customerProfile = await call("/functions/v1/partner-profile", anon, other.data.access_token);
   assert(customerProfile.status === 200, "Shared customer identity bootstrap failed");

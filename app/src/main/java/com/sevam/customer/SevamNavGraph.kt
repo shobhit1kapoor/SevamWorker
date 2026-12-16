@@ -1663,11 +1663,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                     "inbox" -> {
                         when {
                             state.inboxLoading -> Text("Loading notifications...")
-                            state.inboxError != null -> {
-                                ErrorText(state.inboxError)
-                                TextButton(onClick = viewModel::refreshInbox) { Text("Retry") }
-                            }
-                            state.notifications.isEmpty() -> Text("No notifications yet.")
+                            state.notifications.isEmpty() && state.inboxError == null -> Text("No notifications yet.")
                             else -> state.notifications.forEach { notification ->
                                 Column(
                                     modifier = Modifier.fillMaxWidth()
@@ -1680,6 +1676,14 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                                     if (notification.readAt == null) Text("Unread", color = Colors.blue, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
+                        }
+                        state.inboxError?.let { message ->
+                            ErrorText(message)
+                            TextButton(onClick = { if (state.nextInboxOffset != null) viewModel.loadMoreInbox() else viewModel.refreshInbox() }) { Text("Retry") }
+                        }
+                        if (state.nextInboxOffset != null) TextButton(onClick = viewModel::loadMoreInbox,
+                            enabled = !state.inboxLoadingMore && !state.inboxLoading) {
+                            Text(if (state.inboxLoadingMore) "Loading..." else "Load older notifications")
                         }
                         TextButton(onClick = { viewModel.selectProfileAction("Notification settings") }) { Text("Notification settings") }
                     }

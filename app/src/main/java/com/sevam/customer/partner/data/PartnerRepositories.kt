@@ -65,6 +65,8 @@ interface PartnerRepository {
     suspend fun fetchAdminThread(id: String): SupportThread?
     suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread?
     suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
+    suspend fun fetchInboxPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerNotification>, Int?>? =
+        if (offset == 0) fetchInbox(current)?.let { it to null } else null
     suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
@@ -576,6 +578,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
         else apiClient.getJobs(activeOffset = offset)?.activePage()
     override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>? =
         if (current.isDebugSession) mockRepository.fetchInbox(current) else apiClient.getInbox()
+    override suspend fun fetchInboxPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerNotification>, Int?>? =
+        if (current.isDebugSession) mockRepository.fetchInboxPage(current, offset) else apiClient.getInboxPage(offset)
 
     override suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>? =
         if (current.isDebugSession) mockRepository.readNotification(current, id) else apiClient.readNotification(id)
@@ -841,8 +845,14 @@ class PartnerApiClient @Inject constructor(
     suspend fun getInbox(): List<PartnerNotification>? =
         getJson("partner-inbox")?.optJSONArray("notifications").toPartnerNotifications()
 
+    suspend fun getInboxPage(offset: Int): Pair<List<PartnerNotification>, Int?>? {
+        val json = getJson("partner-inbox?offset=$offset") ?: return null
+        val items = json.optJSONArray("notifications").toPartnerNotifications() ?: return null
+        return items to if (json.isNull("nextOffset")) null else json.optInt("nextOffset").takeIf { it > offset }
+    }
+
     suspend fun readNotification(id: String): List<PartnerNotification>? =
-        requestJson("POST", "partner-inbox", JSONObject().put("id", id))
+        requestJson("POST", "partner-inbox?offset=0", JSONObject().put("id", id))
             ?.optJSONArray("notifications").toPartnerNotifications()
 
     suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner-earnings")?.let(::PartnerEarningsResponse)
