@@ -1,6 +1,7 @@
 package com.sevam.customer.notifications
 
 import android.content.Context
+import androidx.core.app.NotificationManagerCompat
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -29,6 +30,7 @@ class FirebasePartnerPushTokenRegistrar @Inject constructor(
     }
 
     override suspend fun unregisterCurrentToken() {
+        NotificationManagerCompat.from(context).cancelAll()
         updateToken(register = false)
     }
 

@@ -12,6 +12,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.sevam.customer.SevamActivity
 import com.sevam.customer.partner.data.PartnerApiClient
+import com.sevam.customer.partner.data.PartnerAuthTokenProvider
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,9 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
     @Inject
     lateinit var apiClient: PartnerApiClient
 
+    @Inject
+    lateinit var tokenProvider: PartnerAuthTokenProvider
+
     override fun onNewToken(token: String) {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             apiClient.updateDeviceToken(token, register = true)
@@ -31,9 +35,11 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // A server registration may outlive an offline logout. Never display it without a local session.
+        if (tokenProvider.refreshToken().isNullOrBlank()) return
         showNotification(
-            title = message.notification?.title ?: "New Sevam job",
-            body = message.notification?.body ?: "A service request is available near you.",
+            title = message.data["title"] ?: message.notification?.title ?: "New Sevam job",
+            body = message.data["body"] ?: message.notification?.body ?: "A service request is available near you.",
             jobId = message.data["jobId"],
             inboxId = message.data["inboxId"],
         )

@@ -149,6 +149,12 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+Deploy the updated Android app and `partner-push` together for data-only FCM
+delivery. The app checks for a local session before displaying alerts and clears
+its notifications on logout. Android may delay or suppress background delivery;
+the authenticated inbox remains the source of truth. Older app versions may
+display data-only messages with their fallback text.
+
 Apply `202612160036_kyc_notice_acknowledgements.sql` before deploying
 `partner-kyc-upload` and the updated Android app. Uploads require the current
 notice acknowledgement version; the server records it per document attempt.

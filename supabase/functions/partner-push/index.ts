@@ -1,6 +1,7 @@
 import { env, error, handleOptions, json, readJson, requestBodyError, serviceClient } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "../_shared/partner_push.ts";
 import { collectPages, mapConcurrent } from "../_shared/push_delivery.ts";
+import { fcmDataMessage } from "../_shared/fcm_message.ts";
 
 const encoder = new TextEncoder();
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -132,17 +133,7 @@ async function sendNotifications(
           Authorization: `Bearer ${oauthToken}`,
           "Content-Type": "application/json; charset=utf-8",
         },
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: { title: message.title, body: message.body },
-            data: message.data,
-            android: {
-              priority: "HIGH",
-              notification: { channel_id: "sevam_partner_jobs" },
-            },
-          },
-        }),
+        body: JSON.stringify(fcmDataMessage(token, message)),
       });
       if (response.ok) return { sent: true, stale: false, token: "" };
       const body = await response.text();

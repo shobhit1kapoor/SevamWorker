@@ -93,6 +93,7 @@ jobs:
       - run: deno test supabase/functions/_shared/cashfree_test.ts
       - run: deno test supabase/functions/_shared/partner_bank_test.ts
       - run: deno test supabase/functions/_shared/push_delivery_test.ts
+      - run: deno test supabase/functions/_shared/fcm_message_test.ts
       - run: deno test --allow-read supabase/tests/partner_catalog_test.ts
   postgres:
     runs-on: ubuntu-latest
