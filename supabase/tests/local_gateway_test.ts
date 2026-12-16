@@ -145,6 +145,17 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(invalidTarget.status === 422, "Empty request ID accepted");
   const privateTarget = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, other.data.access_token);
   assert(privateTarget.status === 200 && privateTarget.data?.requests?.length === 0, "Unapproved worker accessed request");
+  const rejectedFixture = await call("/rest/v1/jobs", service, service, "POST", {
+    id: "gateway-rejected", customerId, status: "PENDING", type: "PLUMBING", serviceName: "Tap repair",
+    city: "Gurugram", area: "Sector 45", estimatedPrice: 500, createdAt: new Date().toISOString(),
+  });
+  assert(rejectedFixture.status === 201, "Rejected job fixture failed");
+  const rejection = await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-rejected", action: "REJECT" });
+  assert(rejection.status === 200, "Job rejection failed");
+  const rejectedTarget = await call("/functions/v1/partner-jobs?jobId=gateway-rejected", anon, token);
+  assert(rejectedTarget.status === 200 && rejectedTarget.data?.requests?.length === 0, "Rejected job still visible");
+  const rejectedAccept = await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-rejected", action: "ACCEPT" });
+  assert(rejectedAccept.status === 409, "Rejected job was accepted");
   async function action(name: string, otp = "") {
     return await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-job", action: name, otp });
   }
