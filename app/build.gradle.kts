@@ -60,10 +60,17 @@ val releaseSigningConfigured = releaseStoreFile.isNotBlank() &&
     releaseKeyAlias.isNotBlank() &&
     releaseKeyPassword.isNotBlank() &&
     rootProject.file(releaseStoreFile).isFile
-val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SIGNING", default = "true")
+    .equals("true", ignoreCase = true)
 
 if (requireReleaseSigning && !releaseSigningConfigured) {
-    throw GradleException("Release signing is required, but the keystore settings are missing or invalid.")
+    val signingGuard = tasks.register("verifyReleaseSigning") {
+        doLast {
+            throw GradleException("Release signing is required, but the keystore settings are missing or invalid.")
+        }
+    }
+    tasks.matching { it.name in setOf("packageRelease", "assembleRelease", "bundleRelease") }
+        .configureEach { dependsOn(signingGuard) }
 }
 
 android {

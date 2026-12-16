@@ -32,7 +32,7 @@ SEVAM_RELEASE_KEY_PASSWORD=<key-password>
 SEVAM_REQUIRE_RELEASE_SIGNING=true
 ```
 
-`SEVAM_REQUIRE_RELEASE_SIGNING=true` makes Gradle fail when the keystore configuration is incomplete or the file is missing. Without signing values, local `assembleRelease` deliberately produces an unsigned APK.
+Release signing is required by default; Gradle fails when the keystore configuration is incomplete or the file is missing. Set `SEVAM_REQUIRE_RELEASE_SIGNING=false` only for local unsigned QA builds; never distribute those APKs.
 
 ## Commands
 
