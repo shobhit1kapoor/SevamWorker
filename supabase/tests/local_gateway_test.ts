@@ -16,7 +16,11 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   async function call(path: string, key: string, token: string, method = "GET", body?: unknown) {
     const response = await fetch(`${url}${path}`, {
       method,
-      headers: { apikey: key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: {
+        apikey: key,
+        ...(!(path.startsWith("/auth/v1/") && token === anon) ? { Authorization: `Bearer ${token}` } : {}),
+        "Content-Type": "application/json",
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await response.json().catch(() => null);

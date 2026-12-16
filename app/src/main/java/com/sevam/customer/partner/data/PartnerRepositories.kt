@@ -263,7 +263,7 @@ class PartnerAuthClient @Inject constructor(
             readTimeout = 15_000
             doOutput = true
             setRequestProperty("apikey", anonKey)
-            setRequestProperty("Authorization", "Bearer ${bearerToken ?: anonKey}")
+            if (bearerToken != null) setRequestProperty("Authorization", "Bearer $bearerToken")
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
         }
