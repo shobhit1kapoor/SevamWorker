@@ -2213,7 +2213,7 @@ private fun ProfileBlueHeader(state: SevamPartnerUiState, onEditProfile: () -> U
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(displayName(state.profile.name), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(state.profile.phone.ifBlank { "+91 98765 43210" }, color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(state.profile.phone.ifBlank { "Phone number unavailable" }, color = Color.White.copy(alpha = 0.84f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             }
             Row(
                 modifier = Modifier
