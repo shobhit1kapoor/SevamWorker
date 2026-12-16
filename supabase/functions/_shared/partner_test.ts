@@ -1,5 +1,23 @@
 import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
+import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
+
+Deno.test("bounded uploads reject declared and streamed oversized bodies", async () => {
+  const declared = new Request("https://example.test", {
+    method: "POST", headers: { "content-length": "5" }, body: "12345",
+  });
+  const streamed = new Request("https://example.test", { method: "POST", body: "12345" });
+  for (const request of [declared, streamed]) {
+    try {
+      await readBoundedBody(request, 4);
+      throw new Error("Oversized request accepted");
+    } catch (cause) {
+      if (!(cause instanceof BodyTooLargeError)) throw cause;
+    }
+  }
+  const bytes = await readBoundedBody(new Request("https://example.test", { method: "POST", body: "1234" }), 4);
+  if (new TextDecoder().decode(bytes) !== "1234") throw new Error("Boundary-sized upload changed");
+});
 
 Deno.test("job status uses only the requesting worker's assignment", () => {
   const rows = [

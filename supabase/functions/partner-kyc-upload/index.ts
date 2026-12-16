@@ -1,4 +1,5 @@
 import { AuthError, error, handleOptions, json, partnerContext } from "../_shared/partner.ts";
+import { BodyTooLargeError, readBoundedBody } from "../_shared/bounded_body.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const mimeToExtension: Record<string, string> = {
@@ -31,14 +32,14 @@ Deno.serve(async (request) => {
       return error("Unsupported identity document type", 400);
     }
 
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    const bytes = await readBoundedBody(request, MAX_BYTES);
     if (!bytes.length || bytes.length > MAX_BYTES) return error("File must be between 1 byte and 10 MB", 413);
     if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
 
     const objectPath = `${worker.id}/${documentType}/${crypto.randomUUID()}.${extension}`;
     const upload = await db.storage.from("worker-kyc").upload(
       objectPath,
-      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      bytes,
       { contentType, upsert: false },
     );
     if (upload.error) throw upload.error;
@@ -59,6 +60,7 @@ Deno.serve(async (request) => {
     return json({ documentType, uploaded: true });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
+    if (cause instanceof BodyTooLargeError) return error("File must be between 1 byte and 10 MB", 413);
     return error(cause instanceof Error ? cause.message : "KYC upload failed", 500);
   }
 });
