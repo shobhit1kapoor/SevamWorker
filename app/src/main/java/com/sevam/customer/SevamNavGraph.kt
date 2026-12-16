@@ -1441,7 +1441,7 @@ private fun JobsSectionTitle(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     val filteredJobs = viewModel.earningJobs().filter { it.status == JobStatus.COMPLETED }
-    var range by remember { mutableStateOf(CompletedJobRange.THIS_MONTH) }
+    var range by remember { mutableStateOf(CompletedJobRange.TOTAL) }
     val visibleJobs = filterCompletedJobsByRange(filteredJobs, range)
     LazyColumn(
         modifier = Modifier
