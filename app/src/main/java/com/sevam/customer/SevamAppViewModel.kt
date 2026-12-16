@@ -201,6 +201,8 @@ data class SevamPartnerUiState(
     val selectedJobTab: String = "Requests",
     val selectedEarningsFilter: EarningsFilter = EarningsFilter.ALL,
     val jobOtpInputs: Map<String, String> = emptyMap(),
+    val jobActionInProgress: Boolean = false,
+    val availabilitySaving: Boolean = false,
     val activeJobErrorId: String? = null,
     val uiMessage: String? = null,
     val jobRequests: List<PartnerJob> = emptyList(),
@@ -601,11 +603,13 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun toggleOnline() {
+        if (_uiState.value.availabilitySaving) return
+        _uiState.update { it.copy(availabilitySaving = true) }
         viewModelScope.launch {
             val current = _uiState.value
             val nextOnline = !current.isOnline
             val updated = repository.setOnline(current, nextOnline)
-            _uiState.value = updated.copy(
+            _uiState.value = updated.copy(availabilitySaving = false,
                 uiMessage = if (updated.authErrorMessage == null) {
                     if (updated.isOnline) "You are online and ready for nearby jobs." else "You are offline."
                 } else {
@@ -624,14 +628,16 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun acceptJob(jobId: String) {
+        if (!beginJobAction()) return
         viewModelScope.launch {
             val jobName = _uiState.value.jobRequests.firstOrNull { it.id == jobId }?.serviceName?.shortWorkerServiceName() ?: "Job"
             val updated = repository.acceptJob(_uiState.value, jobId)
             if (updated.authErrorMessage != null) {
-                _uiState.value = updated
+                _uiState.value = updated.copy(jobActionInProgress = false)
                 return@launch
             }
             _uiState.value = updated.copy(
+                jobActionInProgress = false,
                 selectedJobTab = "Active",
                 authErrorMessage = null,
                 activeJobErrorId = null,
@@ -641,13 +647,15 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun rejectJob(jobId: String) {
+        if (!beginJobAction()) return
         viewModelScope.launch {
             val updated = repository.rejectJob(_uiState.value, jobId)
             if (updated.authErrorMessage != null) {
-                _uiState.value = updated
+                _uiState.value = updated.copy(jobActionInProgress = false)
                 return@launch
             }
             _uiState.value = updated.copy(
+                jobActionInProgress = false,
                 authErrorMessage = null,
                 activeJobErrorId = null,
                 uiMessage = "Job request rejected.",
@@ -682,14 +690,16 @@ class SevamAppViewModel @Inject constructor(
             }
             return
         }
+        if (!beginJobAction()) return
         viewModelScope.launch {
             val updated = repository.advanceJob(_uiState.value, jobId, otp.takeIf { requiresOtp })
             if (updated.authErrorMessage != null) {
-                _uiState.value = updated.copy(activeJobErrorId = jobId)
+                _uiState.value = updated.copy(activeJobErrorId = jobId, jobActionInProgress = false)
                 return@launch
             }
             val updatedJob = updated.jobs.firstOrNull { it.id == jobId }
             _uiState.value = updated.copy(
+                jobActionInProgress = false,
                 jobOtpInputs = updated.jobOtpInputs - jobId,
                 authErrorMessage = null,
                 activeJobErrorId = null,
@@ -697,6 +707,12 @@ class SevamAppViewModel @Inject constructor(
                 uiMessage = updatedJob?.status?.workerProgressMessage(),
             )
         }
+    }
+
+    private fun beginJobAction(): Boolean {
+        if (_uiState.value.jobActionInProgress) return false
+        _uiState.update { it.copy(jobActionInProgress = true) }
+        return true
     }
 
     fun selectSupportCategory(category: String) {

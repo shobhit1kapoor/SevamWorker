@@ -873,6 +873,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     HomeJobRequestCard(
                         job = job,
+                        actionsEnabled = !state.jobActionInProgress,
                         onAccept = { viewModel.acceptJob(job.id) },
                         onReject = { viewModel.rejectJob(job.id) },
                     )
@@ -946,6 +947,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                     itemsIndexed(state.jobRequests, key = { _, job -> job.id }) { index, job ->
                         JobsRequestCard(
                             job = job,
+                            actionsEnabled = !state.jobActionInProgress,
                             statusLabel = if (index == 0) "New Request" else null,
                             statusColor = Colors.blue,
                             statusBackground = Colors.blueSoft,
@@ -966,6 +968,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 items(activeJobs) { job ->
                     ActiveJobCard(
                         job = job,
+                        actionsEnabled = !state.jobActionInProgress,
                         otp = state.jobOtpInputs[job.id].orEmpty(),
                         errorMessage = state.authErrorMessage.takeIf { state.activeJobErrorId == job.id },
                         onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
@@ -1068,6 +1071,7 @@ private fun JobsSummaryTile(
 @Composable
 private fun JobsRequestCard(
     job: PartnerJob,
+    actionsEnabled: Boolean,
     statusLabel: String?,
     statusColor: Color,
     statusBackground: Color,
@@ -1113,6 +1117,7 @@ private fun JobsRequestCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onAccept,
+                    enabled = actionsEnabled,
                     modifier = Modifier.weight(1f).height(28.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
@@ -1122,6 +1127,7 @@ private fun JobsRequestCard(
                 }
                 OutlinedButton(
                     onClick = onReject,
+                    enabled = actionsEnabled,
                     modifier = Modifier.weight(1f).height(28.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, Color(0xFFEF4444)),
@@ -1647,6 +1653,7 @@ private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewMo
                 Switch(
                     checked = state.isOnline,
                     onCheckedChange = { viewModel.toggleOnline() },
+                    enabled = !state.availabilitySaving,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = green,
@@ -1710,6 +1717,7 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
 @Composable
 private fun ActiveJobCard(
     job: PartnerJob,
+    actionsEnabled: Boolean,
     otp: String,
     errorMessage: String?,
     onOtpChange: (String) -> Unit,
@@ -1772,7 +1780,7 @@ private fun ActiveJobCard(
             )
         }
         errorMessage?.let { ErrorText(it) }
-        PrimaryAction(nextJobAction(job.status), onClick = onAdvance)
+        PrimaryAction(nextJobAction(job.status), enabled = actionsEnabled, onClick = onAdvance)
     }
 }
 
@@ -1858,6 +1866,7 @@ private fun HomePartnerHeader(state: SevamPartnerUiState, viewModel: SevamAppVie
                 Switch(
                     checked = state.isOnline,
                     onCheckedChange = { viewModel.toggleOnline() },
+                    enabled = !state.availabilitySaving,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = green,
@@ -2017,7 +2026,7 @@ private fun HomeActiveJobCard(job: PartnerJob, onViewJob: () -> Unit) {
 }
 
 @Composable
-private fun HomeJobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -> Unit) {
+private fun HomeJobRequestCard(job: PartnerJob, actionsEnabled: Boolean, onAccept: () -> Unit, onReject: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = Color.White,
@@ -2042,6 +2051,7 @@ private fun HomeJobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: 
                 Text(rupees(job.estimatedEarning), color = Colors.success, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Button(
                     onClick = onAccept,
+                    enabled = actionsEnabled,
                     modifier = Modifier.width(104.dp).height(36.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
@@ -2051,6 +2061,7 @@ private fun HomeJobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: 
                 }
                 OutlinedButton(
                     onClick = onReject,
+                    enabled = actionsEnabled,
                     modifier = Modifier.width(104.dp).height(36.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, Color(0xFFEF4444)),
@@ -2521,9 +2532,10 @@ private fun StepProgress(current: OnboardingStep) {
 }
 
 @Composable
-private fun PrimaryAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PrimaryAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Colors.blue),

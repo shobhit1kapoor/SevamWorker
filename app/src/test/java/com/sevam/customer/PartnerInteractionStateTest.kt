@@ -94,6 +94,53 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun repeatedJobActionsAreIgnoredWhileRequestIsPending() = runTest {
+        val delegate = MockPartnerRepository()
+        var calls = 0
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
+                calls++
+                delay(1_000)
+                return delegate.acceptJob(current, jobId)
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.openDebugApprovedHome()
+        val jobId = viewModel.uiState.value.jobRequests.first().id
+        viewModel.acceptJob(jobId)
+        viewModel.acceptJob(jobId)
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.jobActionInProgress).isTrue()
+        advanceUntilIdle()
+        assertThat(calls).isEqualTo(1)
+        assertThat(viewModel.uiState.value.jobActionInProgress).isFalse()
+    }
+
+    @Test
+    fun repeatedAvailabilityChangesWaitForTheFirstSave() = runTest {
+        val delegate = MockPartnerRepository()
+        var calls = 0
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
+                calls++
+                delay(1_000)
+                return delegate.setOnline(current, online)
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.openDebugApprovedHome()
+        val initial = viewModel.uiState.value.isOnline
+        viewModel.toggleOnline()
+        viewModel.toggleOnline()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.availabilitySaving).isTrue()
+        advanceUntilIdle()
+        assertThat(calls).isEqualTo(1)
+        assertThat(viewModel.uiState.value.isOnline).isEqualTo(!initial)
+        assertThat(viewModel.uiState.value.availabilitySaving).isFalse()
+    }
+
+    @Test
     fun cancellingProfileEditsRestoresOriginalValues() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()
