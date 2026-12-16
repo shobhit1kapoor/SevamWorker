@@ -68,6 +68,8 @@ interface PartnerRepository {
     suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
+    suspend fun fetchRequest(current: SevamPartnerUiState, jobId: String): PartnerJob? =
+        current.jobRequests.firstOrNull { it.id == jobId }
     suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>?
     suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
     suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean
@@ -563,6 +565,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
         if (current.isDebugSession) mockRepository.fetchRequestPage(current, offset)
         else apiClient.getJobs(requestOffset = offset)?.requestPage()
+    override suspend fun fetchRequest(current: SevamPartnerUiState, jobId: String): PartnerJob? =
+        if (current.isDebugSession) current.jobRequests.firstOrNull { it.id == jobId }
+        else apiClient.getRequest(jobId)
     override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
         if (current.isDebugSession) mockRepository.fetchCompletedPage(current, offset)
         else apiClient.getJobs(offset)?.completedPage()
@@ -817,6 +822,11 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun getJobs(offset: Int = 0, requestOffset: Int = 0, activeOffset: Int = 0): PartnerJobsResponse? =
         getJson("partner-jobs?completedOffset=$offset&requestOffset=$requestOffset&activeOffset=$activeOffset")?.let(::PartnerJobsResponse)
+
+    suspend fun getRequest(jobId: String): PartnerJob? {
+        val encoded = java.net.URLEncoder.encode(jobId, "UTF-8")
+        return getJson("partner-jobs?jobId=$encoded")?.let(::PartnerJobsResponse)?.requestPage()?.first?.firstOrNull()
+    }
 
     suspend fun updateJob(jobId: String, action: String, otp: String? = null): PartnerAuthResult {
         val body = JSONObject()

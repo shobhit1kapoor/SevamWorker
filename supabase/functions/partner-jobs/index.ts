@@ -7,6 +7,10 @@ Deno.serve(async (request) => {
   if (request.method !== "GET") return error("Method not allowed", 405);
 
   try {
+    const requestedJobId = new URL(request.url).searchParams.get("jobId");
+    if (requestedJobId !== null && (!requestedJobId.trim() || requestedJobId.length > 200)) {
+      return error("Invalid job ID", 422);
+    }
     const rawOffset = new URL(request.url).searchParams.get("completedOffset") ?? "0";
     if (!/^\d{1,8}$/.test(rawOffset)) return error("Invalid completed history offset", 422);
     const completedOffset = Number(rawOffset);
@@ -37,6 +41,7 @@ Deno.serve(async (request) => {
       .map(([type]) => type);
     if (allowedJobTypes.length) requestBuilder = requestBuilder.in("type", allowedJobTypes);
     else requestBuilder = requestBuilder.eq("id", "");
+    if (requestedJobId !== null) requestBuilder = requestBuilder.eq("id", requestedJobId);
     const requestQuery = await requestBuilder;
 
     const assignedQuery = await db

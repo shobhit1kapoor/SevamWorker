@@ -195,8 +195,7 @@ fun SevamNavGraph(
 
     LaunchedEffect(pendingJobId, currentRoute, state.isLoggedIn, state.onboardingStep) {
         if (pendingJobId != null && state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && shouldShowShell) {
-            viewModel.selectJobTab("Requests")
-            viewModel.refreshPartnerData()
+            viewModel.openJobNotification(pendingJobId)
             if (currentRoute != JOBS_ROUTE) {
                 navController.navigate(JOBS_ROUTE) { launchSingleTop = true }
             }

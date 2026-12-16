@@ -214,6 +214,7 @@ data class SevamPartnerUiState(
     val activeJobErrorId: String? = null,
     val uiMessage: String? = null,
     val jobRequests: List<PartnerJob> = emptyList(),
+    val notificationRequestId: String? = null,
     val jobs: List<PartnerJob> = emptyList(),
     val nextCompletedOffset: Int? = null,
     val nextActiveOffset: Int? = null,
@@ -707,7 +708,23 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun selectJobTab(tab: String) {
-        _uiState.update { it.copy(selectedJobTab = tab, authErrorMessage = null, activeJobErrorId = null, uiMessage = null) }
+        _uiState.update { it.copy(selectedJobTab = tab, notificationRequestId = null, authErrorMessage = null, activeJobErrorId = null, uiMessage = null) }
+    }
+
+    fun openJobNotification(jobId: String) {
+        val current = _uiState.value
+        val generation = sessionGeneration
+        selectJobTab("Requests")
+        viewModelScope.launch {
+            val job = repository.fetchRequest(current, jobId)
+            if (generation != sessionGeneration) return@launch
+            _uiState.update { state ->
+                if (!state.isLoggedIn) state
+                else if (job == null) state.copy(uiMessage = "This request is no longer available or couldn't be loaded.")
+                else if (state.selectedJobTab != "Requests") state
+                else state.copy(notificationRequestId = job.id, jobRequests = listOf(job) + state.jobRequests.filterNot { it.id == job.id })
+            }
+        }
     }
 
     fun selectEarningsFilter(filter: EarningsFilter) {
@@ -725,6 +742,7 @@ class SevamAppViewModel @Inject constructor(
             }
             _uiState.value = updated.copy(
                 jobActionInProgress = false,
+                notificationRequestId = null,
                 selectedJobTab = "Active",
                 authErrorMessage = null,
                 activeJobErrorId = null,
@@ -743,6 +761,7 @@ class SevamAppViewModel @Inject constructor(
             }
             _uiState.value = updated.copy(
                 jobActionInProgress = false,
+                notificationRequestId = null,
                 authErrorMessage = null,
                 activeJobErrorId = null,
                 uiMessage = "Job request rejected.",
@@ -1279,7 +1298,7 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         if (!current.isLoggedIn || current.isDebugSession || !current.isOnline ||
             current.jobActionInProgress || current.requestsLoading || current.isRefreshingPartnerData ||
-            requestPollJob?.isActive == true || current.jobRequests.size > 50 ||
+            requestPollJob?.isActive == true || current.notificationRequestId != null || current.jobRequests.size > 50 ||
             (current.nextRequestOffset ?: 0) > 50
         ) return
         val generation = sessionGeneration

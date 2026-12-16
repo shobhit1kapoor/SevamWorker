@@ -109,6 +109,13 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(job.status === 201, `Job fixture failed: ${JSON.stringify(job.data)}`);
   const available = await call("/functions/v1/partner-jobs", anon, token);
   assert(available.data?.requests?.some((item: { id: string }) => item.id === "gateway-job"), "Eligible job missing");
+  const targeted = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, token);
+  assert(targeted.status === 200 && targeted.data?.requests?.length === 1 &&
+    targeted.data.requests[0].id === "gateway-job", "Targeted request missing");
+  const invalidTarget = await call("/functions/v1/partner-jobs?jobId=", anon, token);
+  assert(invalidTarget.status === 422, "Empty request ID accepted");
+  const privateTarget = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, other.data.access_token);
+  assert(privateTarget.status === 200 && privateTarget.data?.requests?.length === 0, "Unapproved worker accessed request");
   async function action(name: string, otp = "") {
     return await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-job", action: name, otp });
   }
