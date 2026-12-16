@@ -254,13 +254,17 @@ class PartnerAuthClient @Inject constructor(
         return accessToken
     }
 
-    suspend fun signOut() = withContext(ioDispatcher) {
+    suspend fun clearLocalSession(): String? = withContext(ioDispatcher) {
         refreshMutex.withLock {
             val token = tokenProvider.accessToken()
             tokenProvider.clear()
-            if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
-                requestSupabaseAuth("logout?scope=local", JSONObject(), bearerToken = token)
-            }
+            token
+        }
+    }
+
+    suspend fun revokeSession(token: String?) = withContext(ioDispatcher) {
+        if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
+            requestSupabaseAuth("logout?scope=local", JSONObject(), bearerToken = token)
         }
     }
 

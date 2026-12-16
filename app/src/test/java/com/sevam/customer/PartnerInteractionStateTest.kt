@@ -64,6 +64,16 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun localSignOutClearsTokensBeforeRemoteRevocation() = runTest {
+        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
+        val auth = PartnerAuthClient(tokens, mainDispatcherRule.dispatcher)
+        assertThat(auth.clearLocalSession()).isEqualTo("access")
+        assertThat(tokens.accessToken()).isNull()
+        assertThat(tokens.refreshToken()).isNull()
+        assertThat(auth.restoreSession()).isFalse()
+    }
+
+    @Test
     fun storedSessionLoadsPartnerDataBeforeLeavingLoadingState() = runTest {
         val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
         var refreshes = 0

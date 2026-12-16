@@ -487,8 +487,9 @@ class SevamAppViewModel @Inject constructor(
                 withTimeoutOrNull(2_500) { repository.setOnline(current, false) }
             }
             withTimeoutOrNull(2_500) { pushTokenRegistrar.unregisterCurrentToken() }
-            authClient.signOut()
+            val token = authClient.clearLocalSession()
             _uiState.value = SevamPartnerUiState()
+            authClient.revokeSession(token)
         }
     }
 
