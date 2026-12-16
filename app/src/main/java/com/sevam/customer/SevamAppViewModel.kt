@@ -577,6 +577,10 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun reportKycSelectionChanged() {
+        _uiState.update { it.copy(authErrorMessage = "Identity type changed. Select the document again.", uiMessage = null) }
+    }
+
     fun uploadKycDocument(type: String, uri: Uri) {
         if (_uiState.value.kycUploadInProgress) return
         val generation = sessionGeneration

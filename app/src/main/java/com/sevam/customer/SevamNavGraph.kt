@@ -112,6 +112,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1002,10 +1003,17 @@ private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppView
 
 @Composable
 private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
-    var selectedDocumentType by remember { mutableStateOf("id") }
-    var noticeAcknowledged by remember { mutableStateOf(false) }
+    var selectedDocumentType by rememberSaveable { mutableStateOf("id") }
+    var selectedIdType by rememberSaveable { mutableStateOf("") }
+    var noticeAcknowledged by rememberSaveable { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.uploadKycDocument(selectedDocumentType, uri)
+        if (uri != null) {
+            if (selectedDocumentType == "id" && selectedIdType != state.kyc.idType) {
+                viewModel.reportKycSelectionChanged()
+            } else {
+                viewModel.uploadKycDocument(selectedDocumentType, uri)
+            }
+        }
     }
     PartnerCard {
         Text("KYC verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -1025,6 +1033,7 @@ private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
         }
         UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded, noticeAcknowledged && !state.kycUploadInProgress) {
             selectedDocumentType = "id"
+            selectedIdType = state.kyc.idType
             documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
         }
         UploadRow("Selfie", state.kyc.selfieUploaded, noticeAcknowledged && !state.kycUploadInProgress) {
