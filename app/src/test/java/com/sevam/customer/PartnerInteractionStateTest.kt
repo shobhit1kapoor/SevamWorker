@@ -9,6 +9,7 @@ import com.sevam.customer.partner.data.PartnerJobsResponse
 import com.sevam.customer.partner.data.PartnerProfileResponse
 import com.sevam.customer.partner.data.PartnerRepository
 import com.sevam.customer.partner.data.jobActionErrorMessage
+import com.sevam.customer.partner.data.parsePartnerSession
 import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,6 +62,25 @@ class PartnerInteractionStateTest {
         val auth = PartnerAuthClient(tokens, mainDispatcherRule.dispatcher)
         assertThat(auth.restoreSession()).isFalse()
         assertThat(tokens.accessToken()).isNull()
+    }
+
+    @Test
+    fun malformedAuthResponsesCannotCreateSessions() {
+        val response = JSONObject().put("access_token", "access")
+        assertThat(parsePartnerSession(response)).isNull()
+        response.put("refresh_token", " ")
+        assertThat(parsePartnerSession(response)).isNull()
+        response.put("refresh_token", 123)
+        assertThat(parsePartnerSession(response)).isNull()
+        response.put("refresh_token", "refresh").put("expires_in", 0)
+        assertThat(parsePartnerSession(response)).isNull()
+        response.put("expires_in", 3600)
+        val session = parsePartnerSession(response)
+        assertThat(session?.accessToken).isEqualTo("access")
+        assertThat(session?.refreshToken).isEqualTo("refresh")
+        assertThat(session?.expiresInSeconds).isEqualTo(3600L)
+        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "", 3600) }
+        assertThat(tokens.hasValidAccessToken()).isFalse()
     }
 
     @Test

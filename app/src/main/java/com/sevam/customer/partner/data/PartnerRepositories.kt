@@ -100,6 +100,16 @@ data class PartnerAuthResult(
     val errorMessage: String? = null,
 )
 
+internal data class PartnerSession(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long)
+
+internal fun parsePartnerSession(json: JSONObject): PartnerSession? {
+    val access = (json.opt("access_token") as? String)?.takeIf { it.isNotBlank() && it != "null" } ?: return null
+    val refresh = (json.opt("refresh_token") as? String)?.takeIf { it.isNotBlank() && it != "null" } ?: return null
+    val expires = json.optLong("expires_in", 3600)
+    if (expires !in 1..604800) return null
+    return PartnerSession(access, refresh, expires)
+}
+
 @Singleton
 class InMemoryPartnerAuthTokenProvider @Inject constructor() : PartnerAuthTokenProvider {
     @Volatile
@@ -111,7 +121,8 @@ class InMemoryPartnerAuthTokenProvider @Inject constructor() : PartnerAuthTokenP
 
     override fun accessToken(): String? = token
     override fun refreshToken(): String? = refresh
-    override fun hasValidAccessToken(): Boolean = !token.isNullOrBlank() && expiresAtMillis > System.currentTimeMillis() + 60_000
+    override fun hasValidAccessToken(): Boolean =
+        !token.isNullOrBlank() && !refresh.isNullOrBlank() && expiresAtMillis > System.currentTimeMillis() + 60_000
 
     override fun saveSession(accessToken: String, refreshToken: String, expiresInSeconds: Long) {
         token = accessToken
@@ -152,7 +163,8 @@ class SecurePartnerAuthTokenProvider @Inject constructor(
     override fun refreshToken(): String? = preferences.getString(KEY_REFRESH_TOKEN, null)
 
     override fun hasValidAccessToken(): Boolean =
-        !accessToken().isNullOrBlank() && preferences.getLong(KEY_EXPIRES_AT, 0) > System.currentTimeMillis() + 60_000
+        !accessToken().isNullOrBlank() && !refreshToken().isNullOrBlank() &&
+            preferences.getLong(KEY_EXPIRES_AT, 0) > System.currentTimeMillis() + 60_000
 
     override fun saveSession(accessToken: String, refreshToken: String, expiresInSeconds: Long) {
         preferences.edit()
@@ -211,10 +223,9 @@ class PartnerAuthClient @Inject constructor(
             .put("type", "sms")
 
         val response = requestSupabaseAuth("verify", body)
-        val accessToken = response.json?.optString("access_token").orEmpty()
-        val refreshToken = response.json?.optString("refresh_token").orEmpty()
-        if (response.ok && accessToken.isNotBlank()) {
-            tokenProvider.saveSession(accessToken, refreshToken, response.json?.optLong("expires_in", 3600) ?: 3600)
+        val session = response.json?.let(::parsePartnerSession)
+        if (response.ok && session != null) {
+            tokenProvider.saveSession(session.accessToken, session.refreshToken, session.expiresInSeconds)
             PartnerAuthResult(true)
         } else {
             PartnerAuthResult(false, response.errorMessage ?: "OTP verification failed.")
@@ -243,15 +254,14 @@ class PartnerAuthClient @Inject constructor(
             "token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refreshToken),
         )
-        val accessToken = response.json?.optString("access_token").orEmpty()
-        val nextRefreshToken = response.json?.optString("refresh_token").orEmpty()
-        if (!response.ok || accessToken.isBlank() || nextRefreshToken.isBlank()) {
+        val session = response.json?.let(::parsePartnerSession)
+        if (!response.ok || session == null) {
             // Keep the refresh token on transient network or server failures.
             if (response.status in listOf(400, 401, 403)) tokenProvider.clear()
             return null
         }
-        tokenProvider.saveSession(accessToken, nextRefreshToken, response.json?.optLong("expires_in", 3600) ?: 3600)
-        return accessToken
+        tokenProvider.saveSession(session.accessToken, session.refreshToken, session.expiresInSeconds)
+        return session.accessToken
     }
 
     suspend fun clearLocalSession(): String? = withContext(ioDispatcher) {
