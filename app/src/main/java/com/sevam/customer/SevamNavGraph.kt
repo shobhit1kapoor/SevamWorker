@@ -3323,15 +3323,16 @@ private fun PartnerJob.homeRecentTitle(): String {
 }
 
 private fun String.asCompactTimeLabel(): String {
-    return replace(",", "  \u2022").replace("  ", " ")
+    return formatPartnerTimestamp(this).replace(",", "  \u2022").replace("  ", " ")
 }
 
 private fun String.asEarningDateTimeLabel(): String {
-    return replace(",", "  \u2022").replace("  ", " ")
+    return asCompactTimeLabel()
 }
 
 private fun String.asHomeTime(): String {
-    return substringAfter(", ", this).trim()
+    val formatted = formatPartnerTimestamp(this)
+    return formatted.substringAfter(", ", formatted).trim()
 }
 
 private fun rupees(amount: Int): String = rupees(amount.toLong())

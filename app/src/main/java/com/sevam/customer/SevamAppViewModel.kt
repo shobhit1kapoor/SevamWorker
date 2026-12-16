@@ -1586,6 +1586,14 @@ fun filterCompletedJobsByRange(jobs: List<PartnerJob>, range: CompletedJobRange,
     }
 }
 
+fun formatPartnerTimestamp(value: String): String {
+    if (!Regex("^\\d{4}-\\d{2}-\\d{2}[T ]").containsMatchIn(value)) return value
+    val date = parsePartnerJobDate(value, Date()) ?: return value
+    return SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+    }.format(date)
+}
+
 private fun parsePartnerJobDate(value: String, now: Date): Date? {
     val raw = value.trim()
     val patterns = listOf(

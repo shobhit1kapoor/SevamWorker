@@ -847,6 +847,16 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun liveTimestampsDisplayInIndianTime() {
+        assertThat(formatPartnerTimestamp("2026-12-15T20:45:00.123456+00:00"))
+            .isEqualTo("16 Dec 2026, 2:15 AM")
+        assertThat(formatPartnerTimestamp("2026-12-15T09:00:00+05:30"))
+            .isEqualTo("15 Dec 2026, 9:00 AM")
+        assertThat(formatPartnerTimestamp("Today, 9:30 AM")).isEqualTo("Today, 9:30 AM")
+        assertThat(formatPartnerTimestamp("invalid")).isEqualTo("invalid")
+    }
+
+    @Test
     fun completedJobDateFiltersUseCalendarBoundaries() {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             .parse("2026-12-15 12:00:00")!!
