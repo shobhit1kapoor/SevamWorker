@@ -36,6 +36,8 @@ Release signing is required by default; Gradle fails when the keystore configura
 
 Release builds also require an HTTPS Supabase URL and an anon or publishable key. The build rejects service-role JWTs. This checks configuration format only; verify connectivity and the key against staging before distribution.
 
+Release builds require `app/google-services.json` for job notifications. Any custom `SEVAM_API_BASE_URL` must use HTTPS. Debug builds can run without Firebase.
+
 ## Commands
 
 ```powershell

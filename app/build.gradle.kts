@@ -72,11 +72,23 @@ val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SI
 
 val releaseSupabaseUrl = project.resolveLocalConfig("SUPABASE_URL_RELEASE", "SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
 val releaseSupabaseKey = project.resolveLocalConfig("SUPABASE_ANON_KEY_RELEASE", "SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY")
+val releaseApiUrl = project.resolveLocalConfig("SEVAM_API_BASE_URL", "SEVAM_WEB_BASE_URL", "NEXT_PUBLIC_APP_URL")
 abstract class VerifyReleaseBackend : DefaultTask() {
     @get:Input abstract val backendUrl: Property<String>
     @get:Input abstract val publicKeyValue: Property<String>
+    @get:Input abstract val apiUrl: Property<String>
+    @get:Input abstract val firebaseConfigured: Property<Boolean>
 
     @TaskAction fun verify() {
+        if (!firebaseConfigured.get()) {
+            throw GradleException("Release requires app/google-services.json for partner job notifications.")
+        }
+        if (apiUrl.get().isNotBlank()) {
+            val api = runCatching { URI(apiUrl.get()) }.getOrNull()
+            if (api?.scheme != "https" || api.host.isNullOrBlank() || api.userInfo != null ||
+                api.query != null || api.fragment != null
+            ) throw GradleException("Release requires a valid HTTPS custom API URL.")
+        }
         val url = runCatching { URI(backendUrl.get()) }.getOrNull()
         if (url?.scheme != "https" || url.host.isNullOrBlank() || url.userInfo != null ||
             url.query != null || url.fragment != null || url.host == "localhost"
@@ -102,6 +114,8 @@ abstract class VerifyReleaseBackend : DefaultTask() {
 val verifyReleaseBackend = tasks.register<VerifyReleaseBackend>("verifyReleaseBackend") {
     backendUrl.set(releaseSupabaseUrl)
     publicKeyValue.set(releaseSupabaseKey)
+    apiUrl.set(releaseApiUrl)
+    firebaseConfigured.set(project.file("google-services.json").isFile)
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseBackend) }
 
