@@ -2,7 +2,7 @@ package com.sevam.customer.notifications
 
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
-import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.sevam.customer.di.IoDispatcher
@@ -11,8 +11,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 interface PartnerPushTokenRegistrar {
     suspend fun registerCurrentToken()
@@ -37,10 +39,16 @@ class FirebasePartnerPushTokenRegistrar @Inject constructor(
     private suspend fun updateToken(register: Boolean) {
         withContext(ioDispatcher) {
             if (FirebaseApp.getApps(context).isEmpty()) return@withContext
-            val token = runCatching {
-                Tasks.await(FirebaseMessaging.getInstance().token, 20, TimeUnit.SECONDS)
-            }.getOrNull()?.takeIf(String::isNotBlank) ?: return@withContext
+            val token = withTimeoutOrNull(20_000) {
+                awaitToken(FirebaseMessaging.getInstance().token)
+            }?.takeIf(String::isNotBlank) ?: return@withContext
             apiClient.updateDeviceToken(token, register)
+        }
+    }
+
+    private suspend fun awaitToken(task: Task<String>): String? = suspendCancellableCoroutine { continuation ->
+        task.addOnCompleteListener { completed ->
+            if (continuation.isActive) continuation.resume(if (completed.isSuccessful) completed.result else null)
         }
     }
 }
