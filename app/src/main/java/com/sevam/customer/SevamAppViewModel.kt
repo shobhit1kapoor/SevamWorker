@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -400,8 +401,7 @@ class SevamAppViewModel @Inject constructor(
     fun logout() {
         if (_uiState.value.isLoggingOut) return
         sessionGeneration++
-        refreshJob?.cancel()
-        notificationSaveJob?.cancel()
+        viewModelScope.coroutineContext.cancelChildren()
         editorSnapshot = null
         _uiState.update { it.copy(isLoggingOut = true) }
         viewModelScope.launch {

@@ -11,6 +11,7 @@ import com.sevam.customer.partner.data.PartnerRepository
 import com.sevam.customer.partner.data.jobActionErrorMessage
 import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -70,6 +71,25 @@ class PartnerInteractionStateTest {
         assertThat(viewModel.uiState.value.isLoggedIn).isFalse()
         assertThat(viewModel.uiState.value).isEqualTo(SevamPartnerUiState())
         assertThat(viewModel.uiState.value.isLoggingOut).isFalse()
+    }
+
+    @Test
+    fun logoutCancelsPendingProfileSave() = runTest {
+        val delegate = MockPartnerRepository()
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
+                delay(5_000)
+                return current.copy(uiMessage = "Late private response")
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.openDebugApprovedHome()
+        viewModel.selectProfileAction("Edit profile")
+        viewModel.saveProfileEditor()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        viewModel.logout()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value).isEqualTo(SevamPartnerUiState())
     }
 
     @Test
