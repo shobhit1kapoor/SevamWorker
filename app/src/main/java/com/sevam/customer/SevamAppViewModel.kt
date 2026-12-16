@@ -185,6 +185,7 @@ data class SevamPartnerUiState(
     val isAdminReviewLoading: Boolean = false,
     val isRefreshingPartnerData: Boolean = false,
     val sessionRestorePending: Boolean = false,
+    val closureStatus: String? = null,
     val isLoggingOut: Boolean = false,
     val phoneNumber: String = "",
     val otp: String = "",
@@ -943,6 +944,7 @@ class SevamAppViewModel @Inject constructor(
             "Notification settings" -> "notifications"
             "Notifications" -> "inbox"
             "KYC information", "Documents" -> "kyc"
+            "Account closure" -> "closure"
             else -> null
         }
         val current = _uiState.value
@@ -958,6 +960,25 @@ class SevamAppViewModel @Inject constructor(
             )
         }
         if (editor == "inbox") refreshInbox()
+    }
+
+    fun updateClosureRequest(cancel: Boolean) {
+        if (_uiState.value.isProfileSaving) return
+        val current = _uiState.value
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val status = if (current.isDebugSession) {
+                if (cancel) "CANCELLED" else "REQUESTED"
+            } else repository.updateClosure(cancel)
+            if (!_uiState.value.isLoggedIn) return@launch
+            _uiState.update { it.copy(isProfileSaving = false,
+                closureStatus = status ?: current.closureStatus,
+                profileEditor = if (status != null) null else it.profileEditor,
+                isOnline = if (status == "REQUESTED") false else it.isOnline,
+                authErrorMessage = if (status == null) "Couldn't update closure request. Complete active jobs and retry." else null,
+                uiMessage = if (status == "REQUESTED") "Closure requested for review." else if (status == "CANCELLED") "Closure request cancelled." else null,
+            ) }
+        }
     }
 
     fun refreshInbox() {

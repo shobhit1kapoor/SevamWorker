@@ -92,6 +92,8 @@ Apply `202612160012_partner_earnings_ledger.sql` before deploying the updated jo
 
 Apply `202612160013_partner_settlement_reconciliation.sql` before deploying `partner-earnings`. After independently verifying a successful provider transfer, a trusted server can call `partner_record_settlement(job_id, provider, reference, amount)`. This records an idempotent full settlement; it does not initiate a transfer. Partial payments, reversals and provider webhook verification require a provider-specific integration before production disbursements.
 
+Apply `202612160014_partner_account_closure.sql` before deploying `partner-profile`. Workers can request or cancel closure when no jobs are active; a request takes them offline and blocks going online. This is a review queue, not deletion. Operators must establish a retention and shared-customer-identity policy, process requests, remove eligible personal data and mark reviewed requests before launching account deletion. Do not delete shared auth users blindly.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

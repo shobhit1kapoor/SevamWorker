@@ -43,6 +43,7 @@ interface PartnerRepository {
     suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
     suspend fun renewAvailability(): Boolean = true
+    suspend fun updateClosure(cancel: Boolean): String? = if (cancel) "CANCELLED" else "REQUESTED"
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
@@ -522,6 +523,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun updateClosure(cancel: Boolean): String? = apiClient.updateClosure(cancel)
     override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
     override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
     override suspend fun fetchAdminThread(id: String) = apiClient.getAdminThread(id)
@@ -690,6 +692,10 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun renewAvailability(): Boolean =
         requestJson("POST", "partner-profile", JSONObject().put("renewAvailability", true))?.optBoolean("renewed") == true
+
+    suspend fun updateClosure(cancel: Boolean): String? =
+        requestJson("POST", "partner-profile?action=closure", JSONObject().put("confirm", true).put("cancel", cancel))
+            ?.optString("closure")?.takeIf { it in setOf("REQUESTED", "CANCELLED") }
 
     suspend fun saveNotificationPreferences(preferences: NotificationPreferences): Boolean {
         val values = JSONObject()
@@ -977,6 +983,7 @@ class PartnerProfileResponse(private val json: JSONObject) {
         val notifications = partner?.optJSONObject("notificationPreferences")
 
         return state.copy(
+            closureStatus = json.optString("closureStatus").takeIf { it in setOf("REQUESTED", "REVIEWED", "CANCELLED") },
             profile = state.profile.copy(
                 name = user?.optString("name").orEmpty().ifBlank { state.profile.name },
                 phone = user?.optString("phone").orEmpty().ifBlank { state.profile.phone },

@@ -77,6 +77,7 @@ $$;
 \ir ../migrations/202612160011_partner_availability_lease.sql
 \ir ../migrations/202612160012_partner_earnings_ledger.sql
 \ir ../migrations/202612160013_partner_settlement_reconciliation.sql
+\ir ../migrations/202612160014_partner_account_closure.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -164,6 +165,12 @@ begin
   insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  begin
+    perform public.partner_request_closure(worker);
+    raise exception 'Closure allowed with active job';
+  exception when others then
+    if sqlerrm <> 'Complete active jobs before requesting closure' then raise; end if;
+  end;
   update public.partner_earning_policy set worker_basis_points = 6500;
   perform public.partner_worker_job_action(worker, 'job', 'ON_THE_WAY');
   perform public.partner_worker_job_action(worker, 'job', 'ARRIVED');
@@ -197,6 +204,14 @@ begin
   exception when others then
     if sqlerrm <> 'Job already settled' then raise; end if;
   end;
+  if public.partner_request_closure(worker) <> 'REQUESTED' then raise exception 'Closure request failed'; end if;
+  begin
+    update public.worker_profiles set "isOnline" = true where id = worker;
+    raise exception 'Closed worker went online';
+  exception when others then
+    if sqlerrm <> 'Account closure is pending' then raise; end if;
+  end;
+  if not public.partner_cancel_closure(worker) then raise exception 'Closure cancellation failed'; end if;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';
   end if;

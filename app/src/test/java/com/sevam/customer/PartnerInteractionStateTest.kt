@@ -112,6 +112,19 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun closureRequestTakesWorkerOfflineAndCanBeCancelled() = runTest {
+        val viewModel = createViewModel()
+        viewModel.openDebugApprovedHome()
+        viewModel.updateClosureRequest(cancel = false)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.closureStatus).isEqualTo("REQUESTED")
+        assertThat(viewModel.uiState.value.isOnline).isFalse()
+        viewModel.updateClosureRequest(cancel = true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.closureStatus).isEqualTo("CANCELLED")
+    }
+
+    @Test
     fun requestPollingDoesNotCallBackendForDemoOrOfflineWorkers() = runTest {
         val delegate = MockPartnerRepository()
         var calls = 0

@@ -7,6 +7,15 @@ Deno.serve(async (request) => {
   try {
     const { db, user, sevamUser, worker } = await partnerContext(request);
 
+    if (request.method === "POST" && new URL(request.url).searchParams.get("action") === "closure") {
+      const body = await readJson(request);
+      if (body.confirm !== true) return error("Confirmation required", 422);
+      const result = await db.rpc(body.cancel === true ? "partner_cancel_closure" : "partner_request_closure", { p_worker_id: worker.id });
+      if (result.error) return error(result.error.message === "Complete active jobs before requesting closure"
+        ? result.error.message : "Could not update closure request", 409);
+      return json({ closure: result.data });
+    }
+
     if (request.method === "POST") {
       const body = await readJson(request);
       if (body.notificationPreferences !== undefined) {
@@ -198,6 +207,8 @@ Deno.serve(async (request) => {
     }
 
     const latest = await partnerContext(request);
+    const closure = await latest.db.from("partner_closure_requests").select("status").eq("workerId", latest.worker.id).maybeSingle();
+    if (closure.error) throw closure.error;
     const kycResult = await latest.db.from("worker_kyc_documents")
       .select("idType,governmentIdUrl,selfieUrl,addressProofUrl")
       .eq("workerId", latest.worker.id)
@@ -211,6 +222,7 @@ Deno.serve(async (request) => {
     if (payoutResult.error) throw payoutResult.error;
     return json({
       user: latest.sevamUser,
+      closureStatus: closure.data?.status ?? null,
       partner: { ...latest.worker, isOnline: latest.worker.isOnline === true &&
         Date.parse(String(latest.worker.onlineUntil ?? "")) > Date.now() },
       kycDocuments: kycDocuments ? {

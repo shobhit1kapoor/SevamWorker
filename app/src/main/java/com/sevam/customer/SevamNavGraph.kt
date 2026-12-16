@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.CurrencyRupee
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Engineering
@@ -1428,6 +1429,10 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
                     ProfileMenuRow(Icons.Outlined.SupportAgent, "Help & Support", Colors.surfaceMuted, Colors.text) {
                         viewModel.selectSupportCategory("Help & Support")
                     }
+                    ProfileDivider()
+                    ProfileMenuRow(Icons.Outlined.Delete, "Account closure", Colors.surfaceMuted, Colors.text) {
+                        viewModel.selectProfileAction("Account closure")
+                    }
                     }
                 }
             }
@@ -1474,6 +1479,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
         "thread" -> "Support conversation"
         "kyc" -> "Identity documents"
         "support" -> "Contact support"
+        "closure" -> "Account closure"
         else -> "Payout details"
     }
     AlertDialog(
@@ -1485,6 +1491,12 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (mode) {
+                    "closure" -> {
+                        Text(if (state.closureStatus == "REQUESTED")
+                            "Your partner account closure is awaiting review. You can cancel the request before review."
+                        else if (state.closureStatus == "REVIEWED") "Your closure request has been reviewed. Contact support for details."
+                        else "Request closure of your partner account. You must finish active jobs first. Your shared customer account is not deleted by this request.")
+                    }
                     "thread" -> {
                         if (state.supportThreadLoading) Text("Loading conversation...")
                         state.supportThread?.let { thread ->
@@ -1620,7 +1632,12 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
             }
         },
         confirmButton = {
-            if (mode == "kyc" || mode == "inbox") {
+            if (mode == "closure") {
+                if (state.closureStatus != "REVIEWED") TextButton(
+                    onClick = { viewModel.updateClosureRequest(state.closureStatus == "REQUESTED") },
+                    enabled = !state.isProfileSaving,
+                ) { Text(if (state.closureStatus == "REQUESTED") "Cancel request" else "Request closure") }
+            } else if (mode == "kyc" || mode == "inbox") {
                 TextButton(onClick = viewModel::closeProfileEditor) { Text("Close") }
             } else if (mode == "thread") {
                 TextButton(onClick = viewModel::sendSupportReply,
