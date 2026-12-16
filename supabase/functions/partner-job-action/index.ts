@@ -22,6 +22,7 @@ Deno.serve(async (request) => {
     if (result.error) {
       const message = result.error.message;
       if (message.includes("not approved")) return error("Admin approval is required before taking jobs", 403);
+      if (message.includes("Worker account unavailable")) return error("This account is unavailable. Contact support.", 403);
       if (message.includes("offline")) return error("Go online before accepting a job", 409);
       if (message.includes("earnings policy") || message.includes("earnings agreement")) return error("Earnings are not configured for this job. Contact support.", 409);
       if (message.includes("not found")) return error("Job not found", 404);

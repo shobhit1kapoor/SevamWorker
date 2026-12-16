@@ -205,7 +205,7 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160045_customer_job_types.sql`, run
+After applying all migrations through `202612160046_suspended_job_transitions.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

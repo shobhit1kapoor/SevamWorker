@@ -112,6 +112,7 @@ $$;
 \ir ../migrations/202612160043_identity_collision_guard.sql
 \ir ../migrations/202612160044_enforce_account_suspension.sql
 \ir ../migrations/202612160045_customer_job_types.sql
+\ir ../migrations/202612160046_suspended_job_transitions.sql
 
 do $$
 begin
@@ -152,7 +153,8 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160045'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160046'
+    or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
     or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
@@ -595,6 +597,14 @@ reset role;
 update public.users set "bannedAt" = now() where id = '00000000-0000-0000-0000-000000000002';
 do $$
 begin
+  begin
+    perform public.partner_worker_job_action(
+      (select id from public.worker_profiles where "userId" = '00000000-0000-0000-0000-000000000002'),
+      'missing-job', 'ACCEPT', '');
+    raise exception 'Suspended worker invoked job action';
+  exception when others then
+    if sqlerrm <> 'Worker account unavailable' then raise; end if;
+  end;
   if exists (select 1 from public.worker_profiles where "userId" = '00000000-0000-0000-0000-000000000002' and "isOnline") then
     raise exception 'Suspended worker is online';
   end if;

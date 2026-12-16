@@ -24,9 +24,9 @@ test('fails closed on missing checks and stale schema versions', async () => {
 });
 
 test('accepts the current schema only when every gate is present', async () => {
-  const report = { schemaVersion: '202612160045', requiredObjectsPresent: true,
+  const report = { schemaVersion: '202612160046', requiredObjectsPresent: true,
     earningsPolicyConfigured: true, privateKycBucket: true, superAdminConfigured: true,
-    assignmentApprovalGuard: true, multiCategoryCoverage: true, unicodeLocationGuard: true, jobMetadataContract: true, accountSuspensionGuard: true, customerJobTypes: true };
+    assignmentApprovalGuard: true, multiCategoryCoverage: true, unicodeLocationGuard: true, jobMetadataContract: true, accountSuspensionGuard: true, customerJobTypes: true, suspendedJobGuard: true };
   const checks = await checkDatabase('https://abc.supabase.co', 'secret', async () => Response.json(report));
   assert.ok(checks.every(check => check.ok));
   delete report.multiCategoryCoverage;
