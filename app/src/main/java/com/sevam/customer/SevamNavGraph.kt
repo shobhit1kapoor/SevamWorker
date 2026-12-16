@@ -1162,6 +1162,13 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         state.authErrorMessage?.let { message ->
             item { Box(Modifier.padding(horizontal = 16.dp)) { ErrorText(message) } }
         }
+        if (state.availabilityRefreshRequired) item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) {
+                    Text("Refresh availability status")
+                }
+            }
+        }
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 MetricGrid(state)
@@ -2067,7 +2074,7 @@ private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewMo
                 Switch(
                     checked = state.isOnline,
                     onCheckedChange = { viewModel.toggleOnline() },
-                    enabled = !state.availabilitySaving,
+                    enabled = !state.availabilitySaving && !state.availabilityRefreshRequired && !state.isRefreshingPartnerData,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = green,
@@ -2280,7 +2287,7 @@ private fun HomePartnerHeader(state: SevamPartnerUiState, viewModel: SevamAppVie
                 Switch(
                     checked = state.isOnline,
                     onCheckedChange = { viewModel.toggleOnline() },
-                    enabled = !state.availabilitySaving,
+                    enabled = !state.availabilitySaving && !state.availabilityRefreshRequired && !state.isRefreshingPartnerData,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = green,

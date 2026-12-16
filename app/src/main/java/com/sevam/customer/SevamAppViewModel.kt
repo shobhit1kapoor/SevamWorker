@@ -231,6 +231,7 @@ data class SevamPartnerUiState(
     val jobActionInProgress: Boolean = false,
     val jobRefreshRequired: Boolean = false,
     val availabilitySaving: Boolean = false,
+    val availabilityRefreshRequired: Boolean = false,
     val activeJobErrorId: String? = null,
     val uiMessage: String? = null,
     val jobRequests: List<PartnerJob> = emptyList(),
@@ -740,7 +741,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun toggleOnline() {
-        if (_uiState.value.availabilitySaving) return
+        if (_uiState.value.availabilitySaving || _uiState.value.availabilityRefreshRequired || _uiState.value.isRefreshingPartnerData) return
         val generation = sessionGeneration
         _uiState.update { it.copy(availabilitySaving = true) }
         viewModelScope.launch {
@@ -754,13 +755,15 @@ class SevamAppViewModel @Inject constructor(
                 current.copy(authErrorMessage = "Couldn't update your availability. Refresh and retry.")
             }
             if (generation != sessionGeneration) return@launch
-            _uiState.value = updated.copy(availabilitySaving = false,
+            val uncertain = updated.authErrorMessage != null && current.isLoggedIn && !current.isDebugSession
+            _uiState.value = updated.copy(availabilitySaving = false, availabilityRefreshRequired = uncertain,
                 uiMessage = if (updated.authErrorMessage == null) {
                     if (updated.isOnline) "You are online and ready for nearby jobs." else "You are offline."
                 } else {
                     null
                 },
             )
+            if (uncertain) refreshPartnerData()
         }
     }
 
@@ -1423,7 +1426,8 @@ class SevamAppViewModel @Inject constructor(
                 _uiState.value = repository.initialState().copy(authErrorMessage = "Your session expired. Sign in again.")
                 return@launch
             }
-            _uiState.value = updated.copy(isRefreshingPartnerData = false)
+            _uiState.value = updated.copy(isRefreshingPartnerData = false,
+                availabilityRefreshRequired = updated.authErrorMessage != null && current.availabilityRefreshRequired)
             if (updated.isLoggedIn && !updated.isAdmin) refreshInbox()
         }
     }

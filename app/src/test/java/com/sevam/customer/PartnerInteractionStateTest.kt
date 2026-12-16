@@ -217,6 +217,35 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun uncertainAvailabilityMustRefreshBeforeAnotherToggle() = runTest {
+        var toggles = 0
+        var refreshFails = true
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, isOnline = true)
+            override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
+                toggles++
+                return current.copy(authErrorMessage = "Connection lost")
+            }
+            override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState =
+                if (refreshFails) current.copy(authErrorMessage = "Offline") else current.copy(isOnline = false, authErrorMessage = null)
+        }
+        val tokens = InMemoryPartnerAuthTokenProvider()
+        val viewModel = SevamAppViewModel(repository, PartnerAuthClient(tokens, mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        tokens.saveSession("access", "refresh", 3600)
+        viewModel.toggleOnline()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.availabilityRefreshRequired).isTrue()
+        viewModel.toggleOnline()
+        advanceUntilIdle()
+        assertThat(toggles).isEqualTo(1)
+        refreshFails = false
+        viewModel.refreshPartnerData()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.availabilityRefreshRequired).isFalse()
+        assertThat(viewModel.uiState.value.isOnline).isFalse()
+    }
+
+    @Test
     fun availabilityFailuresReleaseControlsAndRefreshOnRenewal() = runTest {
         var refreshes = 0
         val repository = object : PartnerRepository by MockPartnerRepository() {
@@ -228,8 +257,9 @@ class PartnerInteractionStateTest {
                 return current.copy(isOnline = false)
             }
         }
-        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
+        val tokens = InMemoryPartnerAuthTokenProvider()
         val viewModel = SevamAppViewModel(repository, PartnerAuthClient(tokens, mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        tokens.saveSession("access", "refresh", 3600)
         viewModel.toggleOnline()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.availabilitySaving).isFalse()
