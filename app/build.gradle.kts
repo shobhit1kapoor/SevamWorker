@@ -73,6 +73,12 @@ val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SI
 val releaseSupabaseUrl = project.resolveLocalConfig("SUPABASE_URL_RELEASE", "SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
 val releaseSupabaseKey = project.resolveLocalConfig("SUPABASE_ANON_KEY_RELEASE", "SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY")
 val releaseApiUrl = project.resolveLocalConfig("SEVAM_API_BASE_URL", "SEVAM_WEB_BASE_URL", "NEXT_PUBLIC_APP_URL")
+val appVersionCode = project.resolveLocalConfig("SEVAM_VERSION_CODE", default = "1").toIntOrNull()
+    ?.takeIf { it in 1..2_100_000_000 }
+    ?: throw GradleException("SEVAM_VERSION_CODE must be between 1 and 2100000000.")
+val appVersionName = project.resolveLocalConfig("SEVAM_VERSION_NAME", default = "1.0")
+    .takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,49}")) }
+    ?: throw GradleException("SEVAM_VERSION_NAME must be a valid short version string.")
 abstract class VerifyReleaseBackend : DefaultTask() {
     @get:Input abstract val backendUrl: Property<String>
     @get:Input abstract val publicKeyValue: Property<String>
@@ -137,8 +143,8 @@ android {
         applicationId = "com.sevam.partner"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField(
             "String",
             "SUPABASE_URL",
