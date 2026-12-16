@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { validateConfig, checkBackend } from './check-hosted-backend.mjs';
 
 test('rejects insecure URLs and privileged keys', () => {
-  const anon = `x.${Buffer.from(JSON.stringify({ role: 'anon' })).toString('base64url')}.x`;
+  const anon = `x.${Buffer.from(JSON.stringify({ role: 'anon', ref: 'example' })).toString('base64url')}.x`;
   const service = `x.${Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')}.x`;
   assert.equal(validateConfig('https://example.supabase.co', anon), 'https://example.supabase.co');
   assert.throws(() => validateConfig('http://example.supabase.co', anon));
   assert.throws(() => validateConfig('https://example.supabase.co', service));
+  assert.throws(() => validateConfig('https://other.supabase.co', anon));
+  assert.equal(validateConfig('https://example.supabase.co', 'sb_publishable_example'), 'https://example.supabase.co');
 });
 
 test('checks auth and uses the correct methods without a user token', async () => {

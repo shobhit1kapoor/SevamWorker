@@ -11,10 +11,11 @@ export function validateConfig(rawUrl, key) {
   if (!publicKey) {
     try {
       const parts = key.split('.');
-      publicKey = parts.length === 3 && JSON.parse(Buffer.from(parts[1], 'base64url').toString()).role === 'anon';
+      const claims = parts.length === 3 ? JSON.parse(Buffer.from(parts[1], 'base64url').toString()) : {};
+      publicKey = claims.role === 'anon' && claims.ref === url.hostname.split('.')[0];
     } catch { publicKey = false; }
   }
-  if (!publicKey) throw new Error('Use an anon or publishable key, never a service-role key');
+  if (!publicKey) throw new Error('Use a matching project anon or publishable key, never a service-role key');
   return url.origin;
 }
 

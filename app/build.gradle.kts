@@ -109,11 +109,12 @@ abstract class VerifyReleaseBackend : DefaultTask() {
                 val parts = key.split('.')
                 require(parts.size == 3)
                 val payload = String(Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
-                (JsonSlurper().parseText(payload) as Map<*, *>)["role"] == "anon"
+                val claims = JsonSlurper().parseText(payload) as Map<*, *>
+                claims["role"] == "anon" && claims["ref"] == url.host.substringBefore('.')
             }.getOrDefault(false)
         }
         if (!publicKey) {
-            throw GradleException("Release requires a Supabase anon or publishable key, never a service-role key.")
+            throw GradleException("Release requires a matching Supabase anon or publishable key, never a service-role key.")
         }
     }
 }
