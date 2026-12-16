@@ -143,6 +143,30 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun lateHistoryResponsesDoNotPopulateLoggedOutState() = runTest {
+        val delegate = MockPartnerRepository()
+        val old = datedJob("old-account", "2026-12-16T10:00:00Z")
+        val repository = object : PartnerRepository by delegate {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, nextCompletedOffset = 50, nextRequestOffset = 50,
+            )
+            override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(1_000); listOf(old) to null }
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(1_000); listOf(old) to null }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.loadMoreCompletedJobs()
+        viewModel.loadMoreRequests()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        viewModel.logout()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobs).isEmpty()
+        assertThat(viewModel.uiState.value.jobRequests).isEmpty()
+        assertThat(viewModel.uiState.value.isLoggedIn).isFalse()
+    }
+
+    @Test
     fun requestPollingUpdatesOnlineWorkersWithoutOverwritingNewerState() = runTest {
         val delegate = MockPartnerRepository()
         val request = datedJob("new", "2026-12-16T10:00:00Z").copy(status = JobStatus.REQUESTED)

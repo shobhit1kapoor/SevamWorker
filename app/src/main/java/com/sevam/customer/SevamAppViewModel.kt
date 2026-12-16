@@ -1210,9 +1210,11 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         val offset = current.nextCompletedOffset ?: return
         if (current.historyLoading) return
+        val generation = sessionGeneration
         _uiState.update { it.copy(historyLoading = true) }
         viewModelScope.launch {
             val page = repository.fetchCompletedPage(current, offset)
+            if (generation != sessionGeneration) return@launch
             _uiState.update { state ->
                 if (!state.isLoggedIn) state
                 else if (page == null) state.copy(historyLoading = false, authErrorMessage = "Couldn't load more completed jobs. Please retry.")
@@ -1230,9 +1232,11 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         val offset = current.nextRequestOffset ?: return
         if (current.requestsLoading) return
+        val generation = sessionGeneration
         _uiState.update { it.copy(requestsLoading = true) }
         viewModelScope.launch {
             val page = repository.fetchRequestPage(current, offset)
+            if (generation != sessionGeneration) return@launch
             _uiState.update { state ->
                 if (!state.isLoggedIn) state
                 else if (page == null) state.copy(requestsLoading = false, authErrorMessage = "Couldn't load more requests. Please retry.")
