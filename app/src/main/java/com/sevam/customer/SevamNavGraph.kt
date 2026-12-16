@@ -983,7 +983,7 @@ private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewMod
 private fun PayoutStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Payout details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Save a UPI ID for payout setup. Transfers are not enabled yet.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Enter your UPI ID for verification before payouts can be sent.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(state.payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Submit for admin review", onClick = viewModel::submitPayout)
@@ -1564,7 +1564,7 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
                         viewModel.selectProfileAction("KYC information")
                     }
                     ProfileDivider()
-                    ProfileMenuRow(Icons.Outlined.CreditCard, "Payout Information", Colors.surfaceMuted, Colors.text) {
+                    ProfileMenuRow(Icons.Outlined.CreditCard, "Bank details", Colors.surfaceMuted, Colors.text) {
                         viewModel.selectProfileAction("Bank information")
                     }
                     ProfileDivider()
@@ -1768,7 +1768,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                         }
                     }
                     else -> {
-                        Text("This saves your payout UPI ID. Transfers require payout-provider setup.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        Text("Your UPI ID must be verified before payouts can be sent. Changing it requires new verification.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
                         OutlinedTextField(
                             value = state.payout.upiId,
                             onValueChange = viewModel::updateUpi,
