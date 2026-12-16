@@ -20,6 +20,20 @@ Do not commit `local.properties`.
 
 `SEVAM_API_BASE_URL` is optional. If it is not set, the app calls Supabase Edge Functions at `SUPABASE_URL/functions/v1`.
 
+## Release Signing
+
+The release variant uses the configured keystore when all four signing values are available. Keep these values in ignored `local.properties` or inject them as CI environment variables; never commit a keystore or signing password:
+
+```properties
+SEVAM_RELEASE_STORE_FILE=C:/secure/path/sevam-upload.jks
+SEVAM_RELEASE_STORE_PASSWORD=<store-password>
+SEVAM_RELEASE_KEY_ALIAS=<key-alias>
+SEVAM_RELEASE_KEY_PASSWORD=<key-password>
+SEVAM_REQUIRE_RELEASE_SIGNING=true
+```
+
+`SEVAM_REQUIRE_RELEASE_SIGNING=true` makes Gradle fail when the keystore configuration is incomplete or the file is missing. Without signing values, local `assembleRelease` deliberately produces an unsigned APK.
+
 ## Commands
 
 ```powershell
@@ -34,14 +48,50 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
-Run `supabase/migrations/202606080001_partner_backend.sql` in the Supabase SQL editor or via the Supabase CLI. Deploy these functions after setting Supabase function secrets for `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`:
+The partner database migrations are ordered in `supabase/migrations/`. Migration `202606080002_partner_backend_retry.sql` is data-preserving and safe to re-run; it must not drop partner tables. The December 15 migrations add atomic job actions, private KYC storage and metadata writes, earnings and today's-job aggregates, audited admin review, persisted notification preferences, core RLS hardening, worker-owned support tickets, and transactional profile saves.
+
+If you already ran the first two partner SQL scripts manually in Supabase, run the `202612150001` through `202612150012` migrations in the SQL Editor before deploying the updated functions. Do not run an unreviewed `supabase db push` against a project whose migration history was maintained manually; reconcile migration history first. For a new project, apply the migration files in timestamp order.
+
+Migration `202612150009_core_rls_hardening.sql` enables RLS across core and sensitive tables, scopes users/workers/jobs/assignments to their authenticated participant, makes the service catalog read-only, and blocks direct client writes to server-managed tables. Migration `202612150010_online_accept_guard.sql` also enforces the online gate at the database transition boundary. Migration `202612150011_partner_support_tickets.sql` adds worker-owned support tickets without reusing the customer support schema. The partner app uses authenticated Edge Functions for those writes. The current customer Android repository is an architecture baseline; before using it against this hardened schema, move any direct reads/writes of private customer, payment, notification, and support tables behind authenticated Edge Functions or add narrowly scoped policies after reviewing its exact query paths.
+
+Migration `202612150012_atomic_partner_profile_save.sql` installs `partner_update_profile_atomic` and the worker `workPreferences` JSON field. The `partner-profile` function uses it to save user, worker, service, work setup, KYC metadata, and UPI payout changes in one transaction. Apply it after `202612150003_partner_kyc_upsert.sql` and before deploying the updated profile function. Work setup retains exact selected skill names, experience, tools, service area, availability, and preferred work types.
+
+Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
 supabase functions deploy partner-profile
+supabase functions deploy partner-kyc-upload
 supabase functions deploy partner-jobs
 supabase functions deploy partner-job-action
 supabase functions deploy partner-earnings
 supabase functions deploy partner-support
+supabase functions deploy customer-job-otp
+supabase functions deploy partner-admin-review
 ```
 
 Configure Supabase Auth phone login with Twilio in the Supabase dashboard before testing real OTP.
+
+The customer app should call `customer-job-otp` with `{ "jobId": "...", "kind": "START" | "COMPLETION" }` using the customer's Supabase access token. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` as Edge Function secrets after rotating the credentials previously shared in chat. Never put these values in Android config.
+
+Provision the first review administrator manually only after that person has signed in and has an `auth.users` row. In the SQL Editor, insert that exact UUID into `public.partner_admins` with role `SUPER_ADMIN`; do not make admin provisioning public or expose the service-role key. `partner-admin-review` then supports authenticated `GET` of pending workers (including 5-minute private document links) and `POST` `{ "workerId": "...", "decision": "APPROVED" | "REJECTED", "reason": "..." }`. Rejection requires a reason; decisions are audited in `partner_admin_reviews`.
+
+The app's `.env.supabase.local` file is for local tooling only and must remain untracked. The Twilio Auth provider configuration belongs in Supabase Auth settings; do not add Twilio credentials to Edge Function secrets unless a function explicitly needs them.
+
+## Production Readiness Gate
+
+The current repository is not a production deployment. Complete and verify these items before inviting workers:
+
+- Install Deno and Supabase CLI, type-check all Edge Functions, apply migrations to a staging project, then run the RLS and job-transition tests there.
+- Confirm the customer application's direct table access has been replaced by authenticated APIs where migration `202612150009` intentionally denies client access to private tables.
+- Deploy all Edge Functions and configure phone OTP with an India-compliant Twilio sender/template (including DLT registration where required).
+- Validate private Storage KYC uploads and admin access. The app now uploads JPG, PNG, or PDF documents through the authenticated `partner-kyc-upload` function; it does not grant clients direct bucket access.
+- Integrate the customer app with `customer-job-otp`; the backend now rate-limits requests, stores only salted hashes, sends SMS, and validates the code in the atomic worker transition.
+- Decide and integrate a compliant payout provider for bank-transfer onboarding; the implemented MVP currently accepts a validated UPI ID only.
+- Define payout settlement semantics and reconcile earnings against payment/refund records. Dashboard totals now aggregate completed-job worker shares for India local day/week and lifetime; they are not a payout/settlement ledger.
+- Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
+- Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
+- Add the remaining category images. This checkout currently includes only Electrician, Grooming, and Carpentry category photos.
+- Configure Firebase Cloud Messaging and implement authenticated device-token registration and a server-side push sender. Notification preferences are persisted, but they do not yet deliver push notifications by themselves.
+- Run end-to-end tests on staging with real OTP, onboarding, approval, job lifecycle, and payout data before production rollout.
+
+The Supabase service-role key must only be configured as a server-side Edge Function secret; it must never be placed in Android configuration or committed. Credentials previously pasted into chat (including Twilio credentials and a service-role credential) should be revoked and rotated before any further use.

@@ -1,0 +1,67 @@
+import { AuthError, error, handleOptions, json, partnerContext } from "../_shared/partner.ts";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const mimeToExtension: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "application/pdf": "pdf",
+};
+
+Deno.serve(async (request) => {
+  const options = handleOptions(request);
+  if (options) return options;
+  if (request.method !== "POST") return error("Method not allowed", 405);
+
+  try {
+    const { db, worker } = await partnerContext(request);
+    const documentType = request.headers.get("X-Kyc-Document-Type") ?? "";
+    const idType = request.headers.get("X-Kyc-Id-Type") ?? "Aadhaar";
+    const contentType = request.headers.get("X-File-Content-Type") ?? "";
+    const extension = mimeToExtension[contentType];
+    if (!["id", "selfie", "address"].includes(documentType) || !extension) {
+      return error("Unsupported document type or file format", 415);
+    }
+    if (documentType === "selfie" && extension === "pdf") {
+      return error("A selfie must be a JPG or PNG image", 415);
+    }
+    if (documentType === "id" && !["Aadhaar", "PAN", "Voter ID", "Driving License"].includes(idType)) {
+      return error("Unsupported identity document type", 400);
+    }
+
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_BYTES) return error("File must be between 1 byte and 10 MB", 413);
+    if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
+
+    const objectPath = `${worker.id}/${documentType}.${extension}`;
+    const upload = await db.storage.from("worker-kyc").upload(
+      objectPath,
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      { contentType, upsert: true },
+    );
+    if (upload.error) throw upload.error;
+
+    const saved = await db.rpc("partner_save_kyc", {
+      p_worker_id: worker.id,
+      p_id_type: documentType === "id" ? idType : null,
+      p_status: null,
+      p_document_type: documentType,
+      p_object_path: objectPath,
+      p_submitted_at: null,
+    });
+    if (saved.error) throw saved.error;
+
+    return json({ documentType, uploaded: true });
+  } catch (cause) {
+    if (cause instanceof AuthError) return error(cause.message, 401);
+    return error(cause instanceof Error ? cause.message : "KYC upload failed", 500);
+  }
+});
+
+function hasExpectedSignature(bytes: Uint8Array, contentType: string): boolean {
+  if (contentType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (contentType === "image/png") {
+    return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
+  }
+  if (contentType === "application/pdf") return bytes.length >= 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
+  return false;
+}

@@ -26,6 +26,7 @@
 -dontwarn androidx.test.**
 -dontwarn org.junit.**
 -dontwarn org.hamcrest.**
+-dontwarn com.google.errorprone.annotations.**
 -dontwarn com.squareup.javawriter.JavaWriter
 # Uncomment this if you use Mockito
 -dontwarn org.mockito.**

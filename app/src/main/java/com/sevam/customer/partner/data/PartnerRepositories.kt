@@ -1,11 +1,18 @@
 package com.sevam.customer.partner.data
 
+import android.content.Context
+import android.net.Uri
 import com.sevam.customer.ApprovalStatus
+import com.sevam.customer.AdminWorkerReview
 import com.sevam.customer.EarningsSummary
 import com.sevam.customer.JobStatus
+import com.sevam.customer.KycDetails
 import com.sevam.customer.KycStatus
+import com.sevam.customer.OnboardingStep
+import com.sevam.customer.NotificationPreferences
 import com.sevam.customer.PartnerJob
 import com.sevam.customer.PartnerProfile
+import com.sevam.customer.PartnerSupportTicket
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -13,6 +20,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.io.ByteArrayOutputStream
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -22,15 +33,23 @@ interface PartnerRepository {
     fun initialState(): SevamPartnerUiState
     suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState
     suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState
+    suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
-    suspend fun createSupportTicket(current: SevamPartnerUiState, category: String): SevamPartnerUiState
+    suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
+    suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
+    suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
+    suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean
 }
 
 interface PartnerAuthTokenProvider {
     fun accessToken(): String?
+    fun refreshToken(): String?
+    fun hasValidAccessToken(): Boolean
+    fun saveSession(accessToken: String, refreshToken: String, expiresInSeconds: Long)
+    fun clear()
 }
 
 data class PartnerAuthResult(
@@ -42,17 +61,78 @@ data class PartnerAuthResult(
 class InMemoryPartnerAuthTokenProvider @Inject constructor() : PartnerAuthTokenProvider {
     @Volatile
     private var token: String? = null
+    @Volatile
+    private var refresh: String? = null
+    @Volatile
+    private var expiresAtMillis: Long = 0
 
     override fun accessToken(): String? = token
+    override fun refreshToken(): String? = refresh
+    override fun hasValidAccessToken(): Boolean = !token.isNullOrBlank() && expiresAtMillis > System.currentTimeMillis() + 60_000
+
+    override fun saveSession(accessToken: String, refreshToken: String, expiresInSeconds: Long) {
+        token = accessToken
+        refresh = refreshToken
+        expiresAtMillis = System.currentTimeMillis() + expiresInSeconds.coerceAtLeast(1) * 1000
+    }
 
     fun setAccessToken(value: String?) {
         token = value
+    }
+
+    override fun clear() {
+        token = null
+        refresh = null
+        expiresAtMillis = 0
+    }
+}
+
+@Singleton
+class SecurePartnerAuthTokenProvider @Inject constructor(
+    @ApplicationContext context: Context,
+) : PartnerAuthTokenProvider {
+    private val preferences by lazy {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "sevam_partner_auth",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
+    override fun accessToken(): String? = preferences.getString(KEY_ACCESS_TOKEN, null)
+
+    override fun refreshToken(): String? = preferences.getString(KEY_REFRESH_TOKEN, null)
+
+    override fun hasValidAccessToken(): Boolean =
+        !accessToken().isNullOrBlank() && preferences.getLong(KEY_EXPIRES_AT, 0) > System.currentTimeMillis() + 60_000
+
+    override fun saveSession(accessToken: String, refreshToken: String, expiresInSeconds: Long) {
+        preferences.edit()
+            .putString(KEY_ACCESS_TOKEN, accessToken)
+            .putString(KEY_REFRESH_TOKEN, refreshToken)
+            .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + expiresInSeconds.coerceAtLeast(1) * 1000)
+            .apply()
+    }
+
+    override fun clear() {
+        preferences.edit().clear().apply()
+    }
+
+    private companion object {
+        const val KEY_ACCESS_TOKEN = "access_token"
+        const val KEY_REFRESH_TOKEN = "refresh_token"
+        const val KEY_EXPIRES_AT = "expires_at"
     }
 }
 
 @Singleton
 class PartnerAuthClient @Inject constructor(
-    private val tokenProvider: InMemoryPartnerAuthTokenProvider,
+    private val tokenProvider: PartnerAuthTokenProvider,
     @com.sevam.customer.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
     private val supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -88,26 +168,52 @@ class PartnerAuthClient @Inject constructor(
 
         val response = requestSupabaseAuth("verify", body)
         val accessToken = response.json?.optString("access_token").orEmpty()
+        val refreshToken = response.json?.optString("refresh_token").orEmpty()
         if (response.ok && accessToken.isNotBlank()) {
-            tokenProvider.setAccessToken(accessToken)
+            tokenProvider.saveSession(accessToken, refreshToken, response.json?.optLong("expires_in", 3600) ?: 3600)
             PartnerAuthResult(true)
         } else {
             PartnerAuthResult(false, response.errorMessage ?: "OTP verification failed.")
         }
     }
 
-    fun clearSession() {
-        tokenProvider.setAccessToken(null)
+    suspend fun restoreSession(): Boolean = withContext(ioDispatcher) {
+        if (tokenProvider.hasValidAccessToken()) return@withContext true
+        val refreshToken = tokenProvider.refreshToken().orEmpty()
+        if (refreshToken.isBlank()) {
+            tokenProvider.clear()
+            return@withContext false
+        }
+        val response = requestSupabaseAuth(
+            "token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", refreshToken),
+        )
+        val accessToken = response.json?.optString("access_token").orEmpty()
+        val nextRefreshToken = response.json?.optString("refresh_token").orEmpty()
+        if (!response.ok || accessToken.isBlank() || nextRefreshToken.isBlank()) {
+            tokenProvider.clear()
+            return@withContext false
+        }
+        tokenProvider.saveSession(accessToken, nextRefreshToken, response.json?.optLong("expires_in", 3600) ?: 3600)
+        true
     }
 
-    private fun requestSupabaseAuth(path: String, body: JSONObject): SupabaseAuthResponse {
+    suspend fun signOut() = withContext(ioDispatcher) {
+        val token = tokenProvider.accessToken()
+        if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
+            requestSupabaseAuth("logout", JSONObject(), bearerToken = token)
+        }
+        tokenProvider.clear()
+    }
+
+    private fun requestSupabaseAuth(path: String, body: JSONObject, bearerToken: String? = null): SupabaseAuthResponse {
         val connection = (URL("$supabaseUrl/auth/v1/$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 15_000
             doOutput = true
             setRequestProperty("apikey", anonKey)
-            setRequestProperty("Authorization", "Bearer $anonKey")
+            setRequestProperty("Authorization", "Bearer ${bearerToken ?: anonKey}")
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
         }
@@ -143,15 +249,19 @@ class PartnerAuthClient @Inject constructor(
 }
 
 class MockPartnerRepository @Inject constructor() : PartnerRepository {
-    override fun initialState(): SevamPartnerUiState = SevamPartnerUiState()
-
-    override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState = current.copy(
+    override fun initialState(): SevamPartnerUiState = SevamPartnerUiState(
+        profile = PartnerProfile(city = "Gurugram", area = "Sector 45", rating = 4.8, completedJobs = 128),
         jobRequests = initialJobRequests,
         jobs = initialJobs,
-        earnings = EarningsSummary(),
+        earnings = EarningsSummary(today = 1250, weekly = 8200, total = 18750, todayJobs = 4),
     )
 
+    override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState = current.copy(authErrorMessage = null)
+
     override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState = current
+
+    override suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState =
+        current.copy(kyc = current.kyc.withUploadedDocument(type), authErrorMessage = null)
 
     override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
         return if (current.approvalStatus == ApprovalStatus.APPROVED) {
@@ -193,9 +303,22 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
         )
     }
 
-    override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String): SevamPartnerUiState {
-        return current.copy(supportCategory = category)
+    override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState {
+        val ticket = PartnerSupportTicket(
+            id = "demo-${current.supportTickets.size + 1}",
+            category = category,
+            subject = subject,
+            status = "OPEN",
+            createdAt = "",
+        )
+        return current.copy(supportCategory = category, supportTickets = listOf(ticket) + current.supportTickets)
     }
+
+    override suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket> = current.supportTickets
+
+    override suspend fun fetchAdminReviews(): List<AdminWorkerReview>? = emptyList()
+
+    override suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean = true
 
     companion object {
         val serviceCategories = listOf(
@@ -343,48 +466,84 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
-    override fun initialState(): SevamPartnerUiState = mockRepository.initialState()
+    override fun initialState(): SevamPartnerUiState = SevamPartnerUiState()
 
     override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
-        val afterProfile = apiClient.getProfile()?.mergeInto(current) ?: current
-        val afterJobs = apiClient.getJobs()?.mergeInto(afterProfile) ?: afterProfile
-        val afterEarnings = apiClient.getEarnings()?.mergeInto(afterJobs) ?: afterJobs
-        return if (afterProfile === current && afterJobs === afterProfile && afterEarnings === afterJobs) {
-            mockRepository.refreshState(current)
-        } else {
-            afterEarnings.copy(authErrorMessage = null)
+        if (current.isDebugSession) return mockRepository.refreshState(current)
+
+        val adminReviews = apiClient.getAdminReviews()
+        if (adminReviews != null) {
+            return current.copy(
+                isAdmin = true,
+                hasLoadedPartnerData = true,
+                adminReviews = adminReviews,
+                isOnline = false,
+                jobRequests = emptyList(),
+                jobs = emptyList(),
+                earnings = EarningsSummary(today = 0, weekly = 0, total = 0, todayJobs = 0),
+                authErrorMessage = null,
+            )
         }
+
+        val remoteBase = if (current.hasLoadedPartnerData) current else current.copy(
+            isAdmin = false,
+            adminReviews = emptyList(),
+            jobRequests = emptyList(),
+            jobs = emptyList(),
+            earnings = EarningsSummary(today = 0, weekly = 0, total = 0, todayJobs = 0),
+        )
+        val afterProfile = apiClient.getProfile()?.mergeInto(remoteBase)
+            ?: return remoteBase.copy(authErrorMessage = "Couldn't load your partner profile. Check your connection and retry.")
+        val afterJobs = apiClient.getJobs()?.mergeInto(afterProfile)
+            ?: return afterProfile.copy(authErrorMessage = "Couldn't load jobs. Check your connection and retry.")
+        val afterEarnings = apiClient.getEarnings()?.mergeInto(afterJobs)
+            ?: return afterJobs.copy(authErrorMessage = "Couldn't load earnings. Check your connection and retry.")
+        return afterEarnings.copy(authErrorMessage = null, hasLoadedPartnerData = true)
     }
 
     override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
-        return apiClient.updateProfile(current)?.mergeInto(current) ?: mockRepository.updateProfile(current)
+        if (current.isDebugSession) return mockRepository.updateProfile(current)
+        return apiClient.updateProfile(current)?.mergeInto(current)
+            ?: current.copy(authErrorMessage = "Couldn't save your changes. Check your connection and retry.")
+    }
+
+    override suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState {
+        if (current.isDebugSession) return mockRepository.uploadKycDocument(current, type, uri)
+        val uploaded = apiClient.uploadKycDocument(type, current.kyc.idType, uri)
+        return if (uploaded) {
+            current.copy(kyc = current.kyc.withUploadedDocument(type), authErrorMessage = null)
+        } else {
+            current.copy(authErrorMessage = "Upload failed. Choose a JPG, PNG, or PDF under 10 MB and retry.")
+        }
     }
 
     override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
+        if (current.isDebugSession) return mockRepository.setOnline(current, online)
         if (current.approvalStatus != ApprovalStatus.APPROVED) {
             return mockRepository.setOnline(current, online)
         }
-        return apiClient.updateProfile(current.copy(isOnline = online))?.mergeInto(current)?.copy(isOnline = online)
-            ?: mockRepository.setOnline(current, online)
+        return apiClient.updateProfile(current.copy(isOnline = online))?.mergeInto(current)
+            ?: current.copy(authErrorMessage = "Couldn't update your availability. Check your connection and retry.")
     }
 
     override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
-        return if (apiClient.updateJob(jobId, "ACCEPT")) {
-            refreshState(mockRepository.acceptJob(current, jobId))
-        } else {
-            mockRepository.acceptJob(current, jobId)
+        if (current.isDebugSession) return mockRepository.acceptJob(current, jobId)
+        if (!apiClient.updateJob(jobId, "ACCEPT")) {
+            return current.copy(authErrorMessage = "Couldn't accept this job. It may no longer be available; refresh and try again.")
         }
+        return refreshState(mockRepository.acceptJob(current, jobId))
     }
 
     override suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
-        return if (apiClient.updateJob(jobId, "REJECT")) {
-            refreshState(mockRepository.rejectJob(current, jobId))
-        } else {
-            mockRepository.rejectJob(current, jobId)
+        if (current.isDebugSession) return mockRepository.rejectJob(current, jobId)
+        if (!apiClient.updateJob(jobId, "REJECT")) {
+            return current.copy(authErrorMessage = "Couldn't reject this job. Check your connection and retry.")
         }
+        return refreshState(mockRepository.rejectJob(current, jobId))
     }
 
     override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
+        if (current.isDebugSession) return mockRepository.advanceJob(current, jobId, otp)
         val job = current.jobs.firstOrNull { it.id == jobId }
         val action = when (job?.status) {
             JobStatus.ACCEPTED -> "ON_THE_WAY"
@@ -394,22 +553,35 @@ class RemoteFirstPartnerRepository @Inject constructor(
             else -> null
         }
         val remoteUpdated = action?.let { apiClient.updateJob(jobId, it, otp = otp) } ?: false
-        return if (remoteUpdated) {
-            refreshState(mockRepository.advanceJob(current, jobId, otp))
+        if (!remoteUpdated) {
+            return current.copy(authErrorMessage = "Couldn't update this job. Check the customer OTP and try again.")
+        }
+        return refreshState(mockRepository.advanceJob(current, jobId, otp))
+    }
+
+    override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState {
+        if (current.isDebugSession) return mockRepository.createSupportTicket(current, category, subject, description)
+        val ticket = apiClient.createSupportTicket(category, subject, description)
+        return if (ticket != null) {
+            current.copy(supportCategory = category, supportTickets = listOf(ticket) + current.supportTickets)
         } else {
-            mockRepository.advanceJob(current, jobId, otp)
+            current.copy(authErrorMessage = "Couldn't contact support. Check your connection and retry.")
         }
     }
 
-    override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String): SevamPartnerUiState {
-        apiClient.createSupportTicket(category)
-        return mockRepository.createSupportTicket(current, category)
-    }
+    override suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>? =
+        if (current.isDebugSession) mockRepository.fetchSupportTickets(current) else apiClient.getSupportTickets()
+
+    override suspend fun fetchAdminReviews(): List<AdminWorkerReview>? = apiClient.getAdminReviews()
+
+    override suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean =
+        apiClient.decideAdminReview(workerId, if (approved) "APPROVED" else "REJECTED", reason)
 }
 
 @Singleton
 class PartnerApiClient @Inject constructor(
     private val tokenProvider: PartnerAuthTokenProvider,
+    @ApplicationContext private val context: Context,
     @com.sevam.customer.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
     private val explicitBaseUrl = BuildConfig.SEVAM_API_BASE_URL.trimEnd('/')
@@ -421,6 +593,37 @@ class PartnerApiClient @Inject constructor(
         }
 
     suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
+
+    suspend fun uploadKycDocument(type: String, idType: String, uri: Uri): Boolean = withContext(ioDispatcher) {
+        val token = tokenProvider.accessToken() ?: return@withContext false
+        val contentType = context.contentResolver.getType(uri) ?: return@withContext false
+        val allowedTypes = if (type == "selfie") setOf("image/jpeg", "image/png") else setOf("image/jpeg", "image/png", "application/pdf")
+        if (type !in setOf("id", "selfie", "address") || contentType !in allowedTypes) return@withContext false
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_KYC_FILE_BYTES) }
+            ?: return@withContext false
+        if (bytes.isEmpty() || bytes.size > MAX_KYC_FILE_BYTES) return@withContext false
+
+        val connection = (URL("$baseUrl/partner-kyc-upload").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 30_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/octet-stream")
+            setRequestProperty("X-Kyc-Document-Type", type)
+            setRequestProperty("X-Kyc-Id-Type", idType)
+            setRequestProperty("X-File-Content-Type", contentType)
+            if (anonKey.isNotBlank()) setRequestProperty("apikey", anonKey)
+        }
+        try {
+            connection.outputStream.use { it.write(bytes) }
+            connection.responseCode in 200..299
+        } catch (_: IOException) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     suspend fun updateProfile(state: SevamPartnerUiState): PartnerProfileResponse? {
         val profile = JSONObject()
@@ -437,6 +640,7 @@ class PartnerApiClient @Inject constructor(
             .put("status", state.kyc.status.name)
         val workSetup = JSONObject()
             .put("skills", JSONArray(state.workSetup.skills.toList()))
+            .put("selectedSkills", JSONArray(state.workSetup.skills.toList()))
             .put("experienceYears", state.workSetup.experienceYears)
             .put("toolsAvailable", state.workSetup.toolsAvailable)
             .put("serviceArea", state.workSetup.serviceArea)
@@ -444,8 +648,13 @@ class PartnerApiClient @Inject constructor(
             .put("preferredWorkTypes", JSONArray(state.workSetup.preferredWorkTypes.toList()))
         val payout = JSONObject()
             .put("upiId", state.payout.upiId)
-            .put("bankAccountLast4", state.payout.bankAccountLast4)
             .put("added", state.payout.added)
+        val notificationPreferences = JSONObject()
+            .put("jobRequests", state.notificationPreferences.jobRequests)
+            .put("jobUpdates", state.notificationPreferences.jobUpdates)
+            .put("earnings", state.notificationPreferences.earnings)
+            .put("accountUpdates", state.notificationPreferences.accountUpdates)
+            .put("promotions", state.notificationPreferences.promotions)
         val body = JSONObject()
             .put("name", state.profile.name)
             .put("phone", state.profile.phone)
@@ -453,10 +662,12 @@ class PartnerApiClient @Inject constructor(
             .put("skills", JSONArray(state.workSetup.skills.map(::mapSkillToJobType)))
             .put("isOnline", state.isOnline)
             .put("approvalStatus", state.approvalStatus.name)
+            .put("onboardingStep", state.onboardingStep.name)
             .put("profile", profile)
             .put("kyc", kyc)
             .put("workSetup", workSetup)
             .put("payout", payout)
+            .put("notificationPreferences", notificationPreferences)
         return requestJson("PUT", "partner-profile", body)?.let(::PartnerProfileResponse)
     }
 
@@ -472,13 +683,25 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner-earnings")?.let(::PartnerEarningsResponse)
 
-    suspend fun createSupportTicket(category: String): Boolean {
+    suspend fun getAdminReviews(): List<AdminWorkerReview>? =
+        getJson("partner-admin-review")?.optJSONArray("workers").toAdminReviewList()
+
+    suspend fun decideAdminReview(workerId: String, decision: String, reason: String): Boolean {
+        val body = JSONObject().put("workerId", workerId).put("decision", decision)
+        if (reason.isNotBlank()) body.put("reason", reason)
+        return requestJson("POST", "partner-admin-review", body) != null
+    }
+
+    suspend fun createSupportTicket(category: String, subject: String, description: String): PartnerSupportTicket? {
         val body = JSONObject()
             .put("category", category.uppercase().replace(" ", "_"))
-            .put("subject", "$category issue")
-            .put("description", "Partner requested help for $category from the Android app.")
-        return requestJson("POST", "partner-support", body) != null
+            .put("subject", subject)
+            .put("description", description)
+        return requestJson("POST", "partner-support", body)?.optJSONObject("ticket").toPartnerSupportTicket()
     }
+
+    suspend fun getSupportTickets(): List<PartnerSupportTicket>? =
+        getJson("partner-support")?.optJSONArray("tickets").toPartnerSupportTicketList()
 
     private suspend fun getJson(path: String): JSONObject? = requestJson("GET", path, null)
 
@@ -528,16 +751,44 @@ class PartnerApiClient @Inject constructor(
     }
 }
 
+private const val MAX_KYC_FILE_BYTES = 10 * 1024 * 1024
+
+private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray? {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = input.read(buffer, 0, minOf(buffer.size, limit + 1 - output.size()))
+        if (count < 0) return output.toByteArray()
+        output.write(buffer, 0, count)
+        if (output.size() > limit) return null
+    }
+}
+
+private fun KycDetails.withUploadedDocument(type: String): KycDetails = when (type) {
+    "id" -> copy(governmentIdUploaded = true)
+    "selfie" -> copy(selfieUploaded = true)
+    else -> copy(addressProofUploaded = true)
+}
+
 class PartnerProfileResponse(private val json: JSONObject) {
     fun mergeInto(state: SevamPartnerUiState): SevamPartnerUiState {
         val user = json.optJSONObject("user")
         val partner = json.optJSONObject("partner")
-        val skills = partner?.optJSONArray("skills").toStringSet()
+        val workPreferences = partner?.optJSONObject("workPreferences")
+        val savedSkills = workPreferences?.optJSONArray("selectedSkills").toStringSet()
+        val skills = savedSkills.ifEmpty { partner?.optJSONArray("skills").toStringSet().map { it.toWorkerSkill() }.toSet() }
         val bio = partner?.optString("bio").orEmpty()
         val cityArea = bio.split("|", "•").map { it.trim() }
         val primaryCategory = partner?.optString("primaryCategory").orEmpty()
+        val approvalStatus = partner?.optString("approvalStatus").toApprovalStatus(
+            if (partner?.optBoolean("isApproved", false) == true) ApprovalStatus.APPROVED else state.approvalStatus,
+        )
+        val remoteOnboardingStep = partner?.optString("onboardingStep").toOnboardingStep(state.onboardingStep)
         val city = partner?.optString("city").orEmpty()
         val area = partner?.optString("area").orEmpty()
+        val documents = json.optJSONObject("kycDocuments")
+        val payout = json.optJSONObject("payout")
+        val notifications = partner?.optJSONObject("notificationPreferences")
 
         return state.copy(
             profile = state.profile.copy(
@@ -552,12 +803,37 @@ class PartnerProfileResponse(private val json: JSONObject) {
                 rating = partner?.optDouble("rating", state.profile.rating) ?: state.profile.rating,
                 completedJobs = partner?.optInt("totalJobs", state.profile.completedJobs) ?: state.profile.completedJobs,
             ),
-            workSetup = state.workSetup.copy(skills = skills.map { it.toWorkerSkill() }.toSet()),
-            isOnline = partner?.optBoolean("isOnline", state.isOnline) ?: state.isOnline,
-            approvalStatus = partner?.optString("approvalStatus").toApprovalStatus(
-                if (partner?.optBoolean("isApproved", false) == true) ApprovalStatus.APPROVED else state.approvalStatus,
+            workSetup = state.workSetup.copy(
+                skills = skills,
+                experienceYears = workPreferences?.optInt("experienceYears", state.workSetup.experienceYears.toIntOrNull() ?: 0)
+                    ?.takeIf { it > 0 }?.toString().orEmpty().ifBlank { state.workSetup.experienceYears },
+                toolsAvailable = workPreferences?.optBoolean("toolsAvailable", state.workSetup.toolsAvailable) ?: state.workSetup.toolsAvailable,
+                serviceArea = workPreferences?.optString("serviceArea").orEmpty().ifBlank { state.workSetup.serviceArea },
+                availability = partner?.optString("availability").orEmpty().ifBlank { state.workSetup.availability },
+                preferredWorkTypes = workPreferences?.optJSONArray("preferredWorkTypes").toStringSet()
+                    .ifEmpty { state.workSetup.preferredWorkTypes },
             ),
-            kyc = state.kyc.copy(status = partner?.optString("kycStatus").toKycStatus(state.kyc.status)),
+            onboardingStep = if (approvalStatus == ApprovalStatus.APPROVED) OnboardingStep.APPROVED else remoteOnboardingStep,
+            isOnline = partner?.optBoolean("isOnline", state.isOnline) ?: state.isOnline,
+            approvalStatus = approvalStatus,
+            kyc = state.kyc.copy(
+                idType = documents?.optString("idType").orEmpty().ifBlank { state.kyc.idType },
+                governmentIdUploaded = documents?.optBoolean("governmentIdUploaded", state.kyc.governmentIdUploaded) ?: state.kyc.governmentIdUploaded,
+                selfieUploaded = documents?.optBoolean("selfieUploaded", state.kyc.selfieUploaded) ?: state.kyc.selfieUploaded,
+                addressProofUploaded = documents?.optBoolean("addressProofUploaded", state.kyc.addressProofUploaded) ?: state.kyc.addressProofUploaded,
+                status = partner?.optString("kycStatus").toKycStatus(state.kyc.status),
+            ),
+            payout = state.payout.copy(
+                upiId = payout?.optString("upiId").orEmpty().ifBlank { state.payout.upiId },
+                added = payout?.optBoolean("added", state.payout.added) ?: state.payout.added,
+            ),
+            notificationPreferences = NotificationPreferences(
+                jobRequests = notifications?.optBoolean("jobRequests", state.notificationPreferences.jobRequests) ?: state.notificationPreferences.jobRequests,
+                jobUpdates = notifications?.optBoolean("jobUpdates", state.notificationPreferences.jobUpdates) ?: state.notificationPreferences.jobUpdates,
+                earnings = notifications?.optBoolean("earnings", state.notificationPreferences.earnings) ?: state.notificationPreferences.earnings,
+                accountUpdates = notifications?.optBoolean("accountUpdates", state.notificationPreferences.accountUpdates) ?: state.notificationPreferences.accountUpdates,
+                promotions = notifications?.optBoolean("promotions", state.notificationPreferences.promotions) ?: state.notificationPreferences.promotions,
+            ),
         )
     }
 }
@@ -569,8 +845,8 @@ class PartnerJobsResponse(private val json: JSONObject) {
         val upcoming = json.optJSONArray("upcoming").toJobList(JobStatus.ACCEPTED)
         val completed = json.optJSONArray("completed").toJobList(JobStatus.COMPLETED)
         return state.copy(
-            jobRequests = requests.ifEmpty { state.jobRequests },
-            jobs = (active + upcoming + completed).ifEmpty { state.jobs },
+            jobRequests = requests,
+            jobs = active + upcoming + completed,
         )
     }
 }
@@ -580,10 +856,10 @@ class PartnerEarningsResponse(private val json: JSONObject) {
         val summary = json.optJSONObject("summary") ?: return state
         return state.copy(
             earnings = EarningsSummary(
-                today = summary.optInt("todayEarnings", state.earnings.today),
-                weekly = summary.optInt("weeklyEarnings", state.earnings.weekly),
-                monthly = summary.optInt("monthlyEarnings", state.earnings.monthly),
-                pendingPayout = summary.optInt("pendingPayout", state.earnings.pendingPayout),
+                today = summary.optInt("todayEarnings"),
+                weekly = summary.optInt("weeklyEarnings"),
+                total = summary.optInt("totalEarnings"),
+                todayJobs = summary.optInt("todayJobs"),
             ),
         )
     }
@@ -593,6 +869,55 @@ private fun JSONArray?.toStringSet(): Set<String> {
     if (this == null) return emptySet()
     return buildSet {
         for (index in 0 until length()) add(optString(index))
+    }
+}
+
+private fun JSONArray?.toAdminReviewList(): List<AdminWorkerReview>? {
+    if (this == null) return null
+    return buildList {
+        for (index in 0 until length()) {
+            val item = optJSONObject(index) ?: continue
+            val user = item.optJSONObject("user")
+            val kyc = item.optJSONObject("kyc")
+            val payout = item.optJSONObject("payout")
+            add(
+                AdminWorkerReview(
+                    workerId = item.optString("id"),
+                    name = user?.optString("name").orEmpty().ifBlank { "Partner" },
+                    phone = user?.optString("phone").orEmpty(),
+                    category = item.optString("primaryCategory").ifBlank { "Service provider" },
+                    city = item.optString("city"),
+                    area = item.optString("area"),
+                    skills = item.optJSONArray("skills").toStringSet().toList(),
+                    upiId = payout?.optString("upiId").orEmpty(),
+                    idType = kyc?.optString("idType").orEmpty(),
+                    kycStatus = kyc?.optString("status").orEmpty(),
+                    governmentIdUrl = kyc?.optString("governmentIdUrl")?.takeIf(String::isNotBlank),
+                    selfieUrl = kyc?.optString("selfieUrl")?.takeIf(String::isNotBlank),
+                    addressProofUrl = kyc?.optString("addressProofUrl")?.takeIf(String::isNotBlank),
+                ),
+            )
+        }
+    }
+}
+
+private fun JSONObject?.toPartnerSupportTicket(): PartnerSupportTicket? {
+    if (this == null) return null
+    return PartnerSupportTicket(
+        id = optString("id"),
+        category = optString("category"),
+        subject = optString("subject"),
+        status = optString("status", "OPEN"),
+        createdAt = optString("createdAt"),
+    )
+}
+
+private fun JSONArray?.toPartnerSupportTicketList(): List<PartnerSupportTicket>? {
+    if (this == null) return null
+    return buildList {
+        for (index in 0 until length()) {
+            optJSONObject(index).toPartnerSupportTicket()?.let(::add)
+        }
     }
 }
 
@@ -606,6 +931,7 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
                     id = item.optString("id"),
                     serviceName = item.optString("serviceType").toServiceName(),
                     customerName = item.optString("customerName").ifBlank { "Customer" },
+                    customerPhone = item.optString("customerPhone"),
                     customerArea = item.optString("customerArea").ifBlank { "Nearby area" },
                     fullAddress = item.optString("fullAddress").ifBlank { "Address visible after accepting" },
                     distanceKm = item.optDouble("distanceKm", 0.0),
@@ -651,6 +977,17 @@ private fun String?.toKycStatus(default: KycStatus): KycStatus = when (this) {
     else -> default
 }
 
+private fun String?.toOnboardingStep(default: OnboardingStep): OnboardingStep = when (this) {
+    "BASIC_PROFILE" -> OnboardingStep.BASIC_PROFILE
+    "KYC" -> OnboardingStep.KYC
+    "SERVICE_CATEGORY" -> OnboardingStep.SERVICE_CATEGORY
+    "WORK_SETUP" -> OnboardingStep.WORK_SETUP
+    "PAYOUT" -> OnboardingStep.PAYOUT
+    "ADMIN_REVIEW" -> OnboardingStep.ADMIN_REVIEW
+    "APPROVED" -> OnboardingStep.APPROVED
+    else -> default
+}
+
 private fun String.toServiceName(): String = lowercase()
     .split("_")
     .joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
@@ -666,5 +1003,5 @@ private fun String.toWorkerSkill(): String = when (this) {
     "PLUMBING" -> "Pipe repair"
     "ELECTRICAL" -> "Wiring"
     "CLEANING" -> "Daily cleaning"
-    else -> "One-time work"
+    else -> this
 }

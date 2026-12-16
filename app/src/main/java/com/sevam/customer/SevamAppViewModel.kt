@@ -1,5 +1,6 @@
 package com.sevam.customer
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sevam.partner.BuildConfig
@@ -12,6 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 enum class OnboardingStep {
     BASIC_PROFILE,
@@ -54,15 +61,23 @@ enum class EarningsFilter {
     PENDING,
 }
 
+enum class CompletedJobRange(val label: String) {
+    TODAY("Today"),
+    THIS_WEEK("This Week"),
+    THIS_MONTH("This Month"),
+    THIS_YEAR("This Year"),
+    TOTAL("Total"),
+}
+
 data class PartnerProfile(
     val name: String = "",
     val phone: String = "",
-    val city: String = "Bangalore",
-    val area: String = "Koramangala 5th Block",
+    val city: String = "",
+    val area: String = "",
     val photoLabel: String = "S",
     val category: String? = null,
-    val rating: Double = 4.8,
-    val completedJobs: Int = 128,
+    val rating: Double = 0.0,
+    val completedJobs: Int = 0,
 )
 
 data class KycDetails(
@@ -77,21 +92,37 @@ data class WorkSetup(
     val skills: Set<String> = emptySet(),
     val experienceYears: String = "",
     val toolsAvailable: Boolean = false,
-    val serviceArea: String = "Koramangala, HSR Layout, Indiranagar",
-    val availability: String = "Mon-Sat, 9 AM - 7 PM",
+    val serviceArea: String = "",
+    val availability: String = "",
     val preferredWorkTypes: Set<String> = emptySet(),
 )
 
 data class PayoutDetails(
     val upiId: String = "",
-    val bankAccountLast4: String = "",
     val added: Boolean = false,
+)
+
+data class NotificationPreferences(
+    val jobRequests: Boolean = true,
+    val jobUpdates: Boolean = true,
+    val earnings: Boolean = true,
+    val accountUpdates: Boolean = true,
+    val promotions: Boolean = false,
+)
+
+data class PartnerSupportTicket(
+    val id: String,
+    val category: String,
+    val subject: String,
+    val status: String,
+    val createdAt: String,
 )
 
 data class PartnerJob(
     val id: String,
     val serviceName: String,
     val customerName: String,
+    val customerPhone: String = "",
     val customerArea: String,
     val fullAddress: String,
     val distanceKm: Double,
@@ -103,15 +134,37 @@ data class PartnerJob(
 )
 
 data class EarningsSummary(
-    val today: Int = 1250,
-    val weekly: Int = 8200,
-    val monthly: Int = 18750,
-    val pendingPayout: Int = 180,
+    val today: Int = 0,
+    val weekly: Int = 0,
+    val total: Int = 0,
+    val todayJobs: Int = 0,
+)
+
+data class AdminWorkerReview(
+    val workerId: String,
+    val name: String,
+    val phone: String,
+    val category: String,
+    val city: String,
+    val area: String,
+    val skills: List<String>,
+    val upiId: String,
+    val idType: String,
+    val kycStatus: String,
+    val governmentIdUrl: String?,
+    val selfieUrl: String?,
+    val addressProofUrl: String?,
 )
 
 data class SevamPartnerUiState(
     val isLoggedIn: Boolean = false,
     val isDebugSession: Boolean = false,
+    val isAdmin: Boolean = false,
+    val hasLoadedPartnerData: Boolean = false,
+    val adminReviews: List<AdminWorkerReview> = emptyList(),
+    val adminRejectionReason: String = "",
+    val isAdminReviewLoading: Boolean = false,
+    val isRefreshingPartnerData: Boolean = false,
     val phoneNumber: String = "",
     val otp: String = "",
     val authErrorMessage: String? = null,
@@ -120,6 +173,7 @@ data class SevamPartnerUiState(
     val kyc: KycDetails = KycDetails(),
     val workSetup: WorkSetup = WorkSetup(),
     val payout: PayoutDetails = PayoutDetails(),
+    val notificationPreferences: NotificationPreferences = NotificationPreferences(),
     val approvalStatus: ApprovalStatus = ApprovalStatus.NOT_SUBMITTED,
     val isOnline: Boolean = false,
     val selectedJobTab: String = "Requests",
@@ -127,10 +181,15 @@ data class SevamPartnerUiState(
     val jobOtpInputs: Map<String, String> = emptyMap(),
     val activeJobErrorId: String? = null,
     val uiMessage: String? = null,
-    val jobRequests: List<PartnerJob> = MockPartnerRepository.initialJobRequests,
-    val jobs: List<PartnerJob> = MockPartnerRepository.initialJobs,
+    val jobRequests: List<PartnerJob> = emptyList(),
+    val jobs: List<PartnerJob> = emptyList(),
     val earnings: EarningsSummary = EarningsSummary(),
     val supportCategory: String? = null,
+    val supportTickets: List<PartnerSupportTicket> = emptyList(),
+    val supportSubject: String = "",
+    val supportDescription: String = "",
+    val isSupportSubmitting: Boolean = false,
+    val profileEditor: String? = null,
 )
 
 private const val OTP_MAX_LENGTH = 6
@@ -143,6 +202,15 @@ class SevamAppViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
 
+    init {
+        viewModelScope.launch {
+            if (authClient.restoreSession()) {
+                _uiState.update { it.copy(isLoggedIn = true, isDebugSession = false, authErrorMessage = null) }
+                refreshPartnerData()
+            }
+        }
+    }
+
     fun updatePhoneNumber(value: String) {
         _uiState.update { it.copy(phoneNumber = value, authErrorMessage = null, uiMessage = null) }
     }
@@ -152,7 +220,16 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun requestOtp(onSuccess: () -> Unit) {
-        val phone = normalizePhoneNumber(_uiState.value.phoneNumber.ifBlank { "+91 98765 43210" })
+        val enteredPhone = _uiState.value.phoneNumber.trim()
+        if (enteredPhone.isBlank()) {
+            _uiState.update { it.copy(authErrorMessage = "Enter your phone number to receive an OTP.", uiMessage = null) }
+            return
+        }
+        val phone = normalizePhoneNumber(enteredPhone)
+        if (phone.isBlank()) {
+            _uiState.update { it.copy(authErrorMessage = "Enter a valid phone number with country code, or a 10-digit Indian number.", uiMessage = null) }
+            return
+        }
         _uiState.update { it.copy(phoneNumber = phone, authErrorMessage = null, uiMessage = null) }
         viewModelScope.launch {
             val result = authClient.requestOtp(phone)
@@ -204,11 +281,26 @@ class SevamAppViewModel @Inject constructor(
                     city = "Gurugram",
                     area = "Sector 45",
                     photoLabel = "R",
+                    rating = 4.8,
+                    completedJobs = 128,
                 ),
+                jobRequests = MockPartnerRepository.initialJobRequests,
+                jobs = MockPartnerRepository.initialJobs,
+                earnings = EarningsSummary(today = 1250, weekly = 8200, total = 18750, todayJobs = 4),
                 otp = "",
                 authErrorMessage = null,
                 uiMessage = "Debug mode: demo worker details are prefilled.",
             )
+        }
+        refreshSupportTickets()
+    }
+
+    private fun refreshSupportTickets() {
+        viewModelScope.launch {
+            val tickets = repository.fetchSupportTickets(_uiState.value) ?: return@launch
+            _uiState.update {
+                it.copy(supportTickets = (tickets + it.supportTickets).distinctBy(PartnerSupportTicket::id).take(50))
+            }
         }
     }
 
@@ -226,6 +318,10 @@ class SevamAppViewModel @Inject constructor(
                     phone = phone,
                     photoLabel = "R",
                     category = "Plumber",
+                    city = "Gurugram",
+                    area = "Sector 45",
+                    rating = 4.8,
+                    completedJobs = 128,
                 ),
                 kyc = it.kyc.copy(
                     governmentIdUploaded = true,
@@ -237,11 +333,15 @@ class SevamAppViewModel @Inject constructor(
                     skills = setOf("Pipe repair", "Tap repair", "Leak repair"),
                     experienceYears = "4",
                     toolsAvailable = true,
+                    serviceArea = "Sector 45, Gurugram",
+                    availability = "Mon-Sat, 9 AM - 7 PM",
                     preferredWorkTypes = setOf("Instant jobs", "Daily work"),
                 ),
+                jobRequests = MockPartnerRepository.initialJobRequests,
+                jobs = MockPartnerRepository.initialJobs,
+                earnings = EarningsSummary(today = 1250, weekly = 8200, total = 18750, todayJobs = 4),
                 payout = it.payout.copy(
                     upiId = "ramesh@upi",
-                    bankAccountLast4 = "1234",
                     added = true,
                 ),
                 approvalStatus = ApprovalStatus.APPROVED,
@@ -253,8 +353,44 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun logout() {
-        authClient.clearSession()
+        viewModelScope.launch { authClient.signOut() }
         _uiState.value = repository.initialState()
+    }
+
+    fun updateAdminRejectionReason(value: String) {
+        _uiState.update { it.copy(adminRejectionReason = value, authErrorMessage = null) }
+    }
+
+    fun refreshAdminReviews() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminReviewLoading = true, authErrorMessage = null) }
+            val reviews = repository.fetchAdminReviews()
+            _uiState.update {
+                it.copy(
+                    adminReviews = reviews ?: it.adminReviews,
+                    isAdminReviewLoading = false,
+                    authErrorMessage = if (reviews == null) "Couldn't load the review queue. Check your connection and retry." else null,
+                )
+            }
+        }
+    }
+
+    fun reviewWorker(workerId: String, approved: Boolean) {
+        val reason = _uiState.value.adminRejectionReason.trim()
+        if (!approved && reason.isBlank()) {
+            _uiState.update { it.copy(authErrorMessage = "Add a reason before rejecting this application.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminReviewLoading = true, authErrorMessage = null) }
+            val result = repository.decideAdminReview(workerId, approved, reason)
+            if (result) {
+                _uiState.update { it.copy(adminRejectionReason = "", uiMessage = if (approved) "Partner approved." else "Application returned for updates.") }
+                refreshAdminReviews()
+            } else {
+                _uiState.update { it.copy(isAdminReviewLoading = false, authErrorMessage = "Review failed. Refresh the queue and try again.") }
+            }
+        }
     }
 
     fun updateProfileName(value: String) {
@@ -282,23 +418,20 @@ class SevamAppViewModel @Inject constructor(
             return
         }
         _uiState.update { it.copy(onboardingStep = OnboardingStep.KYC, authErrorMessage = null, uiMessage = "Basic profile saved.") }
-        syncPartnerProfile()
+        syncPartnerProfile(OnboardingStep.BASIC_PROFILE)
     }
 
     fun selectIdType(value: String) {
         _uiState.update { it.copy(kyc = it.kyc.copy(idType = value), authErrorMessage = null, uiMessage = null) }
     }
 
-    fun toggleKycUpload(type: String) {
-        _uiState.update {
-            it.copy(
-                kyc = when (type) {
-                    "id" -> it.kyc.copy(governmentIdUploaded = !it.kyc.governmentIdUploaded)
-                    "selfie" -> it.kyc.copy(selfieUploaded = !it.kyc.selfieUploaded)
-                    else -> it.kyc.copy(addressProofUploaded = !it.kyc.addressProofUploaded)
-                },
-                authErrorMessage = null,
-                uiMessage = null,
+    fun uploadKycDocument(type: String, uri: Uri) {
+        viewModelScope.launch {
+            val before = _uiState.value
+            _uiState.update { it.copy(authErrorMessage = null, uiMessage = "Uploading document...") }
+            val result = repository.uploadKycDocument(before, type, uri)
+            _uiState.value = result.copy(
+                uiMessage = if (result.authErrorMessage == null) "Document uploaded securely." else null,
             )
         }
     }
@@ -317,6 +450,7 @@ class SevamAppViewModel @Inject constructor(
                 uiMessage = "KYC documents submitted.",
             )
         }
+        syncPartnerProfile(OnboardingStep.KYC)
     }
 
     fun selectCategory(category: String) {
@@ -329,6 +463,7 @@ class SevamAppViewModel @Inject constructor(
                 uiMessage = "$category selected.",
             )
         }
+        syncPartnerProfile(OnboardingStep.SERVICE_CATEGORY)
     }
 
     fun toggleSkill(skill: String) {
@@ -367,26 +502,22 @@ class SevamAppViewModel @Inject constructor(
 
     fun submitWorkSetup() {
         val setup = _uiState.value.workSetup
-        if (setup.skills.isEmpty() || setup.experienceYears.isBlank()) {
-            _uiState.update { it.copy(authErrorMessage = "Choose at least one skill and add your experience.") }
+        if (setup.skills.isEmpty() || setup.experienceYears.isBlank() || setup.serviceArea.isBlank() || setup.availability.isBlank() || setup.preferredWorkTypes.isEmpty()) {
+            _uiState.update { it.copy(authErrorMessage = "Add your skills, experience, service area, availability, and at least one work type.") }
             return
         }
         _uiState.update { it.copy(onboardingStep = OnboardingStep.PAYOUT, authErrorMessage = null, uiMessage = "Work preferences saved.") }
-        syncPartnerProfile()
+        syncPartnerProfile(OnboardingStep.WORK_SETUP)
     }
 
     fun updateUpi(value: String) {
         _uiState.update { it.copy(payout = it.payout.copy(upiId = value), authErrorMessage = null, uiMessage = null) }
     }
 
-    fun updateBankLast4(value: String) {
-        _uiState.update { it.copy(payout = it.payout.copy(bankAccountLast4 = value.filter(Char::isDigit).take(4)), authErrorMessage = null, uiMessage = null) }
-    }
-
     fun submitPayout() {
         val payout = _uiState.value.payout
-        if (payout.upiId.isBlank() && payout.bankAccountLast4.length < 4) {
-            _uiState.update { it.copy(authErrorMessage = "Add a UPI ID or bank account details for payouts.") }
+        if (!payout.upiId.matches(Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$"))) {
+            _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID to continue. Bank transfer setup is not available yet.") }
             return
         }
         _uiState.update {
@@ -399,7 +530,7 @@ class SevamAppViewModel @Inject constructor(
                 uiMessage = "Profile submitted for admin review.",
             )
         }
-        syncPartnerProfile()
+        syncPartnerProfile(OnboardingStep.PAYOUT)
     }
 
     fun approveForDemo() {
@@ -441,7 +572,12 @@ class SevamAppViewModel @Inject constructor(
     fun acceptJob(jobId: String) {
         viewModelScope.launch {
             val jobName = _uiState.value.jobRequests.firstOrNull { it.id == jobId }?.serviceName?.shortWorkerServiceName() ?: "Job"
-            _uiState.value = repository.acceptJob(_uiState.value, jobId).copy(
+            val updated = repository.acceptJob(_uiState.value, jobId)
+            if (updated.authErrorMessage != null) {
+                _uiState.value = updated
+                return@launch
+            }
+            _uiState.value = updated.copy(
                 selectedJobTab = "Active",
                 authErrorMessage = null,
                 activeJobErrorId = null,
@@ -452,7 +588,12 @@ class SevamAppViewModel @Inject constructor(
 
     fun rejectJob(jobId: String) {
         viewModelScope.launch {
-            _uiState.value = repository.rejectJob(_uiState.value, jobId).copy(
+            val updated = repository.rejectJob(_uiState.value, jobId)
+            if (updated.authErrorMessage != null) {
+                _uiState.value = updated
+                return@launch
+            }
+            _uiState.value = updated.copy(
                 authErrorMessage = null,
                 activeJobErrorId = null,
                 uiMessage = "Job request rejected.",
@@ -489,6 +630,10 @@ class SevamAppViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val updated = repository.advanceJob(_uiState.value, jobId, otp.takeIf { requiresOtp })
+            if (updated.authErrorMessage != null) {
+                _uiState.value = updated.copy(activeJobErrorId = jobId)
+                return@launch
+            }
             val updatedJob = updated.jobs.firstOrNull { it.id == jobId }
             _uiState.value = updated.copy(
                 jobOtpInputs = updated.jobOtpInputs - jobId,
@@ -501,22 +646,140 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun selectSupportCategory(category: String) {
+        val selectedCategory = when (category.trim().uppercase()) {
+            "JOB", "JOB ISSUE", "JOBS" -> "JOB"
+            "PAYMENT", "PAYOUT", "PAYOUTS" -> "PAYMENT"
+            "ACCOUNT", "ACCOUNT HELP" -> "ACCOUNT"
+            "TECHNICAL", "APP ISSUE" -> "TECHNICAL"
+            else -> "GENERAL"
+        }
+        _uiState.update {
+            it.copy(
+                supportCategory = selectedCategory,
+                supportSubject = "",
+                supportDescription = "",
+                profileEditor = "support",
+                authErrorMessage = null,
+                uiMessage = null,
+            )
+        }
+    }
+
+    fun updateSupportCategory(category: String) {
+        val normalized = when (category.trim().uppercase()) {
+            "GENERAL" -> "GENERAL"
+            "JOB", "JOBS" -> "JOB"
+            "PAYMENT", "PAYMENTS", "PAYOUTS" -> "PAYMENT"
+            "ACCOUNT" -> "ACCOUNT"
+            "APP ISSUE", "TECHNICAL" -> "TECHNICAL"
+            else -> return
+        }
+        _uiState.update { it.copy(supportCategory = normalized, authErrorMessage = null) }
+    }
+
+    fun updateSupportSubject(subject: String) {
+        _uiState.update { it.copy(supportSubject = subject.take(160), authErrorMessage = null) }
+    }
+
+    fun updateSupportDescription(description: String) {
+        _uiState.update { it.copy(supportDescription = description.take(4000), authErrorMessage = null) }
+    }
+
+    fun submitSupportTicket() {
+        val current = _uiState.value
+        if (current.isSupportSubmitting) return
+        val category = current.supportCategory
+        val subject = current.supportSubject.trim()
+        val description = current.supportDescription.trim()
+        if (category == null || subject.length < 3) {
+            _uiState.update { it.copy(authErrorMessage = "Enter a subject with at least 3 characters.") }
+            return
+        }
+        if (description.isBlank()) {
+            _uiState.update { it.copy(authErrorMessage = "Tell us how we can help.") }
+            return
+        }
         viewModelScope.launch {
-            _uiState.value = repository.createSupportTicket(_uiState.value, category).copy(
+            _uiState.update { it.copy(isSupportSubmitting = true, authErrorMessage = null) }
+            val updated = repository.createSupportTicket(current, category, subject, description)
+            if (updated.authErrorMessage != null) {
+                _uiState.value = updated.copy(isSupportSubmitting = false)
+                return@launch
+            }
+            _uiState.value = updated.copy(
                 authErrorMessage = null,
                 activeJobErrorId = null,
-                uiMessage = "$category request noted. Sevam support will follow up.",
+                profileEditor = null,
+                supportSubject = "",
+                supportDescription = "",
+                isSupportSubmitting = false,
+                uiMessage = "Support request sent. Sevam support will follow up.",
             )
         }
     }
 
     fun selectProfileAction(action: String) {
+        val editor = when (action) {
+            "Edit profile", "Personal information" -> "profile"
+            "Your services", "Add service" -> "services"
+            "Bank account details", "Bank information" -> "payout"
+            "Notification settings", "Notifications" -> "notifications"
+            "KYC information", "Documents" -> "kyc"
+            else -> null
+        }
         _uiState.update {
             it.copy(
                 authErrorMessage = null,
                 activeJobErrorId = null,
-                uiMessage = "$action is available in this demo as read-only mock data.",
+                profileEditor = editor,
+                uiMessage = null,
             )
+        }
+    }
+
+    fun setNotificationPreference(key: String, enabled: Boolean) {
+        _uiState.update { state ->
+            val preferences = when (key) {
+                "jobRequests" -> state.notificationPreferences.copy(jobRequests = enabled)
+                "jobUpdates" -> state.notificationPreferences.copy(jobUpdates = enabled)
+                "earnings" -> state.notificationPreferences.copy(earnings = enabled)
+                "accountUpdates" -> state.notificationPreferences.copy(accountUpdates = enabled)
+                "promotions" -> state.notificationPreferences.copy(promotions = enabled)
+                else -> state.notificationPreferences
+            }
+            state.copy(notificationPreferences = preferences, authErrorMessage = null)
+        }
+    }
+
+    fun closeProfileEditor() {
+        _uiState.update { it.copy(profileEditor = null, authErrorMessage = null) }
+    }
+
+    fun saveProfileEditor() {
+        val current = _uiState.value
+        if (current.profileEditor == "support") {
+            submitSupportTicket()
+            return
+        }
+        if (current.profileEditor == "profile" && (current.profile.name.isBlank() || current.profile.city.isBlank() || current.profile.area.isBlank())) {
+            _uiState.update { it.copy(authErrorMessage = "Name, city, and area are required.") }
+            return
+        }
+        if (current.profileEditor == "services" && current.workSetup.skills.isEmpty()) {
+            _uiState.update { it.copy(authErrorMessage = "Select at least one service.") }
+            return
+        }
+        if (current.profileEditor == "payout" && !current.payout.upiId.matches(Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$"))) {
+            _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID. Bank transfer setup is not available yet.") }
+            return
+        }
+        viewModelScope.launch {
+            val updated = repository.updateProfile(_uiState.value)
+            _uiState.value = if (updated.authErrorMessage != null) {
+                updated
+            } else {
+                updated.copy(profileEditor = null, authErrorMessage = null, uiMessage = "Changes saved.")
+            }
         }
     }
 
@@ -534,20 +797,25 @@ class SevamAppViewModel @Inject constructor(
 
     fun earningJobs(): List<PartnerJob> = filterEarningJobs(_uiState.value.jobs, _uiState.value.selectedEarningsFilter)
 
-    private fun normalizePhoneNumber(value: String): String {
-        val compact = value.replace(" ", "")
-        return if (compact.startsWith("+")) compact else "+91$compact"
-    }
+    private fun normalizePhoneNumber(value: String): String = normalizePartnerPhoneNumber(value)
 
-    private fun refreshPartnerData() {
+    fun refreshPartnerData() {
+        if (_uiState.value.isRefreshingPartnerData) return
         viewModelScope.launch {
-            _uiState.value = repository.refreshState(_uiState.value)
+            _uiState.update { it.copy(isRefreshingPartnerData = true) }
+            val updated = repository.refreshState(_uiState.value)
+            _uiState.value = updated.copy(isRefreshingPartnerData = false)
         }
     }
 
-    private fun syncPartnerProfile() {
+    private fun syncPartnerProfile(previousStep: OnboardingStep? = null) {
         viewModelScope.launch {
-            _uiState.value = repository.updateProfile(_uiState.value)
+            val updated = repository.updateProfile(_uiState.value)
+            _uiState.value = if (updated.authErrorMessage != null && previousStep != null) {
+                updated.copy(onboardingStep = previousStep, uiMessage = null)
+            } else {
+                updated
+            }
         }
     }
 
@@ -556,12 +824,104 @@ class SevamAppViewModel @Inject constructor(
     }
 }
 
+internal fun normalizePartnerPhoneNumber(value: String): String {
+    val trimmed = value.trim()
+    if (!trimmed.matches(Regex("[+0-9()\\s-]+"))) return ""
+    val digits = trimmed.filter(Char::isDigit)
+    val candidate = when {
+        trimmed.startsWith("+") -> "+$digits"
+        digits.length == 10 && digits.firstOrNull() in '6'..'9' -> "+91$digits"
+        digits.length == 12 && digits.startsWith("91") -> "+$digits"
+        else -> return ""
+    }
+    return candidate.takeIf { it.matches(Regex("^\\+[1-9]\\d{7,14}$")) }.orEmpty()
+}
+
 fun filterEarningJobs(jobs: List<PartnerJob>, filter: EarningsFilter): List<PartnerJob> {
     return when (filter) {
         EarningsFilter.ALL -> jobs
         EarningsFilter.PAID -> jobs.filter { it.status == JobStatus.COMPLETED }
         EarningsFilter.PENDING -> jobs.filter { it.status != JobStatus.COMPLETED }
     }
+}
+
+fun filterCompletedJobsByRange(jobs: List<PartnerJob>, range: CompletedJobRange, now: Date = Date()): List<PartnerJob> {
+    if (range == CompletedJobRange.TOTAL) return jobs
+
+    val current = Calendar.getInstance().apply {
+        time = now
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val start = (current.clone() as Calendar)
+    val end = (current.clone() as Calendar)
+
+    when (range) {
+        CompletedJobRange.TODAY -> end.add(Calendar.DAY_OF_YEAR, 1)
+        CompletedJobRange.THIS_WEEK -> {
+            val daysSinceMonday = (current.get(Calendar.DAY_OF_WEEK) + 5) % 7
+            start.add(Calendar.DAY_OF_YEAR, -daysSinceMonday)
+            end.timeInMillis = start.timeInMillis
+            end.add(Calendar.DAY_OF_YEAR, 7)
+        }
+        CompletedJobRange.THIS_MONTH -> {
+            start.set(Calendar.DAY_OF_MONTH, 1)
+            end.timeInMillis = start.timeInMillis
+            end.add(Calendar.MONTH, 1)
+        }
+        CompletedJobRange.THIS_YEAR -> {
+            start.set(Calendar.DAY_OF_YEAR, 1)
+            end.timeInMillis = start.timeInMillis
+            end.add(Calendar.YEAR, 1)
+        }
+        CompletedJobRange.TOTAL -> Unit
+    }
+
+    return jobs.filter { job ->
+        val date = parsePartnerJobDate(job.scheduledTime) ?: return@filter false
+        date.time >= start.timeInMillis && date.time < end.timeInMillis
+    }
+}
+
+private fun parsePartnerJobDate(value: String): Date? {
+    val raw = value.trim()
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+        "yyyy-MM-dd'T'HH:mm:ssZ",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd HH:mm:ss",
+        "d MMM yyyy, hh:mm a",
+        "d MMM yyyy, h:mm a",
+        "d MMM yyyy hh:mm a",
+    )
+
+    val normalized = raw.replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+    for (pattern in patterns) {
+        val format = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+        if (pattern.endsWith("'Z'")) format.timeZone = TimeZone.getTimeZone("UTC")
+        val position = ParsePosition(0)
+        val parsed = format.parse(normalized, position)
+        if (parsed != null && position.index == normalized.length) return parsed
+    }
+
+    if (raw.startsWith("Today", ignoreCase = true)) {
+        val timeText = raw.substringAfter(',', "").trim()
+        val time = listOf("h:mm a", "hh:mm a").firstNotNullOfOrNull { pattern ->
+            SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(timeText)
+        } ?: return null
+        val today = Calendar.getInstance()
+        val parsedTime = Calendar.getInstance().apply { this.time = time }
+        today.set(Calendar.HOUR_OF_DAY, parsedTime.get(Calendar.HOUR_OF_DAY))
+        today.set(Calendar.MINUTE, parsedTime.get(Calendar.MINUTE))
+        today.set(Calendar.SECOND, 0)
+        today.set(Calendar.MILLISECOND, 0)
+        return today.time
+    }
+
+    return null
 }
 
 private fun JobStatus.workerProgressMessage(): String {

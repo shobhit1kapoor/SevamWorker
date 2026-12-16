@@ -32,12 +32,30 @@ alter table public.booking_assignments
   add column if not exists "onTheWayAt" timestamp without time zone,
   add column if not exists "arrivedAt" timestamp without time zone;
 
-drop table if exists public.worker_services cascade;
-drop table if exists public.worker_payout_accounts cascade;
-drop table if exists public.worker_kyc_documents cascade;
-drop table if exists public.worker_job_rejections cascade;
+-- Repair earlier unquoted workerId columns in place. Never drop worker data here.
+do $$
+declare
+  v_table text;
+begin
+  foreach v_table in array array[
+    'worker_services',
+    'worker_payout_accounts',
+    'worker_kyc_documents',
+    'worker_job_rejections'
+  ] loop
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = v_table and column_name = 'workerid'
+    ) and not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = v_table and column_name = 'workerId'
+    ) then
+      execute format('alter table public.%I rename column workerid to "workerId"', v_table);
+    end if;
+  end loop;
+end $$;
 
-create table public.worker_services (
+create table if not exists public.worker_services (
   id text primary key default gen_random_uuid()::text,
   "categoryId" text,
   "serviceId" text,
@@ -50,7 +68,7 @@ create table public.worker_services (
   "workerId" text not null
 );
 
-create table public.worker_payout_accounts (
+create table if not exists public.worker_payout_accounts (
   id text primary key default gen_random_uuid()::text,
   type text not null default 'UPI',
   "upiId" text,
@@ -64,7 +82,7 @@ create table public.worker_payout_accounts (
   "workerId" text not null
 );
 
-create table public.worker_kyc_documents (
+create table if not exists public.worker_kyc_documents (
   id text primary key default gen_random_uuid()::text,
   "idType" text not null default 'Aadhaar',
   "governmentIdUrl" text,
@@ -79,7 +97,7 @@ create table public.worker_kyc_documents (
   "workerId" text not null
 );
 
-create table public.worker_job_rejections (
+create table if not exists public.worker_job_rejections (
   id text primary key default gen_random_uuid()::text,
   reason text,
   "createdAt" timestamp without time zone not null default current_timestamp,
@@ -88,20 +106,37 @@ create table public.worker_job_rejections (
   unique ("workerId", "jobId")
 );
 
-alter table public.worker_services
-  add constraint worker_services_worker_fk foreign key ("workerId") references public.worker_profiles(id) on delete cascade,
-  add constraint worker_services_category_fk foreign key ("categoryId") references public.service_categories(id),
-  add constraint worker_services_service_fk foreign key ("serviceId") references public.services(id);
-
-alter table public.worker_payout_accounts
-  add constraint worker_payout_accounts_worker_fk foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
-
-alter table public.worker_kyc_documents
-  add constraint worker_kyc_documents_worker_fk foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
-
-alter table public.worker_job_rejections
-  add constraint worker_job_rejections_worker_fk foreign key ("workerId") references public.worker_profiles(id) on delete cascade,
-  add constraint worker_job_rejections_job_fk foreign key ("jobId") references public.jobs(id) on delete cascade;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'worker_services_worker_fk') then
+    alter table public.worker_services add constraint worker_services_worker_fk
+      foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_services_category_fk') then
+    alter table public.worker_services add constraint worker_services_category_fk
+      foreign key ("categoryId") references public.service_categories(id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_services_service_fk') then
+    alter table public.worker_services add constraint worker_services_service_fk
+      foreign key ("serviceId") references public.services(id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_payout_accounts_worker_fk') then
+    alter table public.worker_payout_accounts add constraint worker_payout_accounts_worker_fk
+      foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_kyc_documents_worker_fk') then
+    alter table public.worker_kyc_documents add constraint worker_kyc_documents_worker_fk
+      foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_job_rejections_worker_fk') then
+    alter table public.worker_job_rejections add constraint worker_job_rejections_worker_fk
+      foreign key ("workerId") references public.worker_profiles(id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'worker_job_rejections_job_fk') then
+    alter table public.worker_job_rejections add constraint worker_job_rejections_job_fk
+      foreign key ("jobId") references public.jobs(id) on delete cascade;
+  end if;
+end $$;
 
 create index if not exists worker_profiles_user_id_idx on public.worker_profiles("userId");
 create index if not exists worker_profiles_approval_idx on public.worker_profiles("approvalStatus", "isApproved", "isOnline");

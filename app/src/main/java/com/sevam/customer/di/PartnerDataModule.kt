@@ -1,9 +1,9 @@
 package com.sevam.customer.di
 
-import com.sevam.customer.partner.data.InMemoryPartnerAuthTokenProvider
 import com.sevam.customer.partner.data.PartnerAuthTokenProvider
 import com.sevam.customer.partner.data.PartnerRepository
 import com.sevam.customer.partner.data.RemoteFirstPartnerRepository
+import com.sevam.customer.partner.data.SecurePartnerAuthTokenProvider
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -19,5 +19,5 @@ abstract class PartnerDataModule {
 
     @Binds
     @Singleton
-    abstract fun bindPartnerAuthTokenProvider(provider: InMemoryPartnerAuthTokenProvider): PartnerAuthTokenProvider
+    abstract fun bindPartnerAuthTokenProvider(provider: SecurePartnerAuthTokenProvider): PartnerAuthTokenProvider
 }

@@ -1,5 +1,9 @@
 ﻿package com.sevam.customer
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,9 +24,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,7 +72,9 @@ import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +105,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -120,6 +131,8 @@ private const val HOME_ROUTE = "home"
 private const val JOBS_ROUTE = "jobs"
 private const val EARNINGS_ROUTE = "earnings"
 private const val PROFILE_ROUTE = "profile"
+private const val ADMIN_ROUTE = "admin-review"
+private const val LOADING_ROUTE = "partner-loading"
 
 private data class PartnerBottomItem(
     val route: String,
@@ -127,13 +140,6 @@ private data class PartnerBottomItem(
     val icon: ImageVector,
 )
 
-private enum class CompletedJobRange(val label: String) {
-    TODAY("Today"),
-    THIS_WEEK("This Week"),
-    THIS_MONTH("This Month"),
-    THIS_YEAR("This Year"),
-    TOTAL("Total"),
-}
 @Composable
 fun SevamNavGraph(
     viewModel: SevamAppViewModel = hiltViewModel(),
@@ -145,16 +151,28 @@ fun SevamNavGraph(
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
 
-    LaunchedEffect(state.isLoggedIn, state.onboardingStep) {
+    LaunchedEffect(state.isLoggedIn, state.isAdmin, state.onboardingStep, state.isDebugSession, state.hasLoadedPartnerData) {
         if (!state.isLoggedIn && currentRoute != LOGIN_ROUTE && currentRoute != OTP_ROUTE) {
             navController.navigate(LOGIN_ROUTE) {
                 popUpTo(0)
             }
+        } else if (state.isLoggedIn && !state.isDebugSession && !state.hasLoadedPartnerData && currentRoute != LOADING_ROUTE) {
+            navController.navigate(LOADING_ROUTE) {
+                popUpTo(0)
+            }
+        } else if (state.isLoggedIn && !state.isDebugSession && !state.hasLoadedPartnerData) {
+            Unit
+        } else if (state.isLoggedIn && state.isAdmin && currentRoute != ADMIN_ROUTE) {
+            navController.navigate(ADMIN_ROUTE) {
+                popUpTo(LOGIN_ROUTE) { inclusive = true }
+            }
+        } else if (state.isLoggedIn && !state.isAdmin && currentRoute == ADMIN_ROUTE) {
+            navController.navigate(LOGIN_ROUTE) { popUpTo(0) }
         } else if (state.isLoggedIn && state.onboardingStep != OnboardingStep.APPROVED && currentRoute != ONBOARDING_ROUTE) {
             navController.navigate(ONBOARDING_ROUTE) {
                 popUpTo(LOGIN_ROUTE) { inclusive = true }
             }
-        } else if (state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && currentRoute !in shellRoutes) {
+        } else if (state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && currentRoute !in shellRoutes && currentRoute != ADMIN_ROUTE) {
             navController.navigate(HOME_ROUTE) {
                 popUpTo(LOGIN_ROUTE) { inclusive = true }
             }
@@ -223,7 +241,144 @@ fun SevamNavGraph(
             composable(PROFILE_ROUTE) {
                 PartnerProfileScreen(state = state, viewModel = viewModel)
             }
+            composable(ADMIN_ROUTE) {
+                PartnerAdminReviewScreen(
+                    state = state,
+                    onRefresh = viewModel::refreshAdminReviews,
+                    onApprove = { viewModel.reviewWorker(it, true) },
+                    onReject = { workerId, reason ->
+                        viewModel.updateAdminRejectionReason(reason)
+                        viewModel.reviewWorker(workerId, false)
+                    },
+                    onLogout = viewModel::logout,
+                    onDismissMessage = viewModel::clearUiMessage,
+                )
+            }
+            composable(LOADING_ROUTE) {
+                PartnerSessionLoadingScreen(
+                    state = state,
+                    onRetry = viewModel::refreshPartnerData,
+                    onSignOut = viewModel::logout,
+                )
+            }
         }
+    }
+    state.profileEditor?.let {
+        ProfileEditorDialog(state = state, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun PartnerSessionLoadingScreen(
+    state: SevamPartnerUiState,
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (state.isRefreshingPartnerData) {
+            CircularProgressIndicator(color = Colors.blue)
+            Spacer(Modifier.height(18.dp))
+            Text("Loading your account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Colors.text)
+        } else {
+            Text("Couldn't load your account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Colors.text)
+            Spacer(Modifier.height(8.dp))
+            Text(state.authErrorMessage ?: "Check your connection and try again.", color = Colors.muted)
+            Spacer(Modifier.height(18.dp))
+            PrimaryAction("Retry", onClick = onRetry)
+            TextButton(onClick = onSignOut) { Text("Sign out") }
+        }
+    }
+}
+
+@Composable
+private fun PartnerAdminReviewScreen(
+    state: SevamPartnerUiState,
+    onRefresh: () -> Unit,
+    onApprove: (String) -> Unit,
+    onReject: (String, String) -> Unit,
+    onLogout: () -> Unit,
+    onDismissMessage: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    var rejectWorker by remember { mutableStateOf<com.sevam.customer.AdminWorkerReview?>(null) }
+    var rejectionReason by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { onRefresh() }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp).statusBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Partner review", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${state.adminReviews.size} applications awaiting review", color = Colors.muted)
+            }
+            TextButton(onClick = onRefresh, enabled = !state.isAdminReviewLoading) { Text("Refresh") }
+            TextButton(onClick = onLogout) { Text("Sign out") }
+        }
+        state.authErrorMessage?.let { ErrorText(it) }
+        state.uiMessage?.let { FeedbackBanner(it, onDismissMessage) }
+        if (state.isAdminReviewLoading && state.adminReviews.isEmpty()) {
+            EmptyCard("Loading review queue...")
+        } else if (state.adminReviews.isEmpty()) {
+            EmptyCard("No partner applications are waiting for review.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(state.adminReviews, key = { it.workerId }) { review ->
+                    PartnerCard {
+                        Text(review.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("${review.phone}  |  ${review.category}", color = Colors.muted)
+                        Text("${review.area}, ${review.city}", color = Colors.muted)
+                        Text("Services: ${review.skills.joinToString().ifBlank { "Not listed" }}")
+                        Text("Payout UPI: ${review.upiId.ifBlank { "Missing" }}")
+                        Text("Identity: ${review.idType.ifBlank { "Document" }} (${review.kycStatus.ifBlank { "unknown" }})", color = Colors.muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Government ID" to review.governmentIdUrl, "Selfie" to review.selfieUrl, "Address proof" to review.addressProofUrl)
+                                .forEach { (label, url) ->
+                                    if (url != null) TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text(label) }
+                                }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = { rejectionReason = ""; rejectWorker = review }, enabled = !state.isAdminReviewLoading) { Text("Reject") }
+                            Button(onClick = { onApprove(review.workerId) }, enabled = !state.isAdminReviewLoading) { Text("Approve") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    rejectWorker?.let { worker ->
+        AlertDialog(
+            onDismissRequest = { rejectWorker = null },
+            title = { Text("Return application") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tell ${worker.name} what needs to be corrected.")
+                    OutlinedTextField(
+                        value = rejectionReason,
+                        onValueChange = { rejectionReason = it.take(1000) },
+                        label = { Text("Reason") },
+                        minLines = 3,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onReject(worker.workerId, rejectionReason); rejectWorker = null },
+                    enabled = rejectionReason.isNotBlank() && !state.isAdminReviewLoading,
+                ) { Text("Send back") }
+            },
+            dismissButton = { TextButton(onClick = { rejectWorker = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -482,7 +637,6 @@ private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppView
         CompactInfoRow(label = "Phone number", value = state.profile.phone)
         OutlinedTextField(state.profile.city, viewModel::updateProfileCity, label = { Text("City") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(state.profile.area, viewModel::updateProfileArea, label = { Text("Address area") }, modifier = Modifier.fillMaxWidth())
-        UploadRow("Profile photo", uploaded = true, onClick = {})
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Continue to KYC", onClick = viewModel::submitBasicProfile)
     }
@@ -490,6 +644,10 @@ private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppView
 
 @Composable
 private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    var selectedDocumentType by remember { mutableStateOf("id") }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.uploadKycDocument(selectedDocumentType, uri)
+    }
     PartnerCard {
         Text("KYC verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text("Add identity, selfie, and address proof before selecting a service category.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
@@ -498,9 +656,18 @@ private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
                 ChoiceChip(label = idType, selected = state.kyc.idType == idType) { viewModel.selectIdType(idType) }
             }
         }
-        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded) { viewModel.toggleKycUpload("id") }
-        UploadRow("Selfie", state.kyc.selfieUploaded) { viewModel.toggleKycUpload("selfie") }
-        UploadRow("Address proof", state.kyc.addressProofUploaded) { viewModel.toggleKycUpload("address") }
+        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded) {
+            selectedDocumentType = "id"
+            documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
+        }
+        UploadRow("Selfie", state.kyc.selfieUploaded) {
+            selectedDocumentType = "selfie"
+            documentPicker.launch(arrayOf("image/jpeg", "image/png"))
+        }
+        UploadRow("Address proof", state.kyc.addressProofUploaded) {
+            selectedDocumentType = "address"
+            documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
+        }
         StatusPill("Status: ${state.kyc.status.displayName()}", Colors.infoBg, Colors.info)
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Submit KYC", onClick = viewModel::submitKyc)
@@ -552,15 +719,8 @@ private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewMod
 private fun PayoutStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Payout details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Add UPI or bank details for completed-job payouts.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Enter a UPI ID for payouts. Bank transfers are not enabled yet.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(state.payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            state.payout.bankAccountLast4,
-            viewModel::updateBankLast4,
-            label = { Text("Bank account last 4 digits") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Submit for admin review", onClick = viewModel::submitPayout)
     }
@@ -599,6 +759,9 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 viewModel = viewModel,
                 onNotifications = { viewModel.selectProfileAction("Notifications") },
             )
+        }
+        state.authErrorMessage?.let { message ->
+            item { Box(Modifier.padding(horizontal = 16.dp)) { ErrorText(message) } }
         }
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
@@ -675,12 +838,13 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
 
 @Composable
 private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    LaunchedEffect(Unit) { viewModel.refreshPartnerData() }
     val tabs = listOf("Requests", "Active", "Completed")
     val selectedTab = state.selectedJobTab.takeIf { it in tabs } ?: "Requests"
     val activeJobs = viewModel.activeJobs()
     val completedJobs = viewModel.completedJobs()
     var completedRange by remember { mutableStateOf(CompletedJobRange.THIS_MONTH) }
-    val filteredCompletedJobs = completedJobs.filterByRange(completedRange)
+    val filteredCompletedJobs = filterCompletedJobsByRange(completedJobs, completedRange)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -694,7 +858,10 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                     Text("Jobs", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Colors.text)
                     Text("Manage your service jobs", color = Colors.muted, style = MaterialTheme.typography.titleMedium)
                 }
-                NotificationButton(onClick = { viewModel.selectProfileAction("Notifications") }, count = 3)
+                TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) {
+                    Text(if (state.isRefreshingPartnerData) "Refreshing..." else "Refresh")
+                }
+                NotificationButton(onClick = { viewModel.selectProfileAction("Notifications") })
             }
         }
         item {
@@ -702,11 +869,14 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 viewModel.selectJobTab(tab)
             }
         }
+        state.authErrorMessage?.takeIf { selectedTab != "Active" || state.activeJobErrorId == null }?.let { message ->
+            item { ErrorText(message) }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                JobsSummaryTile(Icons.Outlined.Description, "Total Requests", "${maxOf(state.jobRequests.size, 6)}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
-                JobsSummaryTile(Icons.Outlined.WorkOutline, "Active Jobs", "${maxOf(activeJobs.size, 2)}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
-                JobsSummaryTile(Icons.Outlined.CheckCircle, "Completed Jobs", "${maxOf(completedJobs.size, 18)}", Colors.successBg, Colors.success, Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.Description, "New Requests", "${state.jobRequests.size}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.WorkOutline, "Active Jobs", "${activeJobs.size}", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                JobsSummaryTile(Icons.Outlined.CheckCircle, "Completed Jobs", "${completedJobs.size}", Colors.successBg, Colors.success, Modifier.weight(1f))
             }
         }
         state.uiMessage?.let { message ->
@@ -717,29 +887,20 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         when (selectedTab) {
             "Requests" -> {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        JobsSectionTitle("New Job Requests", modifier = Modifier.weight(1f))
-                        if (state.jobRequests.isNotEmpty()) {
-                            TextButton(onClick = { viewModel.selectJobTab("Requests") }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                                Text("View all", color = Colors.blue, style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                    }
+                    JobsSectionTitle("New Job Requests")
                 }
                 if (state.jobRequests.isEmpty()) {
                     item { EmptyCard("No pending requests.") }
                 } else {
-                    state.jobRequests.take(2).forEachIndexed { index, job ->
-                        item {
-                            JobsRequestCard(
-                                job = job,
-                                statusLabel = if (index == 0) "New Request" else null,
-                                statusColor = Colors.blue,
-                                statusBackground = Colors.blueSoft,
-                                onAccept = { viewModel.acceptJob(job.id) },
-                                onReject = { viewModel.rejectJob(job.id) },
-                            )
-                        }
+                    itemsIndexed(state.jobRequests, key = { _, job -> job.id }) { index, job ->
+                        JobsRequestCard(
+                            job = job,
+                            statusLabel = if (index == 0) "New Request" else null,
+                            statusColor = Colors.blue,
+                            statusBackground = Colors.blueSoft,
+                            onAccept = { viewModel.acceptJob(job.id) },
+                            onReject = { viewModel.rejectJob(job.id) },
+                        )
                     }
                 }
             }
@@ -876,7 +1037,7 @@ private fun JobsRequestCard(
                 Text(job.serviceName, color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 JobsDetailRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
                 JobsDetailRow(Icons.Outlined.LocationOn, job.customerArea)
-                JobsDetailRow(Icons.Outlined.Map, "${job.distanceKm} km away", tint = Colors.success)
+                JobsDetailRow(Icons.Outlined.Map, job.distanceLabel(), tint = Colors.success)
             }
             Column(
                 modifier = Modifier
@@ -1006,11 +1167,12 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
                 onNotifications = { viewModel.selectProfileAction("Notifications") },
             )
         }
+        state.authErrorMessage?.let { message -> item { ErrorText(message) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 EarningSummaryCard("Today's Earnings", rupees(state.earnings.today), Icons.Outlined.Payments, Colors.successBg, Colors.success, Modifier.weight(1f))
-                EarningSummaryCard("Tips Earned", rupees(state.earnings.pendingPayout), Icons.Outlined.Star, Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
-                EarningSummaryCard("Total Earnings", rupees(state.earnings.monthly), Icons.Outlined.CreditCard, Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                EarningSummaryCard("This Week", rupees(state.earnings.weekly), Icons.Outlined.CalendarMonth, Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
+                EarningSummaryCard("Total Earnings", rupees(state.earnings.total), Icons.Outlined.CreditCard, Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
             }
         }
         state.uiMessage?.let { message ->
@@ -1047,6 +1209,9 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
                 state = state,
                 onEditProfile = { viewModel.selectProfileAction("Edit profile") },
             )
+        }
+        state.authErrorMessage?.let { message ->
+            item { Box(Modifier.padding(horizontal = 20.dp)) { ErrorText(message) } }
         }
         item {
             Box(Modifier.padding(horizontal = 20.dp)) {
@@ -1129,6 +1294,141 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
             }
         }
     }
+}
+
+@Composable
+private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+    val mode = state.profileEditor ?: return
+    val title = when (mode) {
+        "profile" -> "Edit profile"
+        "services" -> "Your services"
+        "notifications" -> "Notification settings"
+        "kyc" -> "Identity documents"
+        "support" -> "Contact support"
+        else -> "Payout details"
+    }
+    AlertDialog(
+        onDismissRequest = viewModel::closeProfileEditor,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (mode) {
+                    "profile" -> {
+                        OutlinedTextField(state.profile.name, viewModel::updateProfileName, label = { Text("Full name") }, singleLine = true)
+                        OutlinedTextField(state.profile.city, viewModel::updateProfileCity, label = { Text("City") }, singleLine = true)
+                        OutlinedTextField(state.profile.area, viewModel::updateProfileArea, label = { Text("Area") }, singleLine = true)
+                    }
+                    "services" -> {
+                        Text("Select the services you currently provide.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        val services = MockPartnerRepository.skillsByCategory[state.profile.category].orEmpty()
+                        FlowChips(services, state.workSetup.skills, viewModel::toggleSkill)
+                    }
+                    "notifications" -> {
+                        Text("Choose which account events the app should notify you about.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        ToggleCard("New job requests", state.notificationPreferences.jobRequests) {
+                            viewModel.setNotificationPreference("jobRequests", !state.notificationPreferences.jobRequests)
+                        }
+                        ToggleCard("Job status updates", state.notificationPreferences.jobUpdates) {
+                            viewModel.setNotificationPreference("jobUpdates", !state.notificationPreferences.jobUpdates)
+                        }
+                        ToggleCard("Earnings and payouts", state.notificationPreferences.earnings) {
+                            viewModel.setNotificationPreference("earnings", !state.notificationPreferences.earnings)
+                        }
+                        ToggleCard("Account and security", state.notificationPreferences.accountUpdates) {
+                            viewModel.setNotificationPreference("accountUpdates", !state.notificationPreferences.accountUpdates)
+                        }
+                        ToggleCard("Offers and product updates", state.notificationPreferences.promotions) {
+                            viewModel.setNotificationPreference("promotions", !state.notificationPreferences.promotions)
+                        }
+                    }
+                    "kyc" -> {
+                        Text("Your identity documents are stored in private Supabase storage.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        CompactInfoRow("Identity document", if (state.kyc.governmentIdUploaded) "Uploaded" else "Missing")
+                        CompactInfoRow("Selfie", if (state.kyc.selfieUploaded) "Uploaded" else "Missing")
+                        CompactInfoRow("Address proof", if (state.kyc.addressProofUploaded) "Uploaded" else "Missing")
+                        CompactInfoRow("Verification", state.kyc.status.displayName())
+                    }
+                    "support" -> {
+                        Text("Choose a topic and describe what happened. Your request will be sent privately to Sevam support.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        val supportLabels = mapOf(
+                            "GENERAL" to "General",
+                            "JOB" to "Jobs",
+                            "PAYMENT" to "Payouts",
+                            "ACCOUNT" to "Account",
+                            "TECHNICAL" to "App issue",
+                        )
+                        FlowChips(
+                            options = supportLabels.values.toList(),
+                            selected = setOfNotNull(state.supportCategory?.let(supportLabels::get)),
+                            onToggle = viewModel::updateSupportCategory,
+                        )
+                        OutlinedTextField(
+                            value = state.supportSubject,
+                            onValueChange = viewModel::updateSupportSubject,
+                            label = { Text("Subject") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = state.supportDescription,
+                            onValueChange = viewModel::updateSupportDescription,
+                            label = { Text("How can we help?") },
+                            minLines = 3,
+                        )
+                        if (state.supportTickets.isNotEmpty()) {
+                            Text("Recent requests", fontWeight = FontWeight.SemiBold, color = Colors.text)
+                            state.supportTickets.take(5).forEach { ticket ->
+                                Surface(
+                                    color = Color(0xFFF8FAFC),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Colors.cardBorder),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(ticket.subject, fontWeight = FontWeight.Medium, color = Colors.text)
+                                            Text(ticket.category.lowercase().replaceFirstChar(Char::uppercase), color = Colors.muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(ticket.status.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase), color = Colors.blue, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text("UPI payouts are supported here. Full bank transfers require secure payout-provider setup.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(
+                            value = state.payout.upiId,
+                            onValueChange = viewModel::updateUpi,
+                            label = { Text("UPI ID") },
+                            placeholder = { Text("name@bank") },
+                            singleLine = true,
+                        )
+                    }
+                }
+                state.authErrorMessage?.let { ErrorText(it) }
+            }
+        },
+        confirmButton = {
+            if (mode == "kyc") {
+                TextButton(onClick = viewModel::closeProfileEditor) { Text("Close") }
+            } else if (mode == "support") {
+                TextButton(onClick = viewModel::submitSupportTicket, enabled = !state.isSupportSubmitting) {
+                    Text(if (state.isSupportSubmitting) "Sending..." else "Send request")
+                }
+            } else {
+                TextButton(onClick = viewModel::saveProfileEditor) { Text("Save") }
+            }
+        },
+        dismissButton = {
+            if (mode != "kyc") TextButton(onClick = viewModel::closeProfileEditor) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable
@@ -1249,10 +1549,9 @@ private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewMo
 
 @Composable
 private fun MetricGrid(state: SevamPartnerUiState) {
-    val todaysJobs = state.jobRequests.size + state.jobs.count { it.status != JobStatus.COMPLETED && it.status != JobStatus.REJECTED }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         HomeMetricTile(Icons.Outlined.Payments, "Today's Earnings", rupees(state.earnings.today), Colors.surfaceMuted, Colors.success, Modifier.weight(1f))
-        HomeMetricTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${maxOf(todaysJobs, 4)}", Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
+        HomeMetricTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${state.earnings.todayJobs}", Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
         HomeMetricTile(Icons.Outlined.Star, "Rating", "${state.profile.rating}", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
 }
@@ -1263,7 +1562,7 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JobIconBubble(job.serviceName)
-                StatusPill(if (job.distanceKm <= 3.0) "New" else "Nearby", Colors.blueSoft, Colors.blue)
+                StatusPill(if (job.distanceKm in 0.0..3.0) "Nearby" else "New", Colors.blueSoft, Colors.blue)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -1275,7 +1574,7 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
                 }
                 InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
                 InfoRow(Icons.Outlined.LocationOn, job.customerArea)
-                InfoRow(Icons.Outlined.Map, "${job.distanceKm} km away")
+                InfoRow(Icons.Outlined.Map, job.distanceLabel())
             }
         }
         HorizontalDivider(color = Colors.border)
@@ -1302,6 +1601,7 @@ private fun ActiveJobCard(
     onOtpChange: (String) -> Unit,
     onAdvance: () -> Unit,
 ) {
+    val context = LocalContext.current
     PartnerCard(contentPadding = 20.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
             JobIconBubble(job.serviceName)
@@ -1315,11 +1615,25 @@ private fun ActiveJobCard(
             Text(rupees(job.estimatedEarning), fontWeight = FontWeight.Bold, color = Colors.success, style = MaterialTheme.typography.titleLarge)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = {}, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Colors.border)) {
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${job.customerPhone}"))) },
+                enabled = job.customerPhone.isNotBlank(),
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Colors.border),
+            ) {
                 Icon(Icons.Outlined.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                Text(" Call")
+                Text(if (job.customerPhone.isBlank()) " Contact N/A" else " Call")
             }
-            OutlinedButton(onClick = {}, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Colors.border)) {
+            OutlinedButton(
+                onClick = {
+                    val destination = Uri.parse("geo:0,0?q=${Uri.encode(job.fullAddress)}")
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, destination)) }
+                },
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Colors.border),
+            ) {
                 Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(16.dp))
                 Text(" Map")
             }
@@ -1410,11 +1724,6 @@ private fun HomePartnerHeader(state: SevamPartnerUiState, viewModel: SevamAppVie
                     Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
                         Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.padding(12.dp).size(24.dp))
                     }
-                    Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(22.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("3", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        }
-                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -1451,11 +1760,9 @@ private fun NotificationButton(onClick: () -> Unit = {}, count: Int? = null) {
         Surface(shape = CircleShape, color = Color.White, shadowElevation = 0.dp) {
             Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Colors.text, modifier = Modifier.padding(12.dp).size(24.dp))
         }
-        Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(if (count == null) 10.dp else 22.dp)) {
-            if (count != null) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                }
+        if (count != null) Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(22.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1610,7 +1917,7 @@ private fun HomeJobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: 
                 Text(job.serviceName.shortServiceName(), color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 HomeDetailRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asCompactTimeLabel())
                 HomeDetailRow(Icons.Outlined.LocationOn, job.customerArea)
-                HomeDetailRow(Icons.Outlined.Map, "${job.distanceKm} km away", tint = Colors.success)
+                HomeDetailRow(Icons.Outlined.Map, job.distanceLabel(), tint = Colors.success)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Estimated earning", color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -2506,6 +2813,9 @@ private fun String.shortServiceName(): String {
         .trim()
 }
 
+private fun PartnerJob.distanceLabel(): String =
+    if (distanceKm >= 0.0) "${"%.1f".format(distanceKm)} km away" else "Nearby"
+
 private fun PartnerJob.homeRecentTitle(): String {
     val customerParts = customerName.split(" ").filter { it.isNotBlank() }
     val shortCustomer = if (customerParts.size >= 2) {
@@ -2514,18 +2824,6 @@ private fun PartnerJob.homeRecentTitle(): String {
         customerName
     }
     return "${serviceName.shortServiceName()} for client $shortCustomer"
-}
-
-private fun List<PartnerJob>.filterByRange(range: CompletedJobRange): List<PartnerJob> {
-    return when (range) {
-        CompletedJobRange.TODAY -> filter { it.scheduledTime.startsWith("Today", ignoreCase = true) }
-        CompletedJobRange.THIS_WEEK -> filter { job ->
-            listOf("18 May 2025", "19 May 2025", "20 May 2025").any { job.scheduledTime.contains(it) }
-        }
-        CompletedJobRange.THIS_MONTH -> filter { it.scheduledTime.contains("May 2025") }
-        CompletedJobRange.THIS_YEAR -> filter { it.scheduledTime.contains("2025") }
-        CompletedJobRange.TOTAL -> this
-    }
 }
 
 private fun String.asCompactTimeLabel(): String {

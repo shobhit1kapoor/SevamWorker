@@ -6,6 +6,8 @@ Deno.serve(async (request) => {
 
   try {
     const { db, worker } = await partnerContext(request);
+    const summaryResult = await db.rpc("partner_worker_earnings", { p_worker_id: worker.id });
+    if (summaryResult.error) throw summaryResult.error;
     const jobsResult = await db
       .from("jobs")
       .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
@@ -19,21 +21,8 @@ Deno.serve(async (request) => {
       const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
       return jobDto(job, job.customer, assignment);
     });
-    const total = jobs.reduce((sum, job) => sum + Number(job.estimatedEarning ?? 0), 0);
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const today = (jobsResult.data ?? []).reduce((sum, job, index) => {
-      const completedAt = job.completedAt ? new Date(job.completedAt) : null;
-      return completedAt && completedAt >= todayStart ? sum + Number(jobs[index].estimatedEarning ?? 0) : sum;
-    }, 0);
-
     return json({
-      summary: {
-        todayEarnings: today,
-        weeklyEarnings: total,
-        monthlyEarnings: Number(worker.totalEarnings ?? total),
-        pendingPayout: 0,
-      },
+      summary: summaryResult.data ?? { todayEarnings: 0, weeklyEarnings: 0, totalEarnings: 0 },
       jobs,
     });
   } catch (cause) {

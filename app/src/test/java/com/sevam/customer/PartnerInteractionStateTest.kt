@@ -4,8 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import com.sevam.customer.partner.data.InMemoryPartnerAuthTokenProvider
 import com.sevam.customer.partner.data.MockPartnerRepository
 import com.sevam.customer.partner.data.PartnerAuthClient
+import com.sevam.customer.partner.data.PartnerEarningsResponse
 import com.sevam.customer.partner.data.PartnerJobsResponse
 import com.sevam.customer.partner.data.PartnerProfileResponse
+import com.sevam.customer.partner.data.PartnerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -19,6 +21,8 @@ import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PartnerInteractionStateTest {
@@ -45,6 +49,25 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun realLoginRequiresPhoneInsteadOfUsingSampleNumber() {
+        val viewModel = createViewModel()
+        var otpRequested = false
+
+        viewModel.requestOtp { otpRequested = true }
+
+        assertThat(viewModel.uiState.value.phoneNumber).isEmpty()
+        assertThat(viewModel.uiState.value.authErrorMessage).isEqualTo("Enter your phone number to receive an OTP.")
+        assertThat(otpRequested).isFalse()
+    }
+
+    @Test
+    fun phoneInputNormalizesIndiaAndInternationalE164Numbers() {
+        assertThat(normalizePartnerPhoneNumber("98765 43210")).isEqualTo("+919876543210")
+        assertThat(normalizePartnerPhoneNumber("+1 (212) 555-0100")).isEqualTo("+12125550100")
+        assertThat(normalizePartnerPhoneNumber("12345")).isEmpty()
+    }
+
+    @Test
     fun debugApprovedHomeLoadsCompleteWorkerState() {
         val viewModel = createViewModel()
 
@@ -59,6 +82,77 @@ class PartnerInteractionStateTest {
         assertThat(state.profile.category).isEqualTo("Plumber")
         assertThat(state.kyc.status).isEqualTo(KycStatus.VERIFIED)
         assertThat(state.payout.added).isTrue()
+    }
+
+    @Test
+    fun bankAccountLastFourAloneCannotPassPayoutOnboarding() = runTest {
+        val viewModel = createViewModel(mainDispatcherRule.dispatcher)
+        viewModel.completeDebugLogin()
+        viewModel.submitPayout()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.onboardingStep).isEqualTo(OnboardingStep.BASIC_PROFILE)
+        assertThat(viewModel.uiState.value.authErrorMessage).contains("valid UPI ID")
+    }
+
+    @Test
+    fun supportRequestCollectsDetailsBeforeSubmission() = runTest {
+        val viewModel = createViewModel(mainDispatcherRule.dispatcher)
+        viewModel.selectSupportCategory("Help & Support")
+
+        assertThat(viewModel.uiState.value.profileEditor).isEqualTo("support")
+        assertThat(viewModel.uiState.value.supportCategory).isEqualTo("GENERAL")
+        assertThat(viewModel.uiState.value.supportDescription).isEmpty()
+
+        viewModel.updateSupportSubject("Payment status")
+        viewModel.updateSupportDescription("A completed job is missing from my earnings.")
+        viewModel.updateSupportCategory("PAYMENT")
+        viewModel.submitSupportTicket()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.profileEditor).isNull()
+        assertThat(viewModel.uiState.value.uiMessage).isEqualTo("Support request sent. Sevam support will follow up.")
+        assertThat(viewModel.uiState.value.supportCategory).isEqualTo("PAYMENT")
+        assertThat(viewModel.uiState.value.supportTickets.single().subject).isEqualTo("Payment status")
+    }
+
+    @Test
+    fun supportRequestRequiresDescription() = runTest {
+        val viewModel = createViewModel(mainDispatcherRule.dispatcher)
+        viewModel.selectSupportCategory("Need help")
+        viewModel.updateSupportSubject("Need help")
+        viewModel.submitSupportTicket()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.profileEditor).isEqualTo("support")
+        assertThat(viewModel.uiState.value.authErrorMessage).isEqualTo("Tell us how we can help.")
+    }
+
+    @Test
+    fun validUpiCanCompletePayoutOnboarding() = runTest {
+        val viewModel = createViewModel(mainDispatcherRule.dispatcher)
+        viewModel.completeDebugLogin()
+        viewModel.updateUpi("worker@okaxis")
+        viewModel.submitPayout()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.payout.added).isTrue()
+        assertThat(viewModel.uiState.value.onboardingStep).isEqualTo(OnboardingStep.ADMIN_REVIEW)
+    }
+
+    @Test
+    fun notificationPreferencesCanBeChangedInProfileSettings() {
+        val viewModel = createViewModel()
+
+        viewModel.selectProfileAction("Notification settings")
+        viewModel.setNotificationPreference("jobRequests", false)
+        viewModel.setNotificationPreference("promotions", true)
+
+        val state = viewModel.uiState.value
+        assertThat(state.profileEditor).isEqualTo("notifications")
+        assertThat(state.notificationPreferences.jobRequests).isFalse()
+        assertThat(state.notificationPreferences.jobUpdates).isTrue()
+        assertThat(state.notificationPreferences.promotions).isTrue()
     }
 
     @Test
@@ -103,6 +197,73 @@ class PartnerInteractionStateTest {
         state = viewModel.uiState.value
         assertThat(state.jobRequests.map { it.id }).doesNotContain(remainingRequest.id)
         assertThat(state.uiMessage).isEqualTo("Job request rejected.")
+    }
+
+    @Test
+    fun remoteJobFailureIsNotShownAsSuccessfulDemoAction() = runTest {
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState =
+                current.copy(authErrorMessage = "Couldn't accept this job.")
+        }
+        val viewModel = SevamAppViewModel(
+            repository = repository,
+            authClient = PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), mainDispatcherRule.dispatcher),
+        )
+        val requestedJob = viewModel.uiState.value.jobRequests.first()
+
+        viewModel.acceptJob(requestedJob.id)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.jobRequests).contains(requestedJob)
+        assertThat(state.jobs.none { it.id == requestedJob.id }).isTrue()
+        assertThat(state.selectedJobTab).isEqualTo("Requests")
+        assertThat(state.authErrorMessage).isEqualTo("Couldn't accept this job.")
+        assertThat(state.uiMessage).isNull()
+    }
+
+    @Test
+    fun emptyRemoteJobAndEarningsResponsesClearDemoValues() {
+        val demo = MockPartnerRepository().initialState()
+        val jobs = PartnerJobsResponse(JSONObject().put("requests", JSONArray()).put("active", JSONArray()))
+            .mergeInto(demo)
+        assertThat(jobs.jobRequests).isEmpty()
+        assertThat(jobs.jobs).isEmpty()
+
+        val earnings = PartnerEarningsResponse(
+            JSONObject().put("summary", JSONObject().put("todayEarnings", 0).put("weeklyEarnings", 0).put("totalEarnings", 0).put("todayJobs", 0)),
+        ).mergeInto(demo)
+        assertThat(earnings.earnings.today).isEqualTo(0)
+        assertThat(earnings.earnings.weekly).isEqualTo(0)
+        assertThat(earnings.earnings.total).isEqualTo(0)
+        assertThat(earnings.earnings.todayJobs).isEqualTo(0)
+    }
+
+    @Test
+    fun remoteEarningsSummaryMapsLifetimeAndWeeklyTotals() {
+        val state = PartnerEarningsResponse(
+            JSONObject().put(
+                "summary",
+                JSONObject().put("todayEarnings", 120).put("weeklyEarnings", 900).put("totalEarnings", 4800).put("todayJobs", 3),
+            ),
+        ).mergeInto(SevamPartnerUiState())
+
+        assertThat(state.earnings.today).isEqualTo(120)
+        assertThat(state.earnings.weekly).isEqualTo(900)
+        assertThat(state.earnings.total).isEqualTo(4800)
+        assertThat(state.earnings.todayJobs).isEqualTo(3)
+    }
+
+    @Test
+    fun activeJobResponseMapsCustomerPhoneWithoutChangingRequestMapping() {
+        val state = PartnerJobsResponse(
+            JSONObject()
+                .put("requests", JSONArray().put(JSONObject().put("id", "request-1").put("customerPhone", "")))
+                .put("active", JSONArray().put(JSONObject().put("id", "active-1").put("customerPhone", "+919000000001"))),
+        ).mergeInto(SevamPartnerUiState())
+
+        assertThat(state.jobRequests.single().customerPhone).isEmpty()
+        assertThat(state.jobs.single().customerPhone).isEqualTo("+919000000001")
     }
 
     @Test
@@ -175,23 +336,72 @@ class PartnerInteractionStateTest {
     }
 
     @Test
-    fun remoteProfileResponseMapsApprovalAndKycState() {
-        val response = PartnerProfileResponse(
-            JSONObject()
-                .put("user", JSONObject().put("name", "Ramesh Kumar").put("phone", "+919876543210"))
-                .put(
-                    "partner",
-                    JSONObject()
-                        .put("skills", JSONArray(listOf("PLUMBING")))
-                        .put("city", "Gurugram")
-                        .put("area", "Sector 45")
-                        .put("primaryCategory", "Plumber")
-                        .put("isOnline", true)
-                        .put("isApproved", true)
-                        .put("approvalStatus", "APPROVED")
-                        .put("kycStatus", "VERIFIED"),
-                ),
+    fun debugRefreshPreservesCurrentJobsInsteadOfResettingDemoData() = runTest {
+        val mock = MockPartnerRepository()
+        val current = mock.initialState().copy(
+            isDebugSession = true,
+            jobRequests = emptyList(),
+            jobs = emptyList(),
+            earnings = EarningsSummary(today = 0, weekly = 0, total = 0, todayJobs = 0),
         )
+
+        val refreshed = mock.refreshState(current)
+
+        assertThat(refreshed.jobRequests).isEmpty()
+        assertThat(refreshed.jobs).isEmpty()
+        assertThat(refreshed.earnings.total).isEqualTo(0)
+    }
+
+    @Test
+    fun completedJobDateFiltersUseCalendarBoundaries() {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            .parse("2026-12-15 12:00:00")!!
+        val jobs = listOf(
+            datedJob("today", "2026-12-15 09:00:00"),
+            datedJob("week", "2026-12-14 09:00:00"),
+            datedJob("month", "2026-12-01 09:00:00"),
+            datedJob("year", "2026-01-01 09:00:00"),
+            datedJob("older", "2025-12-31 23:59:00"),
+        )
+
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TODAY, now).map { it.id })
+            .containsExactly("today")
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.THIS_WEEK, now).map { it.id })
+            .containsExactly("today", "week")
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.THIS_MONTH, now).map { it.id })
+            .containsExactly("today", "week", "month")
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.THIS_YEAR, now).map { it.id })
+            .containsExactly("today", "week", "month", "year")
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TOTAL, now).map { it.id })
+            .containsExactly("today", "week", "month", "year", "older")
+    }
+
+    @Test
+    fun remoteProfileResponseMapsApprovalAndKycState() {
+        val payload = JSONObject()
+            .put("user", JSONObject().put("name", "Ramesh Kumar").put("phone", "+919876543210"))
+            .put(
+                "partner",
+                JSONObject()
+                    .put("skills", JSONArray(listOf("PLUMBING")))
+                    .put("city", "Gurugram")
+                    .put("area", "Sector 45")
+                    .put("primaryCategory", "Plumber")
+                    .put("isOnline", true)
+                    .put("isApproved", true)
+                    .put("approvalStatus", "APPROVED")
+                    .put("kycStatus", "VERIFIED")
+                    .put("notificationPreferences", JSONObject().put("jobRequests", false).put("promotions", true)),
+            )
+            .put(
+                "kycDocuments",
+                JSONObject()
+                    .put("idType", "PAN")
+                    .put("governmentIdUploaded", true)
+                    .put("selfieUploaded", true)
+                    .put("addressProofUploaded", false),
+            )
+        val response = PartnerProfileResponse(payload)
 
         val state = response.mergeInto(SevamPartnerUiState())
 
@@ -202,7 +412,41 @@ class PartnerInteractionStateTest {
         assertThat(state.profile.category).isEqualTo("Plumber")
         assertThat(state.approvalStatus).isEqualTo(ApprovalStatus.APPROVED)
         assertThat(state.kyc.status).isEqualTo(KycStatus.VERIFIED)
+        assertThat(state.kyc.idType).isEqualTo("PAN")
+        assertThat(state.kyc.governmentIdUploaded).isTrue()
+        assertThat(state.kyc.selfieUploaded).isTrue()
+        assertThat(state.kyc.addressProofUploaded).isFalse()
         assertThat(state.isOnline).isTrue()
+        assertThat(state.notificationPreferences.jobRequests).isFalse()
+        assertThat(state.notificationPreferences.jobUpdates).isTrue()
+        assertThat(state.notificationPreferences.promotions).isTrue()
+    }
+
+    @Test
+    fun remoteProfileRestoresExactWorkSetupAndStartsWithoutDemoValues() {
+        val payload = JSONObject()
+            .put("partner", JSONObject()
+                .put("skills", JSONArray(listOf("PLUMBING")))
+                .put("availability", "Mon-Sat, 9 AM - 7 PM")
+                .put("workPreferences", JSONObject()
+                    .put("selectedSkills", JSONArray(listOf("Pipe repair", "Tap repair")))
+                    .put("experienceYears", 6)
+                    .put("toolsAvailable", true)
+                    .put("serviceArea", "Sector 45, Gurugram")
+                    .put("preferredWorkTypes", JSONArray(listOf("Instant jobs", "Scheduled jobs")))))
+
+        val state = PartnerProfileResponse(payload).mergeInto(SevamPartnerUiState())
+
+        assertThat(state.workSetup.skills).containsExactly("Pipe repair", "Tap repair")
+        assertThat(state.workSetup.experienceYears).isEqualTo("6")
+        assertThat(state.workSetup.toolsAvailable).isTrue()
+        assertThat(state.workSetup.serviceArea).isEqualTo("Sector 45, Gurugram")
+        assertThat(state.workSetup.availability).isEqualTo("Mon-Sat, 9 AM - 7 PM")
+        assertThat(state.workSetup.preferredWorkTypes).containsExactly("Instant jobs", "Scheduled jobs")
+        assertThat(state.profile.city).isEmpty()
+        assertThat(state.profile.rating).isEqualTo(0.0)
+        assertThat(state.earnings.total).isEqualTo(0)
+        assertThat(state.jobRequests).isEmpty()
     }
 
     @Test
@@ -253,6 +497,20 @@ class PartnerInteractionStateTest {
             authClient = PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), dispatcher),
         )
     }
+
+    private fun datedJob(id: String, scheduledTime: String) = PartnerJob(
+        id = id,
+        serviceName = "Pipe repair",
+        customerName = "Customer",
+        customerArea = "Gurugram",
+        fullAddress = "Gurugram",
+        distanceKm = 1.0,
+        scheduledTime = scheduledTime,
+        estimatedEarning = 100,
+        customerPaid = 120,
+        sevamFee = 20,
+        status = JobStatus.COMPLETED,
+    )
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

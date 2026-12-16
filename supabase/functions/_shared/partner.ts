@@ -2,11 +2,12 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-kyc-document-type, x-kyc-id-type, x-file-content-type",
   "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
 };
 
-export type SupabaseClient = ReturnType<typeof createClient>;
+// The project schema is managed by migrations but has no generated Database type yet.
+export type SupabaseClient = ReturnType<typeof createClient<any>>;
 
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -30,11 +31,11 @@ export function env(name: string): string {
 }
 
 export function serviceClient(): SupabaseClient {
-  return createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+  return createClient<any>(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 }
 
 export function anonClient(jwt: string): SupabaseClient {
-  return createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+  return createClient<any>(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
   });
 }
@@ -116,6 +117,24 @@ export function normaliseStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
 }
 
+export function normalizePartnerSupportCategory(value: unknown): string | null {
+  const requested = String(value ?? "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const aliases: Record<string, string> = {
+    NEED_HELP: "GENERAL",
+    HELP_SUPPORT: "GENERAL",
+    HELP_AND_SUPPORT: "GENERAL",
+    OTHER: "GENERAL",
+    JOB_ISSUE: "JOB",
+    JOBS: "JOB",
+    PAYOUT: "PAYMENT",
+    PAYOUTS: "PAYMENT",
+    APP_TECHNICAL: "TECHNICAL",
+    TECH: "TECHNICAL",
+  };
+  const category = aliases[requested] ?? requested;
+  return ["GENERAL", "JOB", "PAYMENT", "ACCOUNT", "TECHNICAL"].includes(category) ? category : null;
+}
+
 export function statusFromJob(job: Record<string, unknown>, assignment?: Record<string, unknown> | null): string {
   const workerStatus = String(assignment?.workerStatus ?? "");
   if (workerStatus) return workerStatus;
@@ -128,18 +147,26 @@ export function statusFromJob(job: Record<string, unknown>, assignment?: Record<
   return status || "REQUESTED";
 }
 
-export function jobDto(job: Record<string, unknown>, customer?: Record<string, unknown> | null, assignment?: Record<string, unknown> | null) {
+export function jobDto(
+  job: Record<string, unknown>,
+  customer?: Record<string, unknown> | null,
+  assignment?: Record<string, unknown> | null,
+  revealCustomerDetails = false,
+) {
   const estimatedPrice = Number(job.estimatedPrice ?? job.finalPrice ?? 0);
   const sevamFee = Math.round(estimatedPrice * 0.2);
   return {
     id: job.id,
     serviceType: String(job.type ?? "OTHER"),
-    serviceName: String(job.description ?? "").split("\n")[0] || String(job.type ?? "Service"),
-    customerName: String(customer?.name ?? "Customer"),
-    customerArea: String(job.address ?? "Nearby area"),
-    fullAddress: String(job.address ?? "Address visible after accepting"),
-    distanceKm: 0,
-    scheduledAt: String(job.createdAt ?? ""),
+    serviceName: String(job.serviceName ?? job.description ?? "").split("\n")[0] || String(job.type ?? "Service"),
+    customerName: revealCustomerDetails ? String(customer?.name ?? "Customer") : "Customer",
+    customerPhone: revealCustomerDetails ? String(customer?.phone ?? "") : "",
+    customerArea: revealCustomerDetails
+      ? String(job.area ?? job.city ?? "Service area")
+      : String(job.area ?? job.city ?? "Location available after accepting"),
+    fullAddress: revealCustomerDetails ? String(job.address ?? "") : "Full address available after accepting",
+    distanceKm: -1,
+    scheduledAt: String(job.scheduledAt ?? job.createdAt ?? ""),
     estimatedEarning: Math.max(0, estimatedPrice - sevamFee),
     customerPaid: estimatedPrice,
     sevamFee,

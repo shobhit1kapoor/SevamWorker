@@ -5,89 +5,172 @@ Deno.serve(async (request) => {
   if (options) return options;
 
   try {
-    const { db, sevamUser, worker } = await partnerContext(request);
+    const { db, user, sevamUser, worker } = await partnerContext(request);
 
     if (request.method === "PUT") {
       const body = await readJson(request);
       const now = new Date().toISOString();
       const name = String(body.name ?? sevamUser.name ?? "");
-      const phone = String(body.phone ?? sevamUser.phone ?? "");
+      const phone = String(user.phone ?? sevamUser.phone ?? "");
       const profile = body.profile as Record<string, unknown> | undefined;
       const kyc = body.kyc as Record<string, unknown> | undefined;
       const workSetup = body.workSetup as Record<string, unknown> | undefined;
+      const existingWorkPreferences = (worker.workPreferences ?? {}) as Record<string, unknown>;
       const payout = body.payout as Record<string, unknown> | undefined;
-      const skills = normaliseStringArray(body.skills ?? workSetup?.skills ?? worker.skills);
+      const requestedNotifications = body.notificationPreferences as Record<string, unknown> | undefined;
+      const existingNotifications = (worker.notificationPreferences ?? {}) as Record<string, unknown>;
+      const notificationPreferences = Object.fromEntries(
+        ["jobRequests", "jobUpdates", "earnings", "accountUpdates", "promotions"].map((key) => [
+          key,
+          typeof requestedNotifications?.[key] === "boolean"
+            ? requestedNotifications[key]
+            : typeof existingNotifications[key] === "boolean"
+              ? existingNotifications[key]
+              : key !== "promotions",
+        ]),
+      );
+      const skills = [...new Set(normaliseStringArray(body.skills ?? workSetup?.skills ?? worker.skills).map((skill) => skill.trim()).filter(Boolean))];
+      const rawExperience = workSetup?.experienceYears;
+      const experienceYears = rawExperience === undefined
+        ? Number(existingWorkPreferences.experienceYears ?? 0)
+        : Number(String(rawExperience).trim());
+      if (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 80) {
+        return error("Experience must be a whole number between 0 and 80 years", 422);
+      }
+      const serviceArea = String(workSetup?.serviceArea ?? existingWorkPreferences.serviceArea ?? "").trim().slice(0, 300);
+      const availability = String(workSetup?.availability ?? worker.availability ?? "").trim().slice(0, 160);
+      const toolsAvailable = typeof workSetup?.toolsAvailable === "boolean"
+        ? workSetup.toolsAvailable
+        : existingWorkPreferences.toolsAvailable === true;
+      const preferredWorkTypes = [...new Set(normaliseStringArray(
+        workSetup?.preferredWorkTypes ?? existingWorkPreferences.preferredWorkTypes,
+      ).map((value) => value.trim()).filter((value) => ["Instant jobs", "Scheduled jobs", "Daily work", "One-time work"].includes(value)))];
+      const selectedSkills = [...new Set(normaliseStringArray(
+        workSetup?.selectedSkills ?? workSetup?.skills ?? existingWorkPreferences.selectedSkills,
+      ).map((value) => value.trim().slice(0, 100)).filter(Boolean))].slice(0, 50);
+      const workPreferences = {
+        experienceYears,
+        toolsAvailable,
+        serviceArea,
+        preferredWorkTypes,
+        selectedSkills,
+      };
+      const requestedCategory = String(profile?.category ?? body.primaryCategory ?? worker.primaryCategory ?? "").trim();
+      const allowedCategories = [
+        "Electrician", "Plumber", "House Help", "House Cooking", "Haircut/Grooming",
+        "Labour", "Carpentry", "Miscellaneous", "Appliance Repair", "Pest Control",
+      ];
+      if (requestedCategory && !allowedCategories.includes(requestedCategory)) {
+        return error("Choose a supported Sevam service category", 422);
+      }
+      if (worker.approvalStatus === "APPROVED" && requestedCategory !== String(worker.primaryCategory ?? "")) {
+        return error("Changing your approved category requires admin review", 409);
+      }
       const requestedApprovalStatus = String(body.approvalStatus ?? worker.approvalStatus ?? "NOT_SUBMITTED");
       const approvalStatus = worker.approvalStatus === "APPROVED"
         ? "APPROVED"
         : requestedApprovalStatus === "UNDER_REVIEW"
           ? "UNDER_REVIEW"
           : String(worker.approvalStatus ?? "NOT_SUBMITTED");
-      const kycStatus = String(kyc?.status ?? worker.kycStatus ?? "NOT_STARTED");
-      const payoutAdded = Boolean(payout?.added) || Boolean(String(payout?.upiId ?? "")) || Boolean(String(payout?.bankAccountLast4 ?? ""));
+      const reviewedKycStatuses = ["UNDER_REVIEW", "VERIFIED"];
+      const currentKycStatus = String(worker.kycStatus ?? "NOT_STARTED");
+      const requestedKycStatus = String(kyc?.status ?? currentKycStatus);
+      const upiId = String(payout?.upiId ?? "").trim();
+      const payoutAdded = /^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/.test(upiId);
+      let submittedKycDocuments: Record<string, unknown> | null = null;
+      if (requestedApprovalStatus === "UNDER_REVIEW" || requestedKycStatus === "SUBMITTED") {
+        const documentsResult = await db.from("worker_kyc_documents")
+          .select("governmentIdUrl,selfieUrl,addressProofUrl")
+          .eq("workerId", worker.id)
+          .maybeSingle();
+        if (documentsResult.error) throw documentsResult.error;
+        submittedKycDocuments = documentsResult.data;
+        const hasAllDocuments = Boolean(
+          submittedKycDocuments?.governmentIdUrl &&
+            submittedKycDocuments?.selfieUrl &&
+            submittedKycDocuments?.addressProofUrl
+        );
+        if (!hasAllDocuments) {
+          return error("Upload your identity document, selfie, and address proof before submitting KYC", 422);
+        }
+        const hasCategory = Boolean(profile?.category ?? body.primaryCategory ?? worker.primaryCategory);
+        const hasProfile = Boolean(name.trim() && String(profile?.city ?? worker.city ?? "").trim() && String(profile?.area ?? worker.area ?? "").trim());
+        const hasExperience = rawExperience === undefined
+          ? Number.isInteger(existingWorkPreferences.experienceYears) && experienceYears >= 0
+          : String(rawExperience).trim() !== "";
+        const hasWorkSetup = Boolean(hasExperience && serviceArea && availability && preferredWorkTypes.length && selectedSkills.length);
+        if (requestedApprovalStatus === "UNDER_REVIEW" && (!hasProfile || !hasCategory || !skills.length || !payoutAdded || !hasWorkSetup)) {
+          return error("Complete your profile, work preferences, KYC documents, services, and UPI payout details before submitting for review", 422);
+        }
+      }
+      const beginsReview = requestedApprovalStatus === "UNDER_REVIEW";
+      const kycStatus = reviewedKycStatuses.includes(currentKycStatus)
+        ? currentKycStatus
+        : beginsReview && currentKycStatus === "SUBMITTED"
+          ? "UNDER_REVIEW"
+          : requestedKycStatus === "SUBMITTED" ? "SUBMITTED" : currentKycStatus;
       const approved = worker.isApproved === true || approvalStatus === "APPROVED";
+      const requestedStep = String(body.onboardingStep ?? worker.onboardingStep ?? "BASIC_PROFILE");
+      const validSteps = ["BASIC_PROFILE", "KYC", "SERVICE_CATEGORY", "WORK_SETUP", "PAYOUT", "ADMIN_REVIEW"];
+      const onboardingStep = approved
+        ? "APPROVED"
+        : validSteps.includes(requestedStep) ? requestedStep : String(worker.onboardingStep ?? "BASIC_PROFILE");
 
-      await db.from("users")
-        .update({ name, phone, userType: "WORKER", updatedAt: now })
-        .eq("id", sevamUser.id);
-
-      const workerUpdate = {
-        skills,
-        isOnline: approved ? Boolean(body.isOnline ?? worker.isOnline) : false,
-        primaryCategory: String(profile?.category ?? body.primaryCategory ?? worker.primaryCategory ?? ""),
-        city: String(profile?.city ?? worker.city ?? ""),
-        area: String(profile?.area ?? worker.area ?? ""),
-        availability: String(workSetup?.availability ?? worker.availability ?? ""),
-        kycStatus,
-        approvalStatus,
-        payoutStatus: payoutAdded ? "ADDED" : worker.payoutStatus,
-        isApproved: approved,
-        submittedForReviewAt: approvalStatus === "UNDER_REVIEW" ? now : worker.submittedForReviewAt,
-        profileCompletedAt: worker.profileCompletedAt ?? now,
-        updatedAt: now,
-      };
-
-      const updatedWorker = await db.from("worker_profiles")
-        .update(workerUpdate)
-        .eq("id", worker.id)
-        .select("*")
-        .single();
-      if (updatedWorker.error) throw updatedWorker.error;
-
-      await db.from("worker_services").delete().eq("workerId", worker.id);
-      if (skills.length) {
-        await db.from("worker_services").insert(skills.map((skillName) => ({
-          workerId: worker.id,
-          categoryName: String(profile?.category ?? body.primaryCategory ?? "Other"),
-          skillName,
-          serviceName: skillName,
-          updatedAt: now,
-        })));
-      }
-
-      if (kyc) {
-        await db.from("worker_kyc_documents").upsert({
-          workerId: worker.id,
-          idType: String(kyc.idType ?? "Aadhaar"),
-          status: kycStatus,
-          submittedAt: kycStatus === "SUBMITTED" || kycStatus === "UNDER_REVIEW" ? now : null,
-          updatedAt: now,
-        }, { onConflict: "workerId" });
-      }
-
-      if (payoutAdded) {
-        await db.from("worker_payout_accounts").upsert({
-          workerId: worker.id,
-          type: String(payout.upiId ?? "") ? "UPI" : "BANK",
-          upiId: String(payout.upiId ?? ""),
-          accountLast4: String(payout.bankAccountLast4 ?? ""),
-          updatedAt: now,
-        }, { onConflict: "workerId" });
-      }
+      const profileSave = await db.rpc("partner_update_profile_atomic", {
+        p_worker_id: worker.id,
+        p_user_id: user.id,
+        p_name: name,
+        p_phone: phone,
+        p_skills: skills,
+        p_onboarding_step: onboardingStep,
+        p_is_online: approved ? Boolean(body.isOnline ?? worker.isOnline) : false,
+        p_category: requestedCategory,
+        p_city: String(profile?.city ?? worker.city ?? ""),
+        p_area: String(profile?.area ?? worker.area ?? ""),
+        p_availability: availability,
+        p_work_preferences: workPreferences,
+        p_kyc_status: kycStatus,
+        p_approval_status: approvalStatus,
+        p_payout_status: payoutAdded ? "ADDED" : worker.payoutStatus,
+        p_notification_preferences: notificationPreferences,
+        p_submitted_for_review_at: approvalStatus === "UNDER_REVIEW" ? worker.submittedForReviewAt ?? now : null,
+        p_now: now,
+        p_update_kyc: Boolean(kyc),
+        p_kyc_id_type: String(kyc?.idType ?? "Aadhaar"),
+        p_kyc_submitted_at: kycStatus === "SUBMITTED" || kycStatus === "UNDER_REVIEW" ? now : null,
+        p_update_payout: Boolean(payout && payoutAdded),
+        p_upi_id: upiId,
+      });
+      if (profileSave.error) throw profileSave.error;
     }
 
     const latest = await partnerContext(request);
-    return json({ user: latest.sevamUser, partner: latest.worker });
+    const kycResult = await latest.db.from("worker_kyc_documents")
+      .select("idType,governmentIdUrl,selfieUrl,addressProofUrl")
+      .eq("workerId", latest.worker.id)
+      .maybeSingle();
+    if (kycResult.error) throw kycResult.error;
+    const kycDocuments = kycResult.data;
+    const payoutResult = await latest.db.from("worker_payout_accounts")
+      .select("type,upiId")
+      .eq("workerId", latest.worker.id)
+      .maybeSingle();
+    if (payoutResult.error) throw payoutResult.error;
+    return json({
+      user: latest.sevamUser,
+      partner: latest.worker,
+      kycDocuments: kycDocuments ? {
+        idType: kycDocuments.idType,
+        governmentIdUploaded: Boolean(kycDocuments.governmentIdUrl),
+        selfieUploaded: Boolean(kycDocuments.selfieUrl),
+        addressProofUploaded: Boolean(kycDocuments.addressProofUrl),
+      } : null,
+      payout: payoutResult.data ? {
+        type: payoutResult.data.type,
+        upiId: payoutResult.data.upiId,
+        added: Boolean(payoutResult.data.upiId),
+      } : null,
+    });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
     return error(cause instanceof Error ? cause.message : "Profile request failed", 500);

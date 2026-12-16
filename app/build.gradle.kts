@@ -46,6 +46,21 @@ fun org.gradle.api.Project.resolveLocalConfig(vararg keys: String, default: Stri
     return default
 }
 
+val releaseStoreFile = project.resolveLocalConfig("SEVAM_RELEASE_STORE_FILE")
+val releaseStorePassword = project.resolveLocalConfig("SEVAM_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = project.resolveLocalConfig("SEVAM_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = project.resolveLocalConfig("SEVAM_RELEASE_KEY_PASSWORD")
+val releaseSigningConfigured = releaseStoreFile.isNotBlank() &&
+    releaseStorePassword.isNotBlank() &&
+    releaseKeyAlias.isNotBlank() &&
+    releaseKeyPassword.isNotBlank() &&
+    rootProject.file(releaseStoreFile).isFile
+val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+if (requireReleaseSigning && !releaseSigningConfigured) {
+    throw GradleException("Release signing is required, but the keystore settings are missing or invalid.")
+}
+
 android {
     namespace = "com.sevam.partner"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -81,6 +96,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("configuredRelease") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("debug") {
             isMinifyEnabled = false
@@ -102,6 +128,9 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("configuredRelease")
+            }
             buildConfigField(
                 "String",
                 "SUPABASE_URL",
@@ -174,6 +203,7 @@ dependencies {
     // App dependencies
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.security.crypto)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.timber)
     implementation(libs.androidx.test.espresso.idling.resources)
