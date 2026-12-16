@@ -113,6 +113,7 @@ $$;
 \ir ../migrations/202612160044_enforce_account_suspension.sql
 \ir ../migrations/202612160045_customer_job_types.sql
 \ir ../migrations/202612160046_suspended_job_transitions.sql
+\ir ../migrations/202612160047_accepted_price_integrity.sql
 
 do $$
 begin
@@ -153,7 +154,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160046'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160047'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -334,6 +335,13 @@ begin
     if sqlerrm <> 'Partner earnings policy is not configured' then raise; end if;
   end;
   insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
+  insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
+  values ('invalid-price-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 0);
+  begin
+    update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'invalid-price-job';
+    raise exception 'Zero-price job accepted';
+  exception when raise_exception then if sqlerrm <> 'A valid unchanged job price is required for acceptance' then raise; end if; end;
+  delete from public.jobs where id = 'invalid-price-job';
   begin
     insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
     values ('secondary-job', 'customer', 'PENDING', 'ELECTRICAL', 'Wiring', 'Gurugram', 'Sector 45', 500);
@@ -352,6 +360,11 @@ begin
   exception when raise_exception then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  begin
+    update public.jobs set "finalPrice" = 900 where id = 'job';
+    raise exception 'Accepted price changed without reconciliation';
+  exception when raise_exception then if sqlerrm <> 'Booked partner earnings require financial reconciliation' then raise; end if; end;
+  update public.jobs set "finalPrice" = 500 where id = 'job';
   begin
     update public.worker_profiles set area = 'Sector 46' where id = worker;
     raise exception 'Coverage changed during active job';
