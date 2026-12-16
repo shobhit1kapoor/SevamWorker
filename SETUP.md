@@ -183,6 +183,8 @@ Apply `202612160028_require_full_service_phrase.sql` before deploying the update
 
 Apply `202612160029_service_phrase_boundaries.sql` next to prevent partial-word matches and distinguish vegetarian from non-vegetarian services.
 
+Apply `202612160030_kyc_upload_cleanup.sql` before deploying `partner-kyc-upload`. Interrupted uploads are queued for cleanup after one hour; keep the scheduled `partner-kyc-cleanup` worker running.
+
 Apply `202612160023_partner_price_integrity.sql` after the payout migration. Partner job completion requires a positive price; changes to booked prices, workers, or completion state require a separate financial reconciliation procedure. Review customer-side update paths in staging before applying this guard.
 
 Migration `202612160022_partner_cashfree_payouts.sql` adds durable transfer reservations and blocks manual settlement of a production transfer. Deploy `partner-admin-review` and `partner-cashfree-webhook` (the latter with `--no-verify-jwt`) after applying the migration. The webhook verifies the raw-body signature and fetches the transfer from Cashfree before updating the ledger. Admins can initiate or reconcile from the settlement dialog.

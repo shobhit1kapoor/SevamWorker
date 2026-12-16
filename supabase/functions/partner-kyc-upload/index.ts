@@ -40,6 +40,9 @@ Deno.serve(async (request) => {
     if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
 
     const objectPath = `${worker.id}/${documentType}/${crypto.randomUUID()}.${extension}`;
+    // Persist cleanup intent before storage writes so interrupted uploads are recoverable.
+    const queued = await db.from("partner_kyc_cleanup").insert({ path: objectPath });
+    if (queued.error) throw queued.error;
     const upload = await db.storage.from("worker-kyc").upload(
       objectPath,
       bytes,
@@ -56,10 +59,11 @@ Deno.serve(async (request) => {
       p_submitted_at: null,
     });
     if (saved.error) {
-      await db.storage.from("worker-kyc").remove([objectPath]);
       return error("Document could not be attached. Refresh your review status and retry.", 409);
     }
 
+    // If this fails, the cleanup worker still protects attached documents.
+    await db.from("partner_kyc_cleanup").delete().eq("path", objectPath);
     return json({ documentType, uploaded: true });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);

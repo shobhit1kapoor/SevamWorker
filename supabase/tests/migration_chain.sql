@@ -93,6 +93,7 @@ $$;
 \ir ../migrations/202612160027_normalize_review_services.sql
 \ir ../migrations/202612160028_require_full_service_phrase.sql
 \ir ../migrations/202612160029_service_phrase_boundaries.sql
+\ir ../migrations/202612160030_kyc_upload_cleanup.sql
 do $$
 begin
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
@@ -137,7 +138,13 @@ begin
   perform public.partner_save_kyc(worker, null, null, 'address', 'private/address', null);
   update public.worker_kyc_documents set "selfieUrl" = worker || '/selfie/old' where "workerId" = worker;
   update public.worker_kyc_documents set "selfieUrl" = worker || '/selfie/new' where "workerId" = worker;
+  if exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/old') then
+    raise exception 'Fresh cleanup entry was not deferred';
+  end if;
+  update public.partner_kyc_cleanup set "queuedAt" = now() - interval '2 hours' where path = worker || '/selfie/old';
+  insert into public.partner_kyc_cleanup(path, "queuedAt") values (worker || '/selfie/new', now() - interval '2 hours');
   if not exists (select 1 from public.partner_kyc_cleanup where path = worker || '/selfie/old')
+    or not exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/old')
     or exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/new') then
     raise exception 'KYC cleanup did not preserve current document';
   end if;
