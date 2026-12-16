@@ -100,6 +100,7 @@ The current repository is not a production deployment. Complete and verify these
 - Integrate the customer app with `customer-job-otp`; the backend now rate-limits requests, stores only salted hashes, sends SMS, and validates the code in the atomic worker transition.
 - Decide and integrate a compliant payout provider for bank-transfer onboarding; the implemented MVP currently accepts a validated UPI ID only.
 - Define payout settlement semantics and reconcile earnings against payment/refund records. Dashboard totals now aggregate completed-job worker shares for India local day/week and lifetime; they are not a payout/settlement ledger.
+- Confirm the worker/platform split before any live earnings or disbursements. Current calculations use an unapproved 80% worker / 20% platform estimate and must not be treated as a settlement contract.
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
 - Add the remaining category images. This checkout currently includes only Electrician, Grooming, and Carpentry category photos.
@@ -108,3 +109,9 @@ The current repository is not a production deployment. Complete and verify these
 - Configure the Android upload keystore in ignored `local.properties` or CI secrets and build a signed release. `assembleRelease` without signing settings produces an unsigned APK and must not be distributed.
 
 The Supabase service-role key must only be configured as a server-side Edge Function secret; it must never be placed in Android configuration or committed. Credentials previously pasted into chat (including Twilio credentials and a service-role credential) should be revoked and rotated before any further use.
+
+## Payout Provider Recommendation
+
+Recommended starting point for India partner payouts: evaluate Cashfree Payouts with Cashgram. A Cashgram lets the partner enter their own UPI or bank details through a time-limited, OTP-protected redemption flow, which avoids storing full bank account numbers and IFSC codes in this app. Cashfree also documents payout-status webhooks. Confirm merchant eligibility, activation/KYC, fees, settlement timing, and applicable terms directly with Cashfree before integration; the service is not enabled in this repository. See [Cashgram](https://www.cashfree.com/cashgram), [Cashfree Payouts](https://www.cashfree.com/payouts/), and [Cashfree merchant onboarding](https://www.cashfree.com/contact-us/).
+
+RazorpayX Payouts is an alternative if the business already qualifies and completes RazorpayX activation. It supports UPI and bank transfer modes and payout status webhooks, but requires RazorpayX account activation and KYC. See [RazorpayX Payouts](https://razorpay.com/x/payouts/) and [RazorpayX payout activation documentation](https://github.com/razorpay/markdown-docs/blob/master/x/payouts.md).
