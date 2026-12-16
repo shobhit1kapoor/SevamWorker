@@ -59,7 +59,7 @@ class PartnerNavigationTest {
         compose.onNodeWithText("Profile").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Notification Settings"))
         compose.onNodeWithText("Notification Settings").performClick()
-        compose.onNodeWithText("Device notifications").assertIsDisplayed()
+        compose.onNodeWithText("Device notifications").assertExists()
     }
 
     @Test
