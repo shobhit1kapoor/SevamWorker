@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, readJson, requireUser, serviceClient } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient } from "../_shared/partner.ts";
 import { cashfreeRequest, TransferNotFound, type CashfreeEnvironment } from "../_shared/cashfree.ts";
 
 Deno.serve(async (request) => {
@@ -211,6 +211,8 @@ Deno.serve(async (request) => {
     }
     return json({ review: reviewed.data });
   } catch (cause) {
+    const bodyError = requestBodyError(cause);
+    if (bodyError) return bodyError;
     if (cause instanceof AuthError) return error(cause.message, 401);
     console.error("Partner admin review failed", cause);
     return error("Partner review request failed", 500);

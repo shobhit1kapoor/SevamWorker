@@ -1,4 +1,4 @@
-import { env, error, handleOptions, json, readJson, serviceClient } from "../_shared/partner.ts";
+import { env, error, handleOptions, json, readJson, requestBodyError, serviceClient } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "../_shared/partner_push.ts";
 
 const encoder = new TextEncoder();
@@ -84,6 +84,8 @@ Deno.serve(async (request) => {
       data: { type: "NEW_JOB_REQUEST", jobId: String(record.id ?? "") },
     }));
   } catch (cause) {
+    const bodyError = requestBodyError(cause);
+    if (bodyError) return bodyError;
     console.error("Partner push webhook failed", cause instanceof Error ? cause.message : "unknown error");
     return error("Could not process partner job notifications", 500);
   }

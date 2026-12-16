@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, partnerContext, readJson } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, json, partnerContext, readJson, requestBodyError } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -21,6 +21,8 @@ Deno.serve(async (request) => {
     if (result.error) throw result.error;
     return json({ notifications: result.data ?? [] });
   } catch (cause) {
+    const bodyError = requestBodyError(cause);
+    if (bodyError) return bodyError;
     if (cause instanceof AuthError) return error(cause.message, 401);
     return error("Could not load notifications", 500);
   }

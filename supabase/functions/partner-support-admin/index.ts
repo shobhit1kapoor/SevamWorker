@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, readJson, requireUser, serviceClient } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -34,6 +34,8 @@ Deno.serve(async (request) => {
     if (tickets.error) throw tickets.error;
     return json({ tickets: tickets.data ?? [] });
   } catch (cause) {
+    const bodyError = requestBodyError(cause);
+    if (bodyError) return bodyError;
     if (cause instanceof AuthError) return error(cause.message, 401);
     return error("Support request failed", 500);
   }

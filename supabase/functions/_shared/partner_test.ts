@@ -2,6 +2,20 @@ import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./par
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "./partner_push.ts";
 import { verifiedE164Phone } from "./partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
+import { readJson, requestBodyError } from "./partner.ts";
+
+Deno.test("JSON input is bounded and must be an object", async () => {
+  const request = (body: string) => new Request("https://example.test", { method: "POST", body });
+  if ((await readJson(request('{"ok":true}'))).ok !== true) throw new Error("Valid JSON rejected");
+  for (const [body, status] of [["{", 400], ["null", 400], ["[]", 400], ["x".repeat(65537), 413]] as const) {
+    try {
+      await readJson(request(body));
+      throw new Error("Invalid body accepted");
+    } catch (cause) {
+      if (requestBodyError(cause)?.status !== status) throw cause;
+    }
+  }
+});
 
 Deno.test("bounded uploads reject declared and streamed oversized bodies", async () => {
   const declared = new Request("https://example.test", {

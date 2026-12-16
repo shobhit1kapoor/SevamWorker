@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -62,8 +63,23 @@ export function verifiedE164Phone(value: unknown): string | null {
 }
 
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
-  return text ? JSON.parse(text) : {};
+  try {
+    const bytes = await readBoundedBody(request, 64 * 1024);
+    const value = bytes.length ? JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) : {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    return value;
+  } catch (cause) {
+    if (cause instanceof BodyTooLargeError) throw cause;
+    throw new InvalidJsonError("Expected a JSON object");
+  }
+}
+
+export class InvalidJsonError extends Error {}
+
+export function requestBodyError(cause: unknown): Response | null {
+  if (cause instanceof BodyTooLargeError) return error("Request body exceeds 64 KB", 413);
+  if (cause instanceof InvalidJsonError) return error(cause.message, 400);
+  return null;
 }
 
 export async function ensurePartnerProfile(db: SupabaseClient, user: { id: string; phone?: string | null }) {
