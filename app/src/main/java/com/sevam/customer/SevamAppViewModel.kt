@@ -1069,7 +1069,7 @@ fun filterEarningJobs(jobs: List<PartnerJob>, filter: EarningsFilter): List<Part
 fun filterCompletedJobsByRange(jobs: List<PartnerJob>, range: CompletedJobRange, now: Date = Date()): List<PartnerJob> {
     if (range == CompletedJobRange.TOTAL) return jobs
 
-    val current = Calendar.getInstance().apply {
+    val current = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply {
         time = now
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -1124,7 +1124,10 @@ private fun parsePartnerJobDate(value: String): Date? {
         .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
     for (pattern in patterns) {
         val format = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
-        if (pattern.endsWith("'Z'")) format.timeZone = TimeZone.getTimeZone("UTC")
+        if (pattern.endsWith("'Z'") || pattern == "yyyy-MM-dd HH:mm:ss" ||
+            pattern == "yyyy-MM-dd'T'HH:mm:ss.SSSZ" || pattern == "yyyy-MM-dd'T'HH:mm:ssZ"
+        ) format.timeZone = TimeZone.getTimeZone("UTC")
+        else format.timeZone = TimeZone.getTimeZone("Asia/Kolkata")
         val position = ParsePosition(0)
         val parsed = format.parse(normalized, position)
         if (parsed != null && position.index == normalized.length) return parsed
@@ -1133,10 +1136,13 @@ private fun parsePartnerJobDate(value: String): Date? {
     if (raw.startsWith("Today", ignoreCase = true)) {
         val timeText = raw.substringAfter(',', "").trim()
         val time = listOf("h:mm a", "hh:mm a").firstNotNullOfOrNull { pattern ->
-            SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(timeText)
+            SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+            }.parse(timeText)
         } ?: return null
-        val today = Calendar.getInstance()
-        val parsedTime = Calendar.getInstance().apply { this.time = time }
+        val today = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+        val parsedTime = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply { this.time = time }
         today.set(Calendar.HOUR_OF_DAY, parsedTime.get(Calendar.HOUR_OF_DAY))
         today.set(Calendar.MINUTE, parsedTime.get(Calendar.MINUTE))
         today.set(Calendar.SECOND, 0)

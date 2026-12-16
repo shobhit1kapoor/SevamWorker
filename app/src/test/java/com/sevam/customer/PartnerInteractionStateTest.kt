@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.rules.TestWatcher
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PartnerInteractionStateTest {
@@ -467,14 +468,14 @@ class PartnerInteractionStateTest {
 
     @Test
     fun completedJobDateFiltersUseCalendarBoundaries() {
-        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             .parse("2026-12-15 12:00:00")!!
         val jobs = listOf(
             datedJob("today", "2026-12-15 09:00:00"),
             datedJob("week", "2026-12-14 09:00:00"),
             datedJob("month", "2026-12-01 09:00:00"),
             datedJob("year", "2026-01-01 09:00:00"),
-            datedJob("older", "2025-12-31 23:59:00"),
+            datedJob("older", "2025-12-31 18:00:00"),
         )
 
         assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TODAY, now).map { it.id })
@@ -491,7 +492,9 @@ class PartnerInteractionStateTest {
 
     @Test
     fun completedHistoryUsesCompletionTimeAndMapsPagination() {
-        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse("2026-12-15 12:00:00")!!
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("2026-12-15 12:00:00")!!
         val job = datedJob("late", "2026-11-30 09:00:00").copy(completedAt = "2026-12-15 09:00:00")
         assertThat(filterCompletedJobsByRange(listOf(job), CompletedJobRange.TODAY, now)).containsExactly(job)
         val page = PartnerJobsResponse(
@@ -509,6 +512,20 @@ class PartnerInteractionStateTest {
             .put("requests", JSONArray().put(JSONObject().put("id", "request-1"))))
         assertThat(response.requestPage().first.single().id).isEqualTo("request-1")
         assertThat(response.requestPage().second).isEqualTo(100)
+    }
+
+    @Test
+    fun completedTodayUsesIndiaMidnightForUtcTimestamps() {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("2026-12-15 20:00:00")!!
+        val jobs = listOf(
+            datedJob("previous", "2026-12-15 18:29:59"),
+            datedJob("current", "2026-12-15 18:30:00"),
+            datedJob("offset", "2026-12-16T00:05:00+05:30"),
+        )
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TODAY, now).map { it.id })
+            .containsExactly("current", "offset")
     }
 
     @Test
