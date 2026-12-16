@@ -61,6 +61,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and build debug
         run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sevam-partner-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify unsigned minified release with synthetic configuration
         env:
           SUPABASE_URL: https://example.supabase.co

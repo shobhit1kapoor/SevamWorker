@@ -48,6 +48,10 @@ Release builds require `app/google-services.json` for job notifications. Any cus
 
 GitHub Actions runs Android tests, lint and a debug build, Deno checks, and each SQL regression test in a separate disposable database. The workflow does not use production credentials or deploy anything.
 
+The Partner checks run uploads a debug APK as a GitHub Actions artifact for 14 days. It uses no production credentials and is not a store release.
+
+For a signed store bundle, configure a protected GitHub `production` environment and its required reviewers. Add environment secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, and `FIREBASE_CONFIG_BASE64`. Encode the upload keystore and Android `google-services.json` in the respective base64 secrets (the Firebase file must match `com.sevam.partner`). Keep the original keystore in secure storage. Run **Signed partner release** manually from `main` after staging verification. It produces an AAB artifact, not a Play Store deployment. Restrict access to release artifacts and increment `versionCode` for each Play release.
+
 ## Development Login
 
 Use the debug shortcuts while worker backend auth is not connected or while Twilio SMS is not configured.
