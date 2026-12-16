@@ -51,14 +51,19 @@ export async function requireUser(request: Request) {
 
   const { data, error: authError } = await anonClient(jwt).auth.getUser(jwt);
   if (authError || !data.user) throw new AuthError("Invalid auth token");
+  const account = await serviceClient().from("users").select("bannedAt").eq("id", data.user.id).maybeSingle();
+  if (account.error) throw new Error("Could not verify account status");
+  if (account.data?.bannedAt) throw new SuspendedAccountError();
   return data.user;
 }
 
 export class AuthError extends Error {}
 export class AccountLinkError extends Error {}
+export class SuspendedAccountError extends Error {}
 
 export function partnerAccessError(cause: unknown): Response | null {
   if (cause instanceof AuthError) return error(cause.message, 401);
+  if (cause instanceof SuspendedAccountError) return error("This account is suspended. Contact support.", 403);
   if (cause instanceof AccountLinkError) return error("This phone is linked to another account. Contact support to link your accounts.", 409);
   return null;
 }
@@ -96,6 +101,7 @@ export async function ensurePartnerProfile(db: SupabaseClient, user: { id: strin
     p_phone: user.phone,
   });
   if (error?.code === "P1001") throw new AccountLinkError();
+  if (error?.code === "P1002") throw new SuspendedAccountError();
   if (error) throw error;
   if (!data?.user || !data?.worker) throw new Error("Could not initialize partner profile");
   return { sevamUser: data.user, worker: data.worker };

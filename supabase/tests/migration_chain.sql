@@ -110,6 +110,7 @@ $$;
 \ir ../migrations/202612160041_unicode_location_matching.sql
 \ir ../migrations/202612160042_shared_job_metadata.sql
 \ir ../migrations/202612160043_identity_collision_guard.sql
+\ir ../migrations/202612160044_enforce_account_suspension.sql
 
 do $$
 begin
@@ -124,6 +125,13 @@ begin
     or exists (select 1 from public.worker_profiles where "userId" = 'new-auth-id') then
     raise exception 'Conflicting identity was created';
   end if;
+  update public.users set "bannedAt" = now() where id = 'legacy-customer';
+  begin
+    perform public.partner_ensure_profile('legacy-customer', '+919876543210');
+    raise exception 'Expected suspended account rejection';
+  exception when sqlstate 'P1002' then null;
+  end;
+  update public.users set "bannedAt" = null where id = 'legacy-customer';
 end;
 $$;
 do $$
@@ -143,7 +151,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160043'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160044'
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
     or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
     or (public.partner_readiness_report()->>'multiCategoryCoverage')::boolean is not true
@@ -582,6 +590,32 @@ begin
 end;
 $$;
 reset role;
+update public.users set "bannedAt" = now() where id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  if exists (select 1 from public.worker_profiles where "userId" = '00000000-0000-0000-0000-000000000002' and "isOnline") then
+    raise exception 'Suspended worker is online';
+  end if;
+  begin
+    update public.worker_profiles set "isOnline" = true where "userId" = '00000000-0000-0000-0000-000000000002';
+    raise exception 'Suspended worker went online';
+  exception when others then
+    if sqlerrm <> 'Suspended accounts cannot go online' then raise; end if;
+  end;
+end;
+$$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+do $$
+begin
+  if exists (select 1 from public.users) or exists (select 1 from public.worker_profiles)
+    or exists (select 1 from public.jobs) then
+    raise exception 'Suspended account can still read partner data';
+  end if;
+end;
+$$;
+reset role;
+update public.users set "bannedAt" = null where id = '00000000-0000-0000-0000-000000000002';
 do $$
 declare definition text := pg_get_functiondef('public.partner_apply_cashfree_status(text,text,numeric,text)'::regprocedure);
 begin

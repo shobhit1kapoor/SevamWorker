@@ -644,6 +644,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
             apiClient.getProfile()
         } catch (_: AccountLinkRequiredException) {
             return remoteBase.copy(authErrorMessage = "This phone is linked to another account. Contact support to link your accounts.")
+        } catch (_: AccountSuspendedException) {
+            return remoteBase.copy(authErrorMessage = "This account is suspended. Contact support.")
         }
         val afterProfile = profile?.mergeInto(remoteBase)
             ?: return remoteBase.copy(authErrorMessage = "Couldn't load your partner profile. Check your connection and retry.")
@@ -772,6 +774,7 @@ class PartnerApiClient @Inject constructor(
     suspend fun getProfile(): PartnerProfileResponse? {
         val result = requestJsonResult("GET", "partner-profile", null)
         if (result.status == 409) throw AccountLinkRequiredException()
+        if (result.status == 403) throw AccountSuspendedException()
         return result.body?.let(::PartnerProfileResponse)
     }
 
@@ -1132,6 +1135,7 @@ internal fun jobActionErrorMessage(status: Int, serverMessage: String?): String 
 private const val MAX_KYC_FILE_BYTES = 10 * 1024 * 1024
 
 private class AccountLinkRequiredException : Exception()
+private class AccountSuspendedException : Exception()
 
 private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray? {
     val output = ByteArrayOutputStream()

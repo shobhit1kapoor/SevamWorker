@@ -38,6 +38,9 @@ Deno.serve(async (request) => {
       if (!worker.data || !wantsInboxPush(inbox.data.eventKey, worker.data.notificationPreferences)) {
         return json({ sent: 0, skipped: true });
       }
+      const account = await db.from("users").select("bannedAt").eq("id", worker.data.userId).maybeSingle();
+      if (account.error) throw account.error;
+      if (!account.data || account.data.bannedAt) return json({ sent: 0, skipped: true });
       const devices = await collectPages(async (offset, size) => {
         const page = await db.from("partner_device_tokens").select("token").eq("workerId", workerId)
           .order("token").range(offset, offset + size - 1);
@@ -91,9 +94,17 @@ Deno.serve(async (request) => {
     );
     if (!eligibleWorkers.length) return json({ sent: 0 });
 
-    const workerIds = eligibleWorkers.map((worker) => worker.id);
+    const activeUsers = new Set<string>();
+    const userIds = [...new Set(eligibleWorkers.map(worker => String(worker.userId)))];
+    for (let i = 0; i < userIds.length; i += 100) {
+      const accounts = await db.from("users").select("id").is("bannedAt", null).in("id", userIds.slice(i, i + 100));
+      if (accounts.error) throw accounts.error;
+      for (const account of accounts.data ?? []) activeUsers.add(account.id);
+    }
+    const activeWorkers = eligibleWorkers.filter(worker => activeUsers.has(worker.userId));
+    const workerIds = activeWorkers.map((worker) => worker.id);
     const devices: { token: string; userId: string }[] = [];
-    const usersByWorker = new Map(eligibleWorkers.map(worker => [worker.id, worker.userId]));
+    const usersByWorker = new Map(activeWorkers.map(worker => [worker.id, worker.userId]));
     for (let i = 0; i < workerIds.length; i += 100) {
       const ids = workerIds.slice(i, i + 100);
       const pageDevices = await collectPages(async (offset, size) => {

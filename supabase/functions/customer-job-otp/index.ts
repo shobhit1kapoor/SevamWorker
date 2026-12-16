@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient, verifiedE164Phone } from "../_shared/partner.ts";
+import { partnerAccessError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient, verifiedE164Phone } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -67,7 +67,8 @@ Deno.serve(async (request) => {
   } catch (cause) {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
-    if (cause instanceof AuthError) return error(cause.message, 401);
+    const accessError = partnerAccessError(cause);
+    if (accessError) return accessError;
     console.error("Customer job OTP request failed");
     return error("Could not send the verification code", 500);
   }
