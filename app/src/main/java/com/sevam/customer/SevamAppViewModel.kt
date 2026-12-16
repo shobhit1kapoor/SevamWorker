@@ -12,6 +12,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
@@ -201,6 +203,7 @@ class SevamAppViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
+    private var notificationSaveJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -353,6 +356,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun logout() {
+        notificationSaveJob?.cancel()
         viewModelScope.launch { authClient.signOut() }
         _uiState.value = repository.initialState()
     }
@@ -748,6 +752,19 @@ class SevamAppViewModel @Inject constructor(
                 else -> state.notificationPreferences
             }
             state.copy(notificationPreferences = preferences, authErrorMessage = null)
+        }
+        if (!_uiState.value.isLoggedIn) return
+        notificationSaveJob?.cancel()
+        notificationSaveJob = viewModelScope.launch {
+            delay(350)
+            val result = repository.updateProfile(_uiState.value)
+            _uiState.update { current ->
+                if (result.authErrorMessage != null) {
+                    current.copy(authErrorMessage = result.authErrorMessage)
+                } else {
+                    current.copy(authErrorMessage = null, uiMessage = "Notification settings saved.")
+                }
+            }
         }
     }
 

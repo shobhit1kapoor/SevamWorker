@@ -141,18 +141,23 @@ class PartnerInteractionStateTest {
     }
 
     @Test
-    fun notificationPreferencesCanBeChangedInProfileSettings() {
-        val viewModel = createViewModel()
+    fun notificationPreferencesPersistLatestValueAfterRapidChanges() = runTest {
+        val repository = RecordingPartnerRepository(MockPartnerRepository())
+        val viewModel = createViewModel(repository = repository)
+        viewModel.completeDebugLogin()
 
         viewModel.selectProfileAction("Notification settings")
         viewModel.setNotificationPreference("jobRequests", false)
         viewModel.setNotificationPreference("promotions", true)
+        advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertThat(state.profileEditor).isEqualTo("notifications")
         assertThat(state.notificationPreferences.jobRequests).isFalse()
         assertThat(state.notificationPreferences.jobUpdates).isTrue()
         assertThat(state.notificationPreferences.promotions).isTrue()
+        assertThat(repository.profileUpdateCount).isEqualTo(1)
+        assertThat(state.authErrorMessage).isNull()
     }
 
     @Test
@@ -491,9 +496,10 @@ class PartnerInteractionStateTest {
 
     private fun createViewModel(
         dispatcher: TestDispatcher = mainDispatcherRule.dispatcher,
+        repository: PartnerRepository = MockPartnerRepository(),
     ): SevamAppViewModel {
         return SevamAppViewModel(
-            repository = MockPartnerRepository(),
+            repository = repository,
             authClient = PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), dispatcher),
         )
     }
@@ -511,6 +517,17 @@ class PartnerInteractionStateTest {
         sevamFee = 20,
         status = JobStatus.COMPLETED,
     )
+}
+
+private class RecordingPartnerRepository(
+    private val delegate: PartnerRepository,
+) : PartnerRepository by delegate {
+    var profileUpdateCount = 0
+
+    override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
+        profileUpdateCount += 1
+        return delegate.updateProfile(current)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
