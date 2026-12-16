@@ -9,6 +9,20 @@ Deno.serve(async (request) => {
 
     if (request.method === "POST") {
       const body = await readJson(request);
+      if (body.notificationPreferences !== undefined) {
+        const prefs = body.notificationPreferences as Record<string, unknown> | null;
+        const keys = ["jobRequests", "jobUpdates", "earnings", "accountUpdates", "promotions"];
+        if (!prefs || typeof prefs !== "object" || Array.isArray(prefs) ||
+          Object.keys(prefs).length !== keys.length || keys.some((key) => typeof prefs[key] !== "boolean")) {
+          return error("All notification preferences must be boolean", 422);
+        }
+        const saved = await db.from("worker_profiles").update({
+          notificationPreferences: Object.fromEntries(keys.map((key) => [key, prefs[key]])),
+          updatedAt: new Date().toISOString(),
+        }).eq("id", worker.id).select("notificationPreferences").single();
+        if (saved.error) throw saved.error;
+        return json({ notificationPreferences: saved.data.notificationPreferences });
+      }
       if (typeof body.isOnline !== "boolean") return error("A boolean availability is required", 422);
       if (body.isOnline && (worker.isApproved !== true || worker.approvalStatus !== "APPROVED")) {
         return error("Admin approval is required before going online", 403);

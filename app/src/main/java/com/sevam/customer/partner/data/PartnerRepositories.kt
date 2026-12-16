@@ -39,6 +39,7 @@ interface PartnerRepository {
     fun initialState(): SevamPartnerUiState
     suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState
     suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState
+    suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean
     suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
@@ -281,6 +282,7 @@ class PartnerAuthClient @Inject constructor(
 }
 
 class MockPartnerRepository @Inject constructor() : PartnerRepository {
+    override suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean = true
     override suspend fun fetchAdminTickets(): List<AdminSupportTicket> = emptyList()
     override suspend fun fetchAdminThread(id: String): SupportThread? = null
     override suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread? = null
@@ -579,6 +581,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
             ?: current.copy(authErrorMessage = "Couldn't save your changes. Check your connection and retry.")
     }
 
+    override suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean =
+        if (current.isDebugSession) true else apiClient.saveNotificationPreferences(current.notificationPreferences)
+
     override suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.uploadKycDocument(current, type, uri)
         val uploaded = apiClient.uploadKycDocument(type, current.kyc.idType, uri)
@@ -680,6 +685,17 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun setOnline(online: Boolean): Boolean =
         requestJson("POST", "partner-profile", JSONObject().put("isOnline", online))?.has("isOnline") == true
+
+    suspend fun saveNotificationPreferences(preferences: NotificationPreferences): Boolean {
+        val values = JSONObject()
+            .put("jobRequests", preferences.jobRequests)
+            .put("jobUpdates", preferences.jobUpdates)
+            .put("earnings", preferences.earnings)
+            .put("accountUpdates", preferences.accountUpdates)
+            .put("promotions", preferences.promotions)
+        return requestJson("POST", "partner-profile", JSONObject().put("notificationPreferences", values))
+            ?.optJSONObject("notificationPreferences") != null
+    }
 
     suspend fun uploadKycDocument(type: String, idType: String, uri: Uri): Boolean = withContext(ioDispatcher) {
         val token = authClient.validAccessToken() ?: return@withContext false

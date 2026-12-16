@@ -966,10 +966,10 @@ class SevamAppViewModel @Inject constructor(
         notificationSaveJob?.cancel()
         notificationSaveJob = viewModelScope.launch {
             delay(350)
-            val result = repository.updateProfile(_uiState.value)
+            val result = repository.updateNotificationPreferences(_uiState.value)
             _uiState.update { current ->
-                if (result.authErrorMessage != null) {
-                    current.copy(authErrorMessage = result.authErrorMessage)
+                if (!result) {
+                    current.copy(authErrorMessage = "Couldn't save notification settings. Check your connection and retry.")
                 } else {
                     current.copy(authErrorMessage = null, uiMessage = "Notification settings saved.")
                 }

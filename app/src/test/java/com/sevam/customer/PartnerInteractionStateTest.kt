@@ -81,6 +81,32 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun requestPollingUpdatesOnlineWorkersWithoutOverwritingNewerState() = runTest {
+        val delegate = MockPartnerRepository()
+        val request = datedJob("new", "2026-12-16T10:00:00Z").copy(status = JobStatus.REQUESTED)
+        val repository = object : PartnerRepository by delegate {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, isOnline = true, approvalStatus = ApprovalStatus.APPROVED,
+                onboardingStep = OnboardingStep.APPROVED,
+            )
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> {
+                delay(1_000)
+                return listOf(request) to null
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.refreshAvailableRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests).containsExactly(request)
+
+        viewModel.refreshAvailableRequests()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        viewModel.toggleOnline()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isOnline).isFalse()
+    }
+
+    @Test
     fun changingIdTypeRequiresANewDocument() = runTest {
         val viewModel = createViewModel()
         viewModel.completeDebugLogin()
@@ -376,7 +402,7 @@ class PartnerInteractionStateTest {
         assertThat(state.notificationPreferences.jobRequests).isFalse()
         assertThat(state.notificationPreferences.jobUpdates).isTrue()
         assertThat(state.notificationPreferences.promotions).isTrue()
-        assertThat(repository.profileUpdateCount).isEqualTo(1)
+        assertThat(repository.preferenceUpdateCount).isEqualTo(1)
         assertThat(state.authErrorMessage).isNull()
     }
 
@@ -795,6 +821,12 @@ private class RecordingPartnerRepository(
     private val delegate: PartnerRepository,
 ) : PartnerRepository by delegate {
     var profileUpdateCount = 0
+    var preferenceUpdateCount = 0
+
+    override suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean {
+        preferenceUpdateCount += 1
+        return delegate.updateNotificationPreferences(current)
+    }
 
     override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
         profileUpdateCount += 1
