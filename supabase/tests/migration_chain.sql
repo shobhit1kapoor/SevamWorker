@@ -72,6 +72,7 @@ end;
 $$;
 \ir ../migrations/202612160007_admin_category_identifier.sql
 \ir ../migrations/202612160008_failed_otp_delivery.sql
+\ir ../migrations/202612160009_lock_profile_during_review.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -115,6 +116,20 @@ begin
     'UNDER_REVIEW', 'UNDER_REVIEW', 'ADDED', '{}', now()::timestamp, now()::timestamp,
     true, 'Aadhaar', now()::timestamp, true, 'ramesh@bank'
   );
+  begin
+    perform public.partner_update_profile_atomic(
+      worker, '00000000-0000-0000-0000-000000000001', 'Changed', '+919000000001',
+      array['PLUMBING'], 'ADMIN_REVIEW', false, 'Plumber', 'Gurugram', 'Sector 45',
+      'Daytime', '{"selectedSkills":["Tap repair"]}', 'UNDER_REVIEW', 'UNDER_REVIEW',
+      'ADDED', '{}', now()::timestamp, now()::timestamp, false, null, null, true, 'changed@bank'
+    );
+    raise exception 'Review-sensitive update unexpectedly succeeded';
+  exception when others then
+    if sqlerrm <> 'Profile is locked during admin review' then raise; end if;
+  end;
+  if (select name from public.users where id = '00000000-0000-0000-0000-000000000001') <> 'Ramesh' then
+    raise exception 'Review-sensitive update changed the user';
+  end if;
   perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
   update public.worker_profiles set "isOnline" = true where id = worker;
   perform public.partner_update_profile_atomic(

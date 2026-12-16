@@ -160,7 +160,12 @@ Deno.serve(async (request) => {
         p_update_payout: Boolean(payout && payoutAdded),
         p_upi_id: upiId,
       });
-      if (profileSave.error) throw profileSave.error;
+      if (profileSave.error) {
+        if (profileSave.error.message?.includes("locked during admin review")) {
+          return error("Your application is under review. Wait for the review decision before editing.", 409);
+        }
+        throw profileSave.error;
+      }
     }
 
     const latest = await partnerContext(request);

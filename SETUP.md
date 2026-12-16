@@ -82,6 +82,8 @@ Apply `202612160007_admin_category_identifier.sql` to repair approval on existin
 
 Apply `202612160008_failed_otp_delivery.sql` before deploying `customer-job-otp`. Failed SMS requests invalidate only the matching code; daily request counts still apply. The disposable OTP test covers stale cleanup and retry.
 
+Apply `202612160009_lock_profile_during_review.sql` before deploying `partner-profile`. Profile edits are paused while an application is under review; the reviewer must approve or reject it first. Rejected applications can be edited and resubmitted.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
