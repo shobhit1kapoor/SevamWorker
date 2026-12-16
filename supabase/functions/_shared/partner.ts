@@ -61,52 +61,14 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 }
 
 export async function ensurePartnerProfile(db: SupabaseClient, user: { id: string; phone?: string | null }) {
-  const now = new Date().toISOString();
-  const phone = user.phone ?? "";
-
-  let { data: sevamUser } = await db
-    .from("users")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!sevamUser) {
-    const inserted = await db
-      .from("users")
-      .insert({ id: user.id, phone, userType: "WORKER", updatedAt: now })
-      .select("*")
-      .single();
-    if (inserted.error) throw inserted.error;
-    sevamUser = inserted.data;
-  }
-
-  let { data: worker } = await db
-    .from("worker_profiles")
-    .select("*")
-    .eq("userId", user.id)
-    .maybeSingle();
-
-  if (!worker) {
-    const inserted = await db
-      .from("worker_profiles")
-      .insert({
-        userId: user.id,
-        skills: [],
-        isOnline: false,
-        isApproved: false,
-        rating: 0,
-        totalJobs: 0,
-        totalEarnings: 0,
-        lastLocUpdateMs: 0,
-        updatedAt: now,
-      })
-      .select("*")
-      .single();
-    if (inserted.error) throw inserted.error;
-    worker = inserted.data;
-  }
-
-  return { sevamUser, worker };
+  if (!user.phone) throw new AuthError("Phone authentication required");
+  const { data, error } = await db.rpc("partner_ensure_profile", {
+    p_user_id: user.id,
+    p_phone: user.phone,
+  });
+  if (error) throw error;
+  if (!data?.user || !data?.worker) throw new Error("Could not initialize partner profile");
+  return { sevamUser: data.user, worker: data.worker };
 }
 
 export async function partnerContext(request: Request) {

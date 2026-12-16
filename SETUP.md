@@ -64,6 +64,8 @@ Migration `202612150016` adds the private partner inbox and event triggers. Depl
 
 Apply `202612160001_lock_reviewed_kyc.sql` before deploying the updated `partner-kyc-upload` function. It prevents document replacement during review and after approval. Rejected applicants can replace documents and resubmit. Test the lock in a disposable database with `supabase/tests/kyc_lock.sql`.
 
+Apply `202612160002` and `202612160003` before deploying updated functions. They preserve existing shared account roles and serialize partner profile creation for each authenticated phone identity. The disposable bootstrap test is in `supabase/tests/account_bootstrap.sql`.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
