@@ -19,5 +19,17 @@ test('fails closed on missing checks and stale schema versions', async () => {
   assert.equal(checks.find(c => c.name === 'requiredObjectsPresent').ok, true);
   assert.equal(checks.find(c => c.name === 'schemaVersion').ok, false);
   assert.equal(checks.find(c => c.name === 'earningsPolicyConfigured').ok, false);
+  assert.equal(checks.find(c => c.name === 'multiCategoryCoverage').ok, false);
   await assert.rejects(checkDatabase('https://abc.supabase.co', 'secret', async () => new Response('', { status: 403 })));
+});
+
+test('accepts the current schema only when every gate is present', async () => {
+  const report = { schemaVersion: '202612160040', requiredObjectsPresent: true,
+    earningsPolicyConfigured: true, privateKycBucket: true, superAdminConfigured: true,
+    assignmentApprovalGuard: true, multiCategoryCoverage: true };
+  const checks = await checkDatabase('https://abc.supabase.co', 'secret', async () => Response.json(report));
+  assert.ok(checks.every(check => check.ok));
+  delete report.multiCategoryCoverage;
+  const incomplete = await checkDatabase('https://abc.supabase.co', 'secret', async () => Response.json(report));
+  assert.equal(incomplete.find(check => check.name === 'multiCategoryCoverage').ok, false);
 });
