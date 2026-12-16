@@ -89,6 +89,7 @@ $$;
 \ir ../migrations/202612160023_partner_price_integrity.sql
 \ir ../migrations/202612160024_partner_material_change_review.sql
 \ir ../migrations/202612160025_partner_push_outbox.sql
+\ir ../migrations/202612160026_payout_lock_order.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -404,6 +405,15 @@ begin
 end;
 $$;
 reset role;
+do $$
+declare definition text := pg_get_functiondef('public.partner_apply_cashfree_status(text,text,numeric,text)'::regprocedure);
+begin
+  if position('perform 1 from public.partner_job_earnings' in definition) = 0 or
+    position('perform 1 from public.partner_job_earnings' in definition) > position('select * into t from public.partner_payout_transfers' in definition) then
+    raise exception 'Payout lock order must be earning before transfer';
+  end if;
+end;
+$$;
 do $$
 declare item public.partner_push_outbox%rowtype;
 begin

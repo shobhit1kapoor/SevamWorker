@@ -173,6 +173,8 @@ The Supabase service-role key must only be configured as a server-side Edge Func
 
 ### Cashfree UPI integration
 
+Apply `202612160026_payout_lock_order.sql` before enabling payout reconciliation. It serializes transfer updates with reservations using the same earning-first lock order.
+
 Apply `202612160024_partner_material_change_review.sql` before deploying the updated profile function. Changes to approved service coverage require renewed review and are blocked while jobs are active.
 
 Apply `202612160023_partner_price_integrity.sql` after the payout migration. Partner job completion requires a positive price; changes to booked prices, workers, or completion state require a separate financial reconciliation procedure. Review customer-side update paths in staging before applying this guard.
