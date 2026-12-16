@@ -74,7 +74,8 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   const otherOtp = await call("/auth/v1/otp", anon, anon, "POST", { phone: otherPhone });
   assert(otherOtp.status === 200, "Second OTP request failed");
   const other = await call("/auth/v1/verify", anon, anon, "POST", { phone: otherPhone, token: "654321", type: "sms" });
-  assert(other.status === 200 && other.data?.access_token, "Second OTP verification failed");
+  assert(other.status === 200 && other.data?.access_token,
+    `Second OTP verification failed (${other.status}): ${other.data?.msg ?? other.data?.error_description ?? other.data?.message ?? ""}`);
   const isolated = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}`, anon, other.data.access_token);
   assert(isolated.status === 404, `Other worker accessed support ticket (${isolated.status})`);
 
