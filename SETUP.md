@@ -167,6 +167,8 @@ The Supabase service-role key must only be configured as a server-side Edge Func
 
 ### Cashfree UPI integration
 
+Apply `202612160024_partner_material_change_review.sql` before deploying the updated profile function. Changes to approved service coverage require renewed review and are blocked while jobs are active.
+
 Apply `202612160023_partner_price_integrity.sql` after the payout migration. Partner job completion requires a positive price; changes to booked prices, workers, or completion state require a separate financial reconciliation procedure. Review customer-side update paths in staging before applying this guard.
 
 Migration `202612160022_partner_cashfree_payouts.sql` adds durable transfer reservations and blocks manual settlement of a production transfer. Deploy `partner-admin-review` and `partner-cashfree-webhook` (the latter with `--no-verify-jwt`) after applying the migration. The webhook verifies the raw-body signature and fetches the transfer from Cashfree before updating the ledger. Admins can initiate or reconcile from the settlement dialog.

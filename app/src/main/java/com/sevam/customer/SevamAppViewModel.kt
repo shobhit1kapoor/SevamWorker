@@ -1169,7 +1169,9 @@ class SevamAppViewModel @Inject constructor(
             _uiState.value = if (updated.authErrorMessage != null) {
                 updated.copy(isProfileSaving = false)
             } else {
-                updated.copy(profileEditor = null, isProfileSaving = false, authErrorMessage = null, uiMessage = "Changes saved.")
+                updated.copy(profileEditor = null, isProfileSaving = false, authErrorMessage = null,
+                    uiMessage = if (current.approvalStatus == ApprovalStatus.APPROVED && updated.approvalStatus == ApprovalStatus.UNDER_REVIEW)
+                        "Changes saved. Your service coverage needs admin review before you can go online." else "Changes saved.")
             }
         }
     }

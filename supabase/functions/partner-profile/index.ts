@@ -78,6 +78,9 @@ Deno.serve(async (request) => {
       const body = await readJson(request);
       const now = new Date().toISOString();
       const name = String(body.name ?? sevamUser.name ?? "");
+      if (worker.approvalStatus === "APPROVED" && name.trim() !== String(sevamUser.name ?? "").trim()) {
+        return error("Contact support to change your verified name", 409);
+      }
       const phone = verifiedE164Phone(user.phone) ?? "";
       const profile = body.profile as Record<string, unknown> | undefined;
       const kyc = body.kyc as Record<string, unknown> | undefined;
@@ -208,6 +211,9 @@ Deno.serve(async (request) => {
         p_upi_id: upiId,
       });
       if (profileSave.error) {
+        if (profileSave.error.message?.includes("Complete active jobs before changing service coverage")) {
+          return error("Complete active jobs before changing service coverage", 409);
+        }
         if (profileSave.error.message?.includes("locked during admin review")) {
           return error("Your application is under review. Wait for the review decision before editing.", 409);
         }

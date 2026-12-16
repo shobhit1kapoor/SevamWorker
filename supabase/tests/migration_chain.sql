@@ -87,6 +87,7 @@ $$;
 \ir ../migrations/202612160021_partner_announcements.sql
 \ir ../migrations/202612160022_partner_cashfree_payouts.sql
 \ir ../migrations/202612160023_partner_price_integrity.sql
+\ir ../migrations/202612160024_partner_material_change_review.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -163,6 +164,14 @@ begin
   if not (select "isOnline" from public.worker_profiles where id = worker) then
     raise exception 'Profile save changed availability';
   end if;
+  update public.worker_profiles set area = 'Sector 46' where id = worker;
+  if not exists (select 1 from public.worker_profiles where id = worker and "approvalStatus" = 'UNDER_REVIEW'
+    and not "isApproved" and not "isOnline" and "onlineUntil" is null) then
+    raise exception 'Material coverage change retained approval';
+  end if;
+  update public.worker_profiles set area = 'Sector 45' where id = worker;
+  perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
+  update public.worker_profiles set "isOnline" = true where id = worker;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
   values ('job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
   begin
@@ -181,6 +190,10 @@ begin
   insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  begin
+    update public.worker_profiles set area = 'Sector 46' where id = worker;
+    raise exception 'Coverage changed during active job';
+  exception when raise_exception then if sqlerrm <> 'Complete active jobs before changing service coverage' then raise; end if; end;
   begin
     perform public.partner_request_closure(worker);
     raise exception 'Closure allowed with active job';

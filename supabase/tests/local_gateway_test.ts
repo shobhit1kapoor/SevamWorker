@@ -128,4 +128,11 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   }
   const paid = await call("/functions/v1/partner-earnings", anon, token);
   assert(paid.status === 200 && paid.data?.summary?.totalEarnings === 400, "Completed earnings missing");
+  const coverage = await call("/functions/v1/partner-profile", anon, token, "PUT", {
+    name: "Ramesh Kumar", profile: { category: "Plumber", city: "Gurugram", area: "Sector 46" },
+  });
+  assert(coverage.status === 200 && coverage.data?.partner?.approvalStatus === "UNDER_REVIEW" &&
+    !coverage.data.partner.isOnline, "Coverage change retained approval");
+  const gated = await call("/functions/v1/partner-profile", anon, token, "POST", { isOnline: true });
+  assert(gated.status === 403, "Unreviewed coverage allowed online");
 });
