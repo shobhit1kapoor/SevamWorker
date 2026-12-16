@@ -7,6 +7,7 @@ export const corsHeaders = {
 };
 
 // The project schema is managed by migrations but has no generated Database type yet.
+// deno-lint-ignore no-explicit-any
 export type SupabaseClient = ReturnType<typeof createClient<any>>;
 
 export function json(data: unknown, status = 200): Response {
@@ -31,10 +32,12 @@ export function env(name: string): string {
 }
 
 export function serviceClient(): SupabaseClient {
+  // deno-lint-ignore no-explicit-any
   return createClient<any>(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 }
 
 export function anonClient(jwt: string): SupabaseClient {
+  // deno-lint-ignore no-explicit-any
   return createClient<any>(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
   });
