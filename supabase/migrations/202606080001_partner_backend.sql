@@ -37,49 +37,24 @@ alter table public.booking_assignments
   add column if not exists "arrivedAt" timestamp without time zone;
 
 do $$
+declare
+  v_table text;
 begin
-  -- A previous failed copy of this migration may have created these new tables
-  -- with lowercase camelCase columns. They are partner-only additive tables, so
-  -- recreate them when that broken shape is detected.
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_services' and column_name = 'workerid'
-  ) and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_services' and column_name = 'workerId'
-  ) then
-    drop table public.worker_services cascade;
-  end if;
-
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_payout_accounts' and column_name = 'workerid'
-  ) and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_payout_accounts' and column_name = 'workerId'
-  ) then
-    drop table public.worker_payout_accounts cascade;
-  end if;
-
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_kyc_documents' and column_name = 'workerid'
-  ) and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_kyc_documents' and column_name = 'workerId'
-  ) then
-    drop table public.worker_kyc_documents cascade;
-  end if;
-
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_job_rejections' and column_name = 'workerid'
-  ) and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'worker_job_rejections' and column_name = 'workerId'
-  ) then
-    drop table public.worker_job_rejections cascade;
-  end if;
+  -- Preserve records and dependent objects from earlier unquoted column names.
+  foreach v_table in array array[
+    'worker_services', 'worker_payout_accounts',
+    'worker_kyc_documents', 'worker_job_rejections'
+  ] loop
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = v_table and column_name = 'workerid'
+    ) and not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = v_table and column_name = 'workerId'
+    ) then
+      execute format('alter table public.%I rename column workerid to "workerId"', v_table);
+    end if;
+  end loop;
 end $$;
 
 create table if not exists public.worker_services (

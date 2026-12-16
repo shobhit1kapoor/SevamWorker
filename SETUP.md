@@ -79,6 +79,7 @@ supabase functions deploy partner-jobs
 supabase functions deploy partner-job-action
 supabase functions deploy partner-earnings
 supabase functions deploy partner-support
+supabase functions deploy partner-support-admin
 supabase functions deploy customer-job-otp
 supabase functions deploy partner-admin-review
 supabase functions deploy partner-device-token
