@@ -121,6 +121,8 @@ supabase functions deploy partner-push --no-verify-jwt
 
 ## Job Push Notifications
 
+For durable delivery, apply `202612160025_partner_push_outbox.sql` and deploy `partner-push-drain` with `--no-verify-jwt`. Schedule POST requests to its function URL from a trusted scheduler with `x-sevam-webhook-secret` set to `PARTNER_PUSH_WEBHOOK_SECRET`. Each invocation claims up to five events; monitor backlog and dead-letter rows in `partner_push_outbox`. Disable the direct job/inbox webhooks when using the drain to avoid duplicate delivery. Retries can still duplicate alerts after partial delivery; the inbox remains authoritative.
+
 For Android builds, register package `com.sevam.partner` in your Firebase project, download `google-services.json`, and place it at `app/google-services.json`. That local file is ignored by Git; the Google Services plugin is applied only when it exists. Android 13+ asks for notification permission when an approved worker goes online.
 
 In Supabase Edge Function secrets, configure `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_SERVICE_ACCOUNT_PRIVATE_KEY`, and a randomly generated `PARTNER_PUSH_WEBHOOK_SECRET`. Grant the Firebase service account permission to send FCM messages. Never put the service-account private key in Android or commit it.

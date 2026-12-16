@@ -388,6 +388,9 @@ verify_jwt = false
 [functions.partner-cashfree-webhook]
 verify_jwt = false
 
+[functions.partner-push-drain]
+verify_jwt = false
+
 [functions.partner-cashfree-reconcile]
 verify_jwt = false
 

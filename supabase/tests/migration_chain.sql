@@ -88,6 +88,7 @@ $$;
 \ir ../migrations/202612160022_partner_cashfree_payouts.sql
 \ir ../migrations/202612160023_partner_price_integrity.sql
 \ir ../migrations/202612160024_partner_material_change_review.sql
+\ir ../migrations/202612160025_partner_push_outbox.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -174,6 +175,9 @@ begin
   update public.worker_profiles set "isOnline" = true where id = worker;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
   values ('job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
+  if not exists (select 1 from public.partner_push_outbox where "eventTable" = 'jobs' and "recordId" = 'job') then
+    raise exception 'Job push was not queued';
+  end if;
   begin
     update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'job';
     raise exception 'Expired availability allowed acceptance';
@@ -400,4 +404,21 @@ begin
 end;
 $$;
 reset role;
+do $$
+declare item public.partner_push_outbox%rowtype;
+begin
+  select * into item from public.partner_claim_push() limit 1;
+  if item.id is null or item."leaseId" is null or item.attempts <> 1 then
+    raise exception 'Push claim failed';
+  end if;
+  if public.partner_finish_push(item.id, gen_random_uuid(), true) then
+    raise exception 'Invalid lease accepted';
+  end if;
+  if not public.partner_finish_push(item.id, item."leaseId", false) then
+    raise exception 'Push retry could not be scheduled';
+  end if;
+  if not exists (select 1 from public.partner_push_outbox where id = item.id and "availableAt" > now()
+    and "leaseId" is null and "completedAt" is null) then raise exception 'Push retry missing'; end if;
+end;
+$$;
 rollback;
