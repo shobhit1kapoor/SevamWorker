@@ -82,6 +82,7 @@ import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -374,6 +375,10 @@ private fun PartnerAdminReviewScreen(
     var rejectionReason by remember { mutableStateOf("") }
     var closure by remember { mutableStateOf<AdminClosureRequest?>(null) }
     var closureReason by remember { mutableStateOf("") }
+    var settlement by remember { mutableStateOf<AdminSettlement?>(null) }
+    var provider by remember { mutableStateOf("") }
+    var reference by remember { mutableStateOf("") }
+    var verified by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
@@ -392,6 +397,16 @@ private fun PartnerAdminReviewScreen(
             Text("Support", fontWeight = FontWeight.SemiBold)
             TextButton(onClick = viewModel::loadAdminSupport) { Text("Refresh") }
             TextButton(onClick = viewModel::loadAdminClosures) { Text("Closure queue") }
+            TextButton(onClick = viewModel::loadAdminSettlements) { Text("Settlements") }
+        }
+        if (state.adminSettlements.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(state.adminSettlements, key = { it.jobId }) { row ->
+                    OutlinedButton(onClick = {
+                        settlement = row; provider = ""; reference = ""; verified = false
+                    }) { Text("${row.jobId} · ₹${row.amount}") }
+                }
+            }
         }
         if (state.adminClosures.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -441,6 +456,28 @@ private fun PartnerAdminReviewScreen(
         }
     }
 
+    settlement?.let { row ->
+        AlertDialog(
+            onDismissRequest = { settlement = null },
+            title = { Text("Record settlement") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Job ${row.jobId}: ₹${row.amount}")
+                    OutlinedTextField(provider, { provider = it.take(80) }, label = { Text("Provider") })
+                    OutlinedTextField(reference, { reference = it.take(200) }, label = { Text("Transfer reference") })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(verified, { verified = it })
+                        Text("I verified the successful transfer and amount.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.recordSettlement(row, provider, reference); settlement = null },
+                    enabled = verified && provider.isNotBlank() && reference.isNotBlank() && !state.isProfileSaving) { Text("Record") }
+            },
+            dismissButton = { TextButton(onClick = { settlement = null }) { Text("Cancel") } },
+        )
+    }
     closure?.let { request ->
         AlertDialog(
             onDismissRequest = { closure = null },

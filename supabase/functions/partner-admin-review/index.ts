@@ -13,6 +13,24 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "settlements") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method === "GET") {
+        const pending = await db.rpc("partner_pending_settlements");
+        if (pending.error) throw pending.error;
+        return json({ earnings: pending.data ?? [] });
+      }
+      const body = await readJson(request);
+      if (body.verified !== true || typeof body.amount !== "number" || !Number.isFinite(body.amount)) {
+        return error("Verified amount required", 422);
+      }
+      const result = await db.rpc("partner_admin_record_settlement", {
+        p_admin: user.id, p_job: String(body.jobId ?? ""), p_provider: String(body.provider ?? ""),
+        p_reference: String(body.reference ?? ""), p_amount: body.amount,
+      });
+      if (result.error) return error("Could not record settlement", 422);
+      return json({ ok: true });
+    }
     if (action === "closures") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {

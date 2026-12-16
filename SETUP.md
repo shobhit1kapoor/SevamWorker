@@ -96,6 +96,8 @@ Apply `202612160014_partner_account_closure.sql` before deploying `partner-profi
 
 Apply `202612160015_partner_closure_review.sql` before deploying `partner-admin-review`. Super admins can view closure requests and record a review outcome. Recording a review does not erase data; complete the approved retention and identity procedure first.
 
+Apply `202612160016_settlement_review_audit.sql` before deploying the updated admin function. Super admins can record externally verified transfers from the settlement queue; the app does not initiate transfers or verify provider receipts automatically.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

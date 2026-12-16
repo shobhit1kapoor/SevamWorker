@@ -18,6 +18,7 @@ import com.sevam.customer.SupportMessage
 import com.sevam.customer.SupportThread
 import com.sevam.customer.AdminSupportTicket
 import com.sevam.customer.AdminClosureRequest
+import com.sevam.customer.AdminSettlement
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -54,6 +55,8 @@ interface PartnerRepository {
     suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
     suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
+    suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
+    suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean = true
     suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
     suspend fun fetchAdminThread(id: String): SupportThread?
     suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread?
@@ -527,6 +530,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
     override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
+    override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
+    override suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String) =
+        apiClient.recordSettlement(job, provider, reference)
     override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
     override suspend fun updateClosure(cancel: Boolean): String? = apiClient.updateClosure(cancel)
     override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
@@ -849,6 +855,21 @@ class PartnerApiClient @Inject constructor(
         if (requestJson("POST", "partner-support", JSONObject().put("ticketId", id).put("reply", reply)) == null) return null
         return getSupportThread(id)
     }
+
+    suspend fun getAdminSettlements(): List<AdminSettlement>? {
+        val rows = getJson("partner-admin-review?action=settlements")?.optJSONArray("earnings") ?: return null
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                add(AdminSettlement(row.optString("jobId"), row.optString("workerId"), row.optDouble("workerAmount")))
+            }
+        }
+    }
+
+    suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=settlements", JSONObject().put("jobId", job.jobId)
+            .put("amount", job.amount).put("provider", provider).put("reference", reference).put("verified", true))
+            ?.optBoolean("ok") == true
 
     suspend fun getAdminClosures(): List<AdminClosureRequest>? {
         val rows = getJson("partner-admin-review?action=closures")?.optJSONArray("closures") ?: return null

@@ -135,6 +135,7 @@ data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String)
+data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double)
 
 data class PartnerJob(
     val id: String,
@@ -230,6 +231,7 @@ data class SevamPartnerUiState(
     val supportThreadLoading: Boolean = false,
     val adminTickets: List<AdminSupportTicket> = emptyList(),
     val adminClosures: List<AdminClosureRequest> = emptyList(),
+    val adminSettlements: List<AdminSettlement> = emptyList(),
     val adminTicketId: String? = null,
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
@@ -887,6 +889,28 @@ class SevamAppViewModel @Inject constructor(
                 adminClosures = closures ?: it.adminClosures,
                 authErrorMessage = if (closures == null) "Couldn't load closure requests. Super admin access is required." else null,
             ) }
+        }
+    }
+
+    fun loadAdminSettlements() {
+        if (!_uiState.value.isAdmin) return
+        viewModelScope.launch {
+            val rows = repository.fetchAdminSettlements()
+            _uiState.update { if (!it.isAdmin) it else it.copy(adminSettlements = rows ?: it.adminSettlements,
+                authErrorMessage = if (rows == null) "Couldn't load settlements. Super admin access is required." else null) }
+        }
+    }
+
+    fun recordSettlement(job: AdminSettlement, provider: String, reference: String) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || provider.trim().length !in 1..80 ||
+            reference.trim().length !in 1..200) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.recordSettlement(job, provider.trim(), reference.trim())
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                adminSettlements = if (saved) it.adminSettlements.filterNot { row -> row.jobId == job.jobId } else it.adminSettlements,
+                authErrorMessage = if (saved) null else "Couldn't record settlement. Check the amount and reference.",
+                uiMessage = if (saved) "Verified settlement recorded." else null) }
         }
     }
 

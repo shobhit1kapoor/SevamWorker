@@ -79,6 +79,7 @@ $$;
 \ir ../migrations/202612160013_partner_settlement_reconciliation.sql
 \ir ../migrations/202612160014_partner_account_closure.sql
 \ir ../migrations/202612160015_partner_closure_review.sql
+\ir ../migrations/202612160016_settlement_review_audit.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -223,6 +224,14 @@ begin
   insert into public.partner_admins ("userId", role)
   values ('00000000-0000-0000-0000-000000000003', 'SUPER_ADMIN')
   on conflict ("userId") do update set role = 'SUPER_ADMIN';
+  if exists (select 1 from public.partner_pending_settlements() where "jobId" = 'job') then
+    raise exception 'Paid job appears in settlement queue';
+  end if;
+  perform public.partner_admin_record_settlement('00000000-0000-0000-0000-000000000003', 'job', 'test', 'ref', 400);
+  if not exists (select 1 from public.partner_settlements where "jobId" = 'job'
+    and "verifiedBy" = '00000000-0000-0000-0000-000000000003') then
+    raise exception 'Settlement reviewer missing';
+  end if;
   perform public.partner_review_closure('00000000-0000-0000-0000-000000000003', worker, 'Retention review completed');
   if not exists (select 1 from public.partner_closure_reviews where "workerId" = worker) then
     raise exception 'Closure review audit missing';
