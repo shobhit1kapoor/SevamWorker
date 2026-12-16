@@ -302,7 +302,7 @@ fun SevamNavGraph(
             composable(LOADING_ROUTE) {
                 PartnerSessionLoadingScreen(
                     state = state,
-                    onRetry = viewModel::refreshPartnerData,
+                    onRetry = viewModel::retryAccountLoading,
                     onSignOut = viewModel::logout,
                 )
             }

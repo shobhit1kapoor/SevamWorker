@@ -63,6 +63,25 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun storedSessionLoadsPartnerDataBeforeLeavingLoadingState() = runTest {
+        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
+        var refreshes = 0
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
+                refreshes++
+                return current.copy(hasLoadedPartnerData = true)
+            }
+        }
+        val viewModel = SevamAppViewModel(repository, PartnerAuthClient(tokens, mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        assertThat(viewModel.uiState.value.sessionRestorePending).isTrue()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoggedIn).isTrue()
+        assertThat(viewModel.uiState.value.sessionRestorePending).isFalse()
+        assertThat(viewModel.uiState.value.hasLoadedPartnerData).isTrue()
+        assertThat(refreshes).isEqualTo(1)
+    }
+
+    @Test
     fun requestPollingDoesNotCallBackendForDemoOrOfflineWorkers() = runTest {
         val delegate = MockPartnerRepository()
         var calls = 0

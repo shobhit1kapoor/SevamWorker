@@ -183,6 +183,7 @@ data class SevamPartnerUiState(
     val adminRejectionReason: String = "",
     val isAdminReviewLoading: Boolean = false,
     val isRefreshingPartnerData: Boolean = false,
+    val sessionRestorePending: Boolean = false,
     val isLoggingOut: Boolean = false,
     val phoneNumber: String = "",
     val otp: String = "",
@@ -255,11 +256,31 @@ class SevamAppViewModel @Inject constructor(
     )
 
     init {
+        if (authClient.hasStoredSession()) {
+            _uiState.update { it.copy(isLoggedIn = true, isDebugSession = false, sessionRestorePending = true) }
+            restoreStoredSession()
+        }
+    }
+
+    fun retryAccountLoading() {
+        if (_uiState.value.sessionRestorePending) restoreStoredSession() else refreshPartnerData()
+    }
+
+    private fun restoreStoredSession() {
+        if (_uiState.value.isRefreshingPartnerData || _uiState.value.isLoggingOut) return
+        _uiState.update { it.copy(isRefreshingPartnerData = true, authErrorMessage = null) }
+        val generation = sessionGeneration
         viewModelScope.launch {
-            if (authClient.restoreSession()) {
-                _uiState.update { it.copy(isLoggedIn = true, isDebugSession = false, authErrorMessage = null) }
+            val restored = authClient.restoreSession()
+            if (generation != sessionGeneration) return@launch
+            if (restored) {
+                _uiState.update { it.copy(isRefreshingPartnerData = false, sessionRestorePending = false) }
                 viewModelScope.launch { pushTokenRegistrar.registerCurrentToken() }
                 refreshPartnerData()
+            } else if (authClient.hasStoredSession()) {
+                _uiState.update { it.copy(isRefreshingPartnerData = false, authErrorMessage = "Couldn't restore your session. Check your connection and retry.") }
+            } else {
+                _uiState.value = repository.initialState().copy(authErrorMessage = "Your session expired. Sign in again.")
             }
         }
     }
