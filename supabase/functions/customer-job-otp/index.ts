@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, readJson, requireUser, serviceClient } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, json, readJson, requireUser, serviceClient, verifiedE164Phone } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -12,8 +12,8 @@ Deno.serve(async (request) => {
     const otpKind = String(body.kind ?? "").toUpperCase();
     if (!jobId || !["START", "COMPLETION"].includes(otpKind)) return error("A job and valid OTP kind are required", 400);
 
-    const phone = String(user.phone ?? "");
-    if (!/^\+[1-9]\d{7,14}$/.test(phone)) return error("A verified customer phone number is required", 422);
+    const phone = verifiedE164Phone(user.phone);
+    if (!phone || !user.phone_confirmed_at) return error("A verified customer phone number is required", 422);
     const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
     const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
     const messagingServiceSid = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID");

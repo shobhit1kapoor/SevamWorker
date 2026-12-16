@@ -55,6 +55,12 @@ export async function requireUser(request: Request) {
 
 export class AuthError extends Error {}
 
+export function verifiedE164Phone(value: unknown): string | null {
+  const phone = String(value ?? "").trim();
+  if (!/^\+?[1-9]\d{7,14}$/.test(phone)) return null;
+  return phone.startsWith("+") ? phone : `+${phone}`;
+}
+
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
   const text = await request.text();
   return text ? JSON.parse(text) : {};
@@ -73,8 +79,9 @@ export async function ensurePartnerProfile(db: SupabaseClient, user: { id: strin
 
 export async function partnerContext(request: Request) {
   const user = await requireUser(request);
+  if (!user.phone_confirmed_at || !verifiedE164Phone(user.phone)) throw new AuthError("Verified phone authentication required");
   const db = serviceClient();
-  const { sevamUser, worker } = await ensurePartnerProfile(db, user);
+  const { sevamUser, worker } = await ensurePartnerProfile(db, { ...user, phone: verifiedE164Phone(user.phone) });
   return { db, user, sevamUser, worker };
 }
 

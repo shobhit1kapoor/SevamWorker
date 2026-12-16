@@ -29,6 +29,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(denied.status === 401, `Anonymous profile should be denied (${denied.status})`);
   const profile = await call("/functions/v1/partner-profile", anon, token);
   assert(profile.status === 200 && profile.data?.partner?.id, `Profile bootstrap failed (${profile.status})`);
+  assert(profile.data?.user?.phone === phone, "Verified phone was not normalized to E.164");
   const online = await call("/functions/v1/partner-profile", anon, token, "POST", { isOnline: true });
   assert(online.status === 403, `Unapproved worker went online (${online.status})`);
   const admin = await call("/functions/v1/partner-admin-review", anon, token);

@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson, verifiedE164Phone } from "../_shared/partner.ts";
 import { partnerCatalog, validPartnerSkills } from "../_shared/partner_catalog.ts";
 
 Deno.serve(async (request) => {
@@ -78,7 +78,7 @@ Deno.serve(async (request) => {
       const body = await readJson(request);
       const now = new Date().toISOString();
       const name = String(body.name ?? sevamUser.name ?? "");
-      const phone = String(user.phone ?? sevamUser.phone ?? "");
+      const phone = verifiedE164Phone(user.phone) ?? "";
       const profile = body.profile as Record<string, unknown> | undefined;
       const kyc = body.kyc as Record<string, unknown> | undefined;
       const workSetup = body.workSetup as Record<string, unknown> | undefined;

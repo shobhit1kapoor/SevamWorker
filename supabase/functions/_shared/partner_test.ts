@@ -1,5 +1,6 @@
 import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "./partner_push.ts";
+import { verifiedE164Phone } from "./partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 
 Deno.test("bounded uploads reject declared and streamed oversized bodies", async () => {
@@ -152,4 +153,11 @@ Deno.test("inbox push respects current preferences and defaults to no promotions
   if (wantsInboxPush("settlement:1", { earnings: false })) throw new Error("Earnings opt-out ignored");
   if (!wantsInboxPush("announcement:1", { promotions: true })) throw new Error("Promotion opt-in ignored");
   if (wantsInboxPush("unknown:1", { accountUpdates: true })) throw new Error("Unknown event allowed");
+});
+Deno.test("verified Auth phone formatting accepts Supabase's digit-only representation", () => {
+  if (verifiedE164Phone("919800000001") !== "+919800000001") throw new Error("Missing prefix");
+  if (verifiedE164Phone("+919800000001") !== "+919800000001") throw new Error("Duplicate prefix");
+  for (const invalid of [null, "09800", "91 9800000001", "+0123456789"]) {
+    if (verifiedE164Phone(invalid) !== null) throw new Error("Invalid phone accepted");
+  }
 });
