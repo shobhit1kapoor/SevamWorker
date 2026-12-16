@@ -4,6 +4,7 @@ import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_
 Deno.serve(async (request) => {
   const options = handleOptions(request);
   if (options) return options;
+  if (request.method !== "GET") return error("Method not allowed", 405);
 
   try {
     const rawOffset = new URL(request.url).searchParams.get("completedOffset") ?? "0";
@@ -22,7 +23,7 @@ Deno.serve(async (request) => {
 
     let requestBuilder = db
       .from("jobs")
-      .select("*, customer:users!jobs_customerId_fkey(*)")
+      .select("*")
       .is("workerId", null)
       .eq("status", "PENDING")
       .order("createdAt", { ascending: false })
@@ -37,14 +38,14 @@ Deno.serve(async (request) => {
 
     const assignedQuery = await db
       .from("jobs")
-      .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
+      .select("*, customer:users!jobs_customerId_fkey(name,phone), assignment:booking_assignments(*)")
       .eq("workerId", worker.id)
       .in("status", ["ACCEPTED", "IN_PROGRESS"])
       .order("createdAt", { ascending: false })
       .limit(50);
 
     const completedQuery = await db.from("jobs")
-      .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
+      .select("*, assignment:booking_assignments(*)")
       .eq("workerId", worker.id).eq("status", "COMPLETED")
       .order("completedAt", { ascending: false, nullsFirst: false })
       .order("id", { ascending: false })
@@ -62,7 +63,7 @@ Deno.serve(async (request) => {
         jobCity: job.city,
         jobArea: job.area,
       }, job.type, job.serviceName))
-      .map((job) => jobDto(job, job.customer, null)) : [];
+      .map((job) => jobDto(job)) : [];
 
     const active: unknown[] = [];
     const completed: unknown[] = [];
@@ -77,7 +78,7 @@ Deno.serve(async (request) => {
     const completedRows = completedQuery.data ?? [];
     for (const job of completedRows.slice(0, 50)) {
       const assignment = workerAssignment(job.assignment, worker.id);
-      completed.push(jobDto(job, job.customer, assignment));
+      completed.push(jobDto(job, null, assignment));
     }
     return json({ requests, active, upcoming: [], completed,
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
