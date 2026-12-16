@@ -1480,8 +1480,19 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
                 CompletedJobsFilter(selected = range, onSelect = { range = it })
             }
         }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EarningsFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = state.selectedEarningsFilter == filter,
+                        onClick = { viewModel.selectEarningsFilter(filter) },
+                        label = { Text(filter.displayName()) },
+                    )
+                }
+            }
+        }
         if (visibleJobs.isEmpty()) {
-            item { EmptyCard("No completed jobs for ${range.label.lowercase()}.") }
+            item { EmptyCard("No matching earnings for ${range.label.lowercase()}.") }
         } else {
             items(visibleJobs) { job ->
                 EarningHistoryCard(job)
@@ -3192,7 +3203,7 @@ private fun EarningsFilter.displayName(): String {
     return when (this) {
         EarningsFilter.ALL -> "All"
         EarningsFilter.PAID -> "Paid"
-        EarningsFilter.PENDING -> "Pending"
+        EarningsFilter.PENDING -> "Not settled"
     }
 }
 

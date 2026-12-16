@@ -2,7 +2,7 @@
 
 Sevam Partner is the worker-facing Android app for Sevam service professionals such as plumbers, electricians, labourers, house helpers, home cooks, and grooming workers. A restricted in-app admin route supports reviewing partner applications.
 
-This repository contains a native Kotlin/Compose partner app and a Supabase integration that still requires deployment and staging verification. The debug/demo experience is usable, and authenticated private KYC upload, profile/service editing, notification preference persistence, owner-scoped FCM registration, a new-job push webhook, worker-owned support tickets, secure customer OTP issuance, atomic job transitions, job-based earnings summaries, and an audited admin review flow are implemented. This is not yet production-ready: migrations and Edge Functions have not been deployed or verified against a staging project, and bank-transfer payout setup, payout ledger reconciliation, remaining category photos, and push events beyond new job requests are incomplete.
+This repository contains a native Kotlin/Compose partner app and a Supabase integration that still requires deployment and staging verification. It includes private KYC upload, profile/service editing, notification preferences, FCM registration and push webhooks, worker-owned support threads, customer OTP issuance, atomic job transitions, earnings and settlement ledgers, audited admin review, and opt-in Cashfree UPI payouts. Live provider delivery and reconciliation require staging verification. Bank transfers are not implemented.
 
 ## Current Scope
 
@@ -25,7 +25,7 @@ This repository contains a native Kotlin/Compose partner app and a Supabase inte
 
 ## Production Readiness
 
-Do not onboard real workers until the database migrations and Edge Functions are deployed and tested. Bank-transfer payout onboarding, customer-app integration with OTP issuance, payout ledger reconciliation, push delivery configuration and non-job push event sources, and remaining category photos still need external setup or implementation. See `SETUP.md` for required steps.
+Do not onboard real workers until the database migrations and Edge Functions are deployed and tested. Configure SMS, Firebase, customer-app OTP integration, and the payout provider in staging; verify rights to category artwork and complete security and retention reviews. See `SETUP.md` for required steps.
 
 ## Build
 

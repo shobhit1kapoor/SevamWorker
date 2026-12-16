@@ -461,6 +461,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
             ),
             PartnerJob(
                 id = "JOB-7719",
+                settlementStatus = "Recorded paid",
                 serviceName = "Bathroom Tap Repair",
                 customerName = "Amit Sharma",
                 customerArea = "Sector 45, Gurugram",
@@ -474,6 +475,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
             ),
             PartnerJob(
                 id = "JOB-7720",
+                settlementStatus = "Not settled",
                 serviceName = "Drain Cleaning",
                 customerName = "Neha Batra",
                 customerArea = "Sector 14, Gurugram",
@@ -487,6 +489,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
             ),
             PartnerJob(
                 id = "JOB-7721",
+                settlementStatus = "Recorded paid",
                 serviceName = "Bathroom Fitting",
                 customerName = "Pooja Malik",
                 customerArea = "Sector 56, Gurugram",
@@ -500,6 +503,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
             ),
             PartnerJob(
                 id = "JOB-7722",
+                settlementStatus = "Not settled",
                 serviceName = "Pipe Leakage Fix",
                 customerName = "Rohan Mehta",
                 customerArea = "Sector 31, Gurugram",
@@ -513,6 +517,7 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
             ),
             PartnerJob(
                 id = "JOB-7723",
+                settlementStatus = "Recorded paid",
                 serviceName = "Tap Mixer Replacement",
                 customerName = "Karan Grover",
                 customerArea = "Sector 21, Gurugram",

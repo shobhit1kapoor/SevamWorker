@@ -643,22 +643,15 @@ class PartnerInteractionStateTest {
     @Test
     fun earningsFiltersReturnExpectedJobs() {
         val viewModel = createViewModel()
-        val jobs = viewModel.uiState.value.jobs
-
-        viewModel.selectEarningsFilter(EarningsFilter.ALL)
-        assertThat(viewModel.earningJobs()).hasSize(jobs.size)
-
-        viewModel.selectEarningsFilter(EarningsFilter.PAID)
-        assertThat(viewModel.earningJobs().map { it.status }).containsExactly(
-            JobStatus.COMPLETED,
-            JobStatus.COMPLETED,
-            JobStatus.COMPLETED,
-            JobStatus.COMPLETED,
-            JobStatus.COMPLETED,
-        )
-
-        viewModel.selectEarningsFilter(EarningsFilter.PENDING)
-        assertThat(viewModel.earningJobs().map { it.status }).containsExactly(JobStatus.STARTED)
+        val completed = viewModel.uiState.value.jobs.first { it.status == JobStatus.COMPLETED }
+        val active = viewModel.uiState.value.jobs.first { it.status == JobStatus.STARTED }
+        val paid = completed.copy(id = "paid", settlementStatus = "Recorded paid")
+        val unsettled = completed.copy(id = "unsettled", settlementStatus = "Not settled")
+        val review = completed.copy(id = "review", settlementStatus = "Reconciliation required")
+        val jobs = listOf(paid, unsettled, review, active)
+        assertThat(filterEarningJobs(jobs, EarningsFilter.ALL)).containsExactly(paid, unsettled, review)
+        assertThat(filterEarningJobs(jobs, EarningsFilter.PAID)).containsExactly(paid)
+        assertThat(filterEarningJobs(jobs, EarningsFilter.PENDING)).containsExactly(unsettled)
     }
 
     @Test

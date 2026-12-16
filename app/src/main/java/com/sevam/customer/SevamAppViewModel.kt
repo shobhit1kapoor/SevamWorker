@@ -1311,10 +1311,11 @@ internal fun normalizePartnerPhoneNumber(value: String): String {
 }
 
 fun filterEarningJobs(jobs: List<PartnerJob>, filter: EarningsFilter): List<PartnerJob> {
+    val completed = jobs.filter { it.status == JobStatus.COMPLETED }
     return when (filter) {
-        EarningsFilter.ALL -> jobs
-        EarningsFilter.PAID -> jobs.filter { it.status == JobStatus.COMPLETED }
-        EarningsFilter.PENDING -> jobs.filter { it.status != JobStatus.COMPLETED }
+        EarningsFilter.ALL -> completed
+        EarningsFilter.PAID -> completed.filter { it.settlementStatus == "Recorded paid" }
+        EarningsFilter.PENDING -> completed.filter { it.settlementStatus == "Not settled" }
     }
 }
 
