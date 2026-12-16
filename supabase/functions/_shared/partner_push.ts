@@ -98,7 +98,7 @@ export function wantsInboxPush(eventKey: string, preferences: unknown): boolean 
   const key = eventKey.split(":", 1)[0];
   const preference: Record<string, string> = {
     review: "accountUpdates", support: "accountUpdates", progress: "jobUpdates",
-    completed: "earnings", settlement: "earnings", announcement: "promotions",
+    completed: "earnings", settlement: "earnings", release: "jobUpdates", announcement: "promotions",
   };
   const setting = preference[key];
   if (!setting) return false;

@@ -16,6 +16,12 @@ Deno.test("job payout display uses the booked price in every state", () => {
   }
 });
 
+Deno.test("cancellation notifications follow job update preferences", () => {
+  if (!wantsInboxPush("release:123", {}) || wantsInboxPush("release:123", { jobUpdates: false })) {
+    throw new Error("Cancellation notification preference ignored");
+  }
+});
+
 Deno.test("additional services match only their own category", () => {
   const worker = { primaryCategory: "Plumber", city: "Pune", area: "Central", jobCity: "Pune", jobArea: "Central",
     workPreferences: { selectedSkills: ["Tap repair"], additionalServices: { Electrician: ["Wiring"] } } };
