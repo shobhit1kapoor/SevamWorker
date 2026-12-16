@@ -13,6 +13,17 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "purge") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method !== "POST") return error("Method not allowed", 405);
+      const body = await readJson(request);
+      if (body.confirm !== true) return error("Confirmation required", 422);
+      const result = await db.rpc("partner_purge_closed_worker", {
+        p_admin: user.id, p_worker: String(body.workerId ?? ""), p_confirm: true,
+      });
+      if (result.error) return error("Purge requires a reviewed closure and no active jobs or unsettled earnings", 409);
+      return json({ ok: true });
+    }
     if (action === "settlements") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {
@@ -35,7 +46,7 @@ Deno.serve(async (request) => {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {
         const queue = await db.from("partner_closure_requests").select("workerId,status,requestedAt")
-          .eq("status", "REQUESTED").order("requestedAt").limit(100);
+          .in("status", ["REQUESTED", "REVIEWED"]).is("purgedAt", null).order("requestedAt").limit(100);
         if (queue.error) throw queue.error;
         const ids = (queue.data ?? []).map((row) => row.workerId);
         const workers = ids.length ? await db.from("worker_profiles").select("id,userId").in("id", ids) : { data: [], error: null };

@@ -55,6 +55,7 @@ interface PartnerRepository {
     suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
     suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
+    suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean = true
     suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
@@ -530,6 +531,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
     override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
+    override suspend fun purgeClosure(workerId: String) = apiClient.purgeClosure(workerId)
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
     override suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String) =
         apiClient.recordSettlement(job, provider, reference)
@@ -876,10 +878,14 @@ class PartnerApiClient @Inject constructor(
         return buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
-                add(AdminClosureRequest(row.optString("workerId"), row.optString("name"), row.optString("requestedAt")))
+                add(AdminClosureRequest(row.optString("workerId"), row.optString("name"), row.optString("requestedAt"), row.optString("status")))
             }
         }
     }
+
+    suspend fun purgeClosure(workerId: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=purge", JSONObject().put("workerId", workerId).put("confirm", true))
+            ?.optBoolean("ok") == true
 
     suspend fun reviewClosure(workerId: String, reason: String): Boolean =
         requestJson("POST", "partner-admin-review?action=closures", JSONObject().put("workerId", workerId).put("reason", reason))

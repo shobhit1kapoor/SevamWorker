@@ -100,6 +100,8 @@ Apply `202612160016_settlement_review_audit.sql` before deploying the updated ad
 
 Apply `202612160017_kyc_retention_cleanup.sql` and deploy `partner-kyc-cleanup`. Schedule authenticated POST calls from a trusted server using the service-role credential to drain obsolete private KYC files. Never expose that credential to Android. This only removes replaced or deleted documents; retention of current documents needs a separate approved policy.
 
+Apply `202612160018_partner_privacy_purge.sql` before deploying updated profile, KYC and admin functions. Super admins can explicitly purge partner-only KYC, payout and service data after closure review and retention checks. Active jobs and unsettled ledger entries block purge. Shared customer/auth identity and financial records are retained. Run the KYC cleanup job to remove queued private files; additional legal retention and shared-account erasure procedures remain operator responsibilities.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

@@ -7,6 +7,12 @@ Deno.serve(async (request) => {
 
   try {
     const { db, user, sevamUser, worker } = await partnerContext(request);
+    if (request.method === "PUT" || request.method === "POST") {
+      const closure = await db.from("partner_closure_requests").select("status").eq("workerId", worker.id).maybeSingle();
+      if (closure.error) throw closure.error;
+      if (closure.data && ["REQUESTED", "REVIEWED"].includes(closure.data.status) &&
+        new URL(request.url).searchParams.get("action") !== "closure") return error("Account closure is pending", 409);
+    }
 
     if (request.method === "POST" && new URL(request.url).searchParams.get("action") === "closure") {
       const body = await readJson(request);

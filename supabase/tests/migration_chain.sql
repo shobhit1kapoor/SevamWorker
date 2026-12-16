@@ -81,6 +81,7 @@ $$;
 \ir ../migrations/202612160015_partner_closure_review.sql
 \ir ../migrations/202612160016_settlement_review_audit.sql
 \ir ../migrations/202612160017_kyc_retention_cleanup.sql
+\ir ../migrations/202612160018_partner_privacy_purge.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -242,6 +243,19 @@ begin
   perform public.partner_review_closure('00000000-0000-0000-0000-000000000003', worker, 'Retention review completed');
   if not exists (select 1 from public.partner_closure_reviews where "workerId" = worker) then
     raise exception 'Closure review audit missing';
+  end if;
+  begin
+    perform public.partner_purge_closed_worker('00000000-0000-0000-0000-000000000003', worker, false);
+    raise exception 'Unconfirmed purge accepted';
+  exception when others then
+    if sqlerrm <> 'Super admin confirmation required' then raise; end if;
+  end;
+  perform public.partner_purge_closed_worker('00000000-0000-0000-0000-000000000003', worker, true);
+  if exists (select 1 from public.worker_kyc_documents where "workerId" = worker)
+    or exists (select 1 from public.worker_payout_accounts where "workerId" = worker)
+    or not exists (select 1 from public.users where id = '00000000-0000-0000-0000-000000000001')
+    or not exists (select 1 from public.partner_settlements where "jobId" = 'job') then
+    raise exception 'Purge failed to preserve identity or financial records';
   end if;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';

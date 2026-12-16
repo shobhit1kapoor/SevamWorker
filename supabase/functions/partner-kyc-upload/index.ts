@@ -15,6 +15,9 @@ Deno.serve(async (request) => {
 
   try {
     const { db, worker } = await partnerContext(request);
+    const closure = await db.from("partner_closure_requests").select("status").eq("workerId", worker.id).maybeSingle();
+    if (closure.error) throw closure.error;
+    if (closure.data && ["REQUESTED", "REVIEWED"].includes(closure.data.status)) return error("Account closure is pending", 409);
     if (["UNDER_REVIEW", "APPROVED"].includes(String(worker.approvalStatus))) {
       return error("Documents cannot be replaced while your application is under review or approved", 409);
     }

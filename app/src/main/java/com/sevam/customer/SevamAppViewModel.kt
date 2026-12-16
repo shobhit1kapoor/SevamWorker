@@ -134,7 +134,7 @@ data class PartnerNotification(
 data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
-data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String)
+data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
 data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double)
 
 data class PartnerJob(
@@ -924,6 +924,18 @@ class SevamAppViewModel @Inject constructor(
                 authErrorMessage = if (saved) null else "Couldn't review closure request.",
                 uiMessage = if (saved) "Closure review recorded." else null,
             ) }
+        }
+    }
+
+    fun purgeClosure(workerId: String) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.purgeClosure(workerId)
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                adminClosures = if (saved) it.adminClosures.filterNot { row -> row.workerId == workerId } else it.adminClosures,
+                authErrorMessage = if (saved) null else "Purge blocked. Check review and unsettled jobs.",
+                uiMessage = if (saved) "Partner data purge recorded." else null) }
         }
     }
 

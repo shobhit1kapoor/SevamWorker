@@ -411,7 +411,9 @@ private fun PartnerAdminReviewScreen(
         if (state.adminClosures.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminClosures, key = { it.workerId }) { request ->
-                    OutlinedButton(onClick = { closureReason = ""; closure = request }) { Text(request.name) }
+                    OutlinedButton(onClick = { closureReason = ""; verified = false; closure = request }) {
+                        Text("${request.name} · ${request.status}")
+                    }
                 }
             }
         }
@@ -481,16 +483,28 @@ private fun PartnerAdminReviewScreen(
     closure?.let { request ->
         AlertDialog(
             onDismissRequest = { closure = null },
-            title = { Text("Review closure: ${request.name}") },
+            title = { Text(if (request.status == "REVIEWED") "Purge partner data" else "Review closure: ${request.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Record the outcome after completing the required retention and identity checks. This does not delete data.")
-                    OutlinedTextField(closureReason, { closureReason = it.take(1000) }, label = { Text("Review outcome") }, minLines = 3)
+                    if (request.status == "REVIEWED") {
+                        Text("This permanently removes partner KYC and payout details. Shared customer identity and financial records remain.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(verified, { verified = it })
+                            Text("Retention checks are complete.")
+                        }
+                    } else {
+                        Text("Record the outcome after completing the required retention and identity checks. This does not delete data.")
+                        OutlinedTextField(closureReason, { closureReason = it.take(1000) }, label = { Text("Review outcome") }, minLines = 3)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.reviewClosure(request.workerId, closureReason); closure = null },
-                    enabled = closureReason.trim().length >= 10 && !state.isProfileSaving) { Text("Record review") }
+                TextButton(onClick = {
+                    if (request.status == "REVIEWED") viewModel.purgeClosure(request.workerId)
+                    else viewModel.reviewClosure(request.workerId, closureReason)
+                    closure = null
+                }, enabled = (if (request.status == "REVIEWED") verified else closureReason.trim().length >= 10) &&
+                    !state.isProfileSaving) { Text(if (request.status == "REVIEWED") "Purge data" else "Record review") }
             },
             dismissButton = { TextButton(onClick = { closure = null }) { Text("Cancel") } },
         )
