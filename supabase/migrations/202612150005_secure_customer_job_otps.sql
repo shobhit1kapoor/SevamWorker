@@ -1,3 +1,5 @@
+set search_path = public, extensions, pg_temp;
+
 create table if not exists public.worker_job_otp_secrets (
   "jobId" text primary key references public.jobs(id) on delete cascade,
   "startOtpHash" text,
@@ -40,7 +42,7 @@ create or replace function public.partner_issue_customer_job_otp(
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_job public.jobs%rowtype;
@@ -132,7 +134,7 @@ create or replace function public.partner_worker_job_action(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_worker public.worker_profiles%rowtype;
@@ -238,3 +240,5 @@ $$;
 
 revoke all on function public.partner_worker_job_action(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.partner_worker_job_action(text, text, text, text) to service_role;
+
+reset search_path;

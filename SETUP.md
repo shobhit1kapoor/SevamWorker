@@ -72,6 +72,8 @@ Apply `202612160004_partner_support_threads.sql` and deploy both `partner-suppor
 
 Apply `202612160005_preserve_role_on_profile_save.sql` to prevent partner profile edits from changing an existing shared account's role. The disposable regression test is `supabase/tests/profile_role_preservation.sql`.
 
+Apply `202612160006_otp_extension_search_path.sql` so OTP hashing resolves pgcrypto when installed in Supabase's `extensions` schema. The disposable `supabase/tests/otp_extensions.sql` exercises issuance, invalid codes, start and completion with pgcrypto installed there.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
