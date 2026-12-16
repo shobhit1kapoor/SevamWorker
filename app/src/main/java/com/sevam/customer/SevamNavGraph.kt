@@ -160,6 +160,8 @@ fun SevamNavGraph(
     viewModel: SevamAppViewModel = hiltViewModel(),
     pendingJobId: String? = null,
     onJobNotificationHandled: () -> Unit = {},
+    pendingInbox: Boolean = false,
+    onInboxNotificationHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -199,6 +201,14 @@ fun SevamNavGraph(
                 navController.navigate(JOBS_ROUTE) { launchSingleTop = true }
             }
             onJobNotificationHandled()
+        }
+    }
+
+    LaunchedEffect(pendingInbox, currentRoute, state.isLoggedIn, state.onboardingStep) {
+        if (pendingInbox && state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && shouldShowShell) {
+            if (currentRoute != HOME_ROUTE) navController.navigate(HOME_ROUTE) { launchSingleTop = true }
+            viewModel.selectProfileAction("Notifications")
+            onInboxNotificationHandled()
         }
     }
 

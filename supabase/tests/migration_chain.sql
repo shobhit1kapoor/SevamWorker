@@ -82,6 +82,8 @@ $$;
 \ir ../migrations/202612160016_settlement_review_audit.sql
 \ir ../migrations/202612160017_kyc_retention_cleanup.sql
 \ir ../migrations/202612160018_partner_privacy_purge.sql
+\ir ../migrations/202612160019_partner_settlement_inbox.sql
+\ir ../migrations/202612160020_partner_support_inbox.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -99,6 +101,7 @@ declare
   worker text;
   other_worker text;
   result jsonb;
+  ticket_id uuid;
 begin
   insert into auth.users values ('00000000-0000-0000-0000-000000000003');
   insert into public.partner_admins ("userId") values ('00000000-0000-0000-0000-000000000003');
@@ -259,6 +262,15 @@ begin
   end if;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';
+  end if;
+  if (select count(*) from public.partner_inbox where "workerId" = worker and "eventKey" like 'settlement:%') <> 1 then
+    raise exception 'Settlement inbox event missing or duplicated';
+  end if;
+  insert into public.partner_support_tickets ("workerId", category, subject, description)
+    values (worker, 'GENERAL', 'Test support', 'Help') returning id into ticket_id;
+  perform public.partner_support_reply('00000000-0000-0000-0000-000000000003', ticket_id, 'Response', 'RESOLVED', true);
+  if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" like 'support:%') then
+    raise exception 'Support reply inbox event missing';
   end if;
   if exists (select 1 from public.partner_inbox where "workerId" = other_worker) then
     raise exception 'Inbox event sent to another worker';

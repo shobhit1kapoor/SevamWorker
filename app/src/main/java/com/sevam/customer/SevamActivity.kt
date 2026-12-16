@@ -34,10 +34,12 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class SevamActivity : ComponentActivity() {
     private var pendingJobId by mutableStateOf<String?>(null)
+    private var pendingInbox by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingJobId = if (savedInstanceState == null) notificationJobId(intent) else savedInstanceState.getString("pendingJobId")
+        pendingInbox = savedInstanceState?.getBoolean("pendingInbox") ?: isInboxNotification(intent)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.WHITE
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -46,7 +48,8 @@ class SevamActivity : ComponentActivity() {
         }
         setContent {
             SevamTheme(darkTheme = false) {
-                SevamNavGraph(pendingJobId = pendingJobId, onJobNotificationHandled = { pendingJobId = null })
+                SevamNavGraph(pendingJobId = pendingJobId, onJobNotificationHandled = { pendingJobId = null },
+                    pendingInbox = pendingInbox, onInboxNotificationHandled = { pendingInbox = false })
             }
         }
     }
@@ -59,12 +62,18 @@ class SevamActivity : ComponentActivity() {
 
     internal fun handleNotificationIntent(intent: Intent) {
         notificationJobId(intent)?.let { pendingJobId = it }
+        if (isInboxNotification(intent)) pendingInbox = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("pendingJobId", pendingJobId)
+        outState.putBoolean("pendingInbox", pendingInbox)
     }
+
+    private fun isInboxNotification(intent: Intent?): Boolean =
+        intent?.getStringExtra(PartnerFcmMessagingService.EXTRA_INBOX_ID) != null ||
+            intent?.getStringExtra("type") == "PARTNER_INBOX"
 
     private fun notificationJobId(intent: Intent?): String? {
         if (intent == null) return null

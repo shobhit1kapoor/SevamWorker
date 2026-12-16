@@ -20,9 +20,25 @@ Deno.serve(async (request) => {
   try {
     const event = await readJson(request);
     const record = event.record as Record<string, unknown> | undefined;
-    if (event.schema !== "public" || event.table !== "jobs" || event.type !== "INSERT" || !record) {
+    if (event.schema !== "public" || event.type !== "INSERT" || !record) {
       return json({ sent: 0, skipped: true });
     }
+    if (event.table === "partner_inbox") {
+      const db = serviceClient();
+      const inbox = await db.from("partner_inbox").select("id,workerId,title,body")
+        .eq("id", String(record.id ?? "")).maybeSingle();
+      if (inbox.error) throw inbox.error;
+      if (!inbox.data) return json({ sent: 0, skipped: true });
+      const devices = await db.from("partner_device_tokens").select("token").eq("workerId", inbox.data.workerId);
+      if (devices.error) throw devices.error;
+      if (!devices.data?.length) return json({ sent: 0 });
+      // Keep lock-screen content generic; the authenticated inbox holds the details.
+      return json(await sendNotifications(db, devices.data.map((row) => row.token), {
+        title: "Sevam account update", body: "Open Sevam Partner to view your latest update.",
+        data: { type: "PARTNER_INBOX", inboxId: inbox.data.id },
+      }));
+    }
+    if (event.table !== "jobs") return json({ sent: 0, skipped: true });
     if (String(record.status ?? "").toUpperCase() !== "PENDING" || record.workerId) {
       return json({ sent: 0, skipped: true });
     }
@@ -57,9 +73,23 @@ Deno.serve(async (request) => {
     if (devices.error) throw devices.error;
     if (!devices.data?.length) return json({ sent: 0 });
 
+    return json(await sendNotifications(db, devices.data.map((row) => row.token), {
+      title: "New job request", body: "A service request is available near you. Open Sevam Partner to review it.",
+      data: { type: "NEW_JOB_REQUEST", jobId: String(record.id ?? "") },
+    }));
+  } catch (cause) {
+    console.error("Partner push webhook failed", cause instanceof Error ? cause.message : "unknown error");
+    return error("Could not process partner job notifications", 500);
+  }
+});
+
+async function sendNotifications(
+  db: ReturnType<typeof serviceClient>, tokens: string[],
+  message: { title: string; body: string; data: Record<string, string> },
+) {
     const projectId = env("FCM_PROJECT_ID");
     const oauthToken = await createFcmAccessToken();
-    const result = await Promise.all(devices.data.map(async ({ token }: { token: string }) => {
+    const result = await Promise.all(tokens.map(async (token: string) => {
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
         method: "POST",
         headers: {
@@ -69,14 +99,8 @@ Deno.serve(async (request) => {
         body: JSON.stringify({
           message: {
             token,
-            notification: {
-              title: "New job request",
-              body: "A service request is available near you. Open Sevam Partner to review it.",
-            },
-            data: {
-              type: "NEW_JOB_REQUEST",
-              jobId: String(record.id ?? ""),
-            },
+            notification: { title: message.title, body: message.body },
+            data: message.data,
             android: {
               priority: "HIGH",
               notification: { channel_id: "sevam_partner_jobs" },
@@ -96,12 +120,8 @@ Deno.serve(async (request) => {
       const removed = await db.from("partner_device_tokens").delete().in("token", staleTokens);
       if (removed.error) throw removed.error;
     }
-    return json({ sent: result.filter((item) => item.sent).length, removed: staleTokens.length });
-  } catch (cause) {
-    console.error("Partner push webhook failed", cause instanceof Error ? cause.message : "unknown error");
-    return error("Could not process partner job notifications", 500);
-  }
-});
+    return { sent: result.filter((item) => item.sent).length, removed: staleTokens.length };
+}
 
 async function createFcmAccessToken(): Promise<string> {
   if (cachedAccessToken && Date.now() < accessTokenExpiresAt) return cachedAccessToken;

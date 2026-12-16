@@ -35,18 +35,20 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
             title = message.notification?.title ?: "New Sevam job",
             body = message.notification?.body ?: "A service request is available near you.",
             jobId = message.data["jobId"],
+            inboxId = message.data["inboxId"],
         )
     }
 
-    private fun showNotification(title: String, body: String, jobId: String?) {
+    private fun showNotification(title: String, body: String, jobId: String?, inboxId: String?) {
         ensureNotificationChannel()
         val intent = Intent(this, SevamActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             jobId?.let { putExtra(EXTRA_JOB_ID, it) }
+            inboxId?.let { putExtra(EXTRA_INBOX_ID, it) }
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            jobId?.hashCode() ?: 0,
+            (inboxId ?: jobId)?.hashCode() ?: 0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -61,7 +63,7 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
             .setContentIntent(pendingIntent)
             .build()
         try {
-            NotificationManagerCompat.from(this).notify(jobId?.hashCode() ?: System.currentTimeMillis().toInt(), notification)
+            NotificationManagerCompat.from(this).notify((inboxId ?: jobId)?.hashCode() ?: System.currentTimeMillis().toInt(), notification)
         } catch (_: SecurityException) {
             // Android 13+ can deny notification permission after the app is installed.
         }
@@ -82,5 +84,6 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
     companion object {
         const val CHANNEL_ID = "sevam_partner_jobs"
         const val EXTRA_JOB_ID = "sevam_job_id"
+        const val EXTRA_INBOX_ID = "sevam_inbox_id"
     }
 }
