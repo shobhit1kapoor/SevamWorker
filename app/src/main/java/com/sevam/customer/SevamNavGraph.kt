@@ -185,7 +185,6 @@ fun SevamNavGraph(
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
 
-    // Dialog windows inherit the activity's secure flag.
     val protectScreen = requiresPrivateScreen(currentRoute, state.profileEditor)
     DisposableEffect(context, protectScreen) {
         val window = context.findActivity()?.window
@@ -1709,6 +1708,9 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
     }
     AlertDialog(
         onDismissRequest = viewModel::closeProfileEditor,
+        properties = androidx.compose.ui.window.DialogProperties(
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
+        ),
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(
