@@ -116,6 +116,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1146,7 +1147,8 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
     val activeJob = state.jobs.firstOrNull { it.status != JobStatus.COMPLETED && it.status != JobStatus.REJECTED }
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .testTag("partnerHomeList"),
         contentPadding = PaddingValues(bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

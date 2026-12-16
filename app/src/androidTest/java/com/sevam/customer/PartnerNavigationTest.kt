@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
@@ -79,9 +80,9 @@ class PartnerNavigationTest {
     @Test
     fun homeViewJobOpensActiveJobs() {
         scrollToLoginAction("Home")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Plumbing"))
+        compose.onNodeWithTag("partnerHomeList").performScrollToNode(hasText("Plumbing"))
         compose.onNodeWithText("Plumbing").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("View Job"))
+        compose.onNodeWithTag("partnerHomeList").performScrollToNode(hasText("View Job"))
         compose.onNodeWithText("View Job").performClick()
         compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Customer completion OTP"))
@@ -91,7 +92,7 @@ class PartnerNavigationTest {
     @Test
     fun homeViewAllOpensJobRequests() {
         scrollToLoginAction("Home")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("View all"))
+        compose.onNodeWithTag("partnerHomeList").performScrollToNode(hasText("View all"))
         compose.onNodeWithText("View all").performClick()
         compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
         compose.onNodeWithText("New Job Requests").assertIsDisplayed()
