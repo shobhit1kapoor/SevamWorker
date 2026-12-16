@@ -91,6 +91,7 @@ $$;
 \ir ../migrations/202612160025_partner_push_outbox.sql
 \ir ../migrations/202612160026_payout_lock_order.sql
 \ir ../migrations/202612160027_normalize_review_services.sql
+\ir ../migrations/202612160028_require_full_service_phrase.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then

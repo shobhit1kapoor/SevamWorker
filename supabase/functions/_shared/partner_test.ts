@@ -120,6 +120,9 @@ Deno.test("job eligibility requires matching partner category and service area",
     jobArea: "Sector 45",
   };
   const workerWithServices = { ...worker, workPreferences: { selectedSkills: ["Tap repair", "Leak repair"] } };
+  if (isWorkerEligibleForJob(workerWithServices, "PLUMBING", "repair")) {
+    throw new Error("Generic job name matched a specific skill");
+  }
   if (!isWorkerEligibleForJob(workerWithServices, "PLUMBING", "Bathroom Tap Repair")) {
     throw new Error("Eligible plumbing service was excluded");
   }

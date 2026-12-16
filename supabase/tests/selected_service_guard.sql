@@ -14,6 +14,7 @@ create table public.jobs (
   id text primary key, status text, "workerId" text, type text, city text, area text, "serviceName" text
 );
 \ir ../migrations/202612150015_require_selected_job_service.sql
+\ir ../migrations/202612160028_require_full_service_phrase.sql
 create trigger eligibility before update of status, "workerId" on public.jobs
 for each row execute function public.partner_guard_job_accept_eligibility();
 insert into public.worker_profiles values ('w1', 'Plumber', 'Gurugram', 'Sector 45', '{}');
@@ -22,12 +23,13 @@ insert into public.jobs values
   ('valid', 'PENDING', null, 'PLUMBING', 'Gurugram', 'Sector 45', 'Tap repair'),
   ('missing', 'PENDING', null, 'PLUMBING', 'Gurugram', 'Sector 45', null),
   ('wrong', 'PENDING', null, 'PLUMBING', 'Gurugram', 'Sector 45', 'Toilet repair'),
+  ('generic', 'PENDING', null, 'PLUMBING', 'Gurugram', 'Sector 45', 'repair'),
   ('inactive', 'PENDING', null, 'PLUMBING', 'Gurugram', 'Sector 45', 'Tap repair');
 update public.jobs set status = 'ACCEPTED', "workerId" = 'w1' where id = 'valid';
 do $$
 declare job_id text;
 begin
-  foreach job_id in array array['missing', 'wrong'] loop
+  foreach job_id in array array['missing', 'wrong', 'generic'] loop
     begin
       update public.jobs set status = 'ACCEPTED', "workerId" = 'w1' where id = job_id;
       raise exception 'Unexpected acceptance: %', job_id;

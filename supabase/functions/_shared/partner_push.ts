@@ -34,9 +34,7 @@ export function isWorkerEligibleForJob(
   const selectedSkills = Array.isArray(preferences.selectedSkills)
     ? preferences.selectedSkills.map(normalizeService).filter(Boolean)
     : [];
-  if (!requestedService || !selectedSkills.length || !selectedSkills.some((skill) =>
-    skill.includes(requestedService) || requestedService.includes(skill)
-  )) return false;
+  if (!requestedService || !selectedSkills.some((skill) => requestedService.includes(skill))) return false;
   return matchesJobLocation(worker);
 }
 
