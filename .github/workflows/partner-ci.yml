@@ -1,0 +1,59 @@
+name: Partner checks
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build debug
+        run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - run: deno lint supabase/functions
+      - name: Check function entry points
+        run: |
+          for entry in supabase/functions/*/index.ts; do
+            deno check "$entry"
+          done
+      - run: deno test supabase/functions/_shared/partner_test.ts
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated SQL regression tests
+        env:
+          PGPASSWORD: disposable
+        run: |
+          for test in supabase/tests/*.sql; do
+            db="test_$(basename "$test" .sql)"
+            createdb -h localhost -U postgres "$db"
+            psql -h localhost -U postgres -d "$db" -v ON_ERROR_STOP=1 -f "$test"
+            dropdb -h localhost -U postgres "$db"
+          done

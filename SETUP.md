@@ -42,6 +42,8 @@ Release signing is required by default; Gradle fails when the keystore configura
 .\gradlew.bat :app:installDebug
 ```
 
+GitHub Actions runs Android tests, lint and a debug build, Deno checks, and each SQL regression test in a separate disposable database. The workflow does not use production credentials or deploy anything.
+
 ## Development Login
 
 Use the debug shortcuts while worker backend auth is not connected or while Twilio SMS is not configured.
