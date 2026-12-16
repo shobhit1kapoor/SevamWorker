@@ -23,6 +23,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run prisma:generate
           npx tsc --noEmit --incremental false
+          node --test scripts/test-partner-booking.cjs
   credential-check:
     runs-on: ubuntu-latest
     steps:

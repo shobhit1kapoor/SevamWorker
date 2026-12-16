@@ -34,3 +34,5 @@ secret as described in the customer OTP guide. The patch has not been deployed.
 CI checks the patch against customer revision
 `fa3dd930beb7aa8d33a6ff2dcfb8914d84ba5fbf`. Recheck against the current
 customer branch before applying it there.
+The patch includes `node --test scripts/test-partner-booking.cjs`, which checks
+every catalog service and rejects mismatched services and invalid localities.
