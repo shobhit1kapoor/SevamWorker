@@ -186,7 +186,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   const ticketPage = await call("/functions/v1/partner-support-admin", anon, admin.data.access_token);
   const ticketOlder = await call("/functions/v1/partner-support-admin?offset=100", anon, admin.data.access_token);
   assert(ticketPage.data?.tickets?.length === 100 && ticketPage.data?.nextOffset === 100 &&
-    ticketOlder.data?.tickets?.length === 2 && ticketOlder.data?.nextOffset === null &&
+    ticketOlder.data?.tickets?.length === 3 && ticketOlder.data?.nextOffset === null &&
     !ticketPage.data.tickets.some((row: { id: string }) => ticketOlder.data.tickets.some((older: { id: string }) => older.id === row.id)),
     "Admin ticket pagination failed");
   const badTicketOffset = await call("/functions/v1/partner-support-admin?offset=-1", anon, admin.data.access_token);
