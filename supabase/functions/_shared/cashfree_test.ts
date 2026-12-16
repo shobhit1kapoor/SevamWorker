@@ -13,6 +13,7 @@ Deno.test('Cashfree webhook verifies exact timestamp and raw payload', async () 
 });
 Deno.test('Cashfree verifies identity, destination and amount before accepting status', () => {
   if (verifiedTransfer(response, expected) !== 'SUCCESS' || cashfreeStatus('RECEIVED') !== 'PENDING') throw new Error('Invalid mapping');
+  if (verifiedTransfer({ ...response, transfer_mode: 'UPI' }, expected) !== 'SUCCESS') throw new Error('Invalid mode casing');
   for (const change of [{ transfer_id: 'other' }, { transfer_amount: 124 }, { status: 'UNKNOWN' }, { transfer_mode: 'banktransfer' }, { beneficiary_details: {} }]) {
     let rejected = false;
     try { verifiedTransfer({ ...response, ...change }, expected); } catch { rejected = true; }

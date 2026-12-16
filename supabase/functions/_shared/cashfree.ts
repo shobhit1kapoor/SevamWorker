@@ -27,7 +27,7 @@ export function verifiedTransfer(payload: Record<string, unknown>, expected: { t
   const status = cashfreeStatus(payload.status);
   if (payload.transfer_id !== expected.transferId || typeof payload.transfer_amount !== 'number' ||
       payload.transfer_amount !== expected.amount || String(instrument?.vpa ?? '').toLowerCase() !== expected.vpa.toLowerCase() ||
-      payload.transfer_mode !== 'upi' || !status) throw new Error('Provider transfer mismatch');
+      String(payload.transfer_mode ?? '').toLowerCase() !== 'upi' || !status) throw new Error('Provider transfer mismatch');
   return status;
 }
 
