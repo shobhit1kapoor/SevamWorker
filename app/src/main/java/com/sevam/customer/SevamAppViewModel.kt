@@ -186,6 +186,8 @@ data class SevamPartnerUiState(
     val isLoggingOut: Boolean = false,
     val phoneNumber: String = "",
     val otp: String = "",
+    val authRequestInProgress: Boolean = false,
+    val otpResendAvailableAt: Long = 0,
     val authErrorMessage: String? = null,
     val onboardingStep: OnboardingStep = OnboardingStep.BASIC_PROFILE,
     val profile: PartnerProfile = PartnerProfile(),
@@ -267,6 +269,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun requestOtp(onSuccess: () -> Unit) {
+        if (_uiState.value.authRequestInProgress) return
         val enteredPhone = _uiState.value.phoneNumber.trim()
         if (enteredPhone.isBlank()) {
             _uiState.update { it.copy(authErrorMessage = "Enter your phone number to receive an OTP.", uiMessage = null) }
@@ -277,10 +280,12 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update { it.copy(authErrorMessage = "Enter a valid phone number with country code, or a 10-digit Indian number.", uiMessage = null) }
             return
         }
-        _uiState.update { it.copy(phoneNumber = phone, authErrorMessage = null, uiMessage = null) }
+        _uiState.update { it.copy(phoneNumber = phone, authRequestInProgress = true, authErrorMessage = null, uiMessage = null) }
         viewModelScope.launch {
             val result = authClient.requestOtp(phone)
+            _uiState.update { it.copy(authRequestInProgress = false) }
             if (result.success) {
+                _uiState.update { it.copy(otpResendAvailableAt = System.currentTimeMillis() + 60_000, otp = "") }
                 onSuccess()
             } else {
                 _uiState.update { it.copy(authErrorMessage = result.errorMessage ?: "Could not send OTP.") }
@@ -288,14 +293,23 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun resendOtp() {
+        val current = _uiState.value
+        if (current.authRequestInProgress || System.currentTimeMillis() < current.otpResendAvailableAt) return
+        requestOtp { _uiState.update { it.copy(uiMessage = "A new code was sent.") } }
+    }
+
     fun completeLogin() {
+        if (_uiState.value.authRequestInProgress) return
         if (_uiState.value.otp.length < OTP_MAX_LENGTH) {
             _uiState.update { it.copy(authErrorMessage = "Enter the 6-digit OTP to continue.") }
             return
         }
+        _uiState.update { it.copy(authRequestInProgress = true, authErrorMessage = null) }
         viewModelScope.launch {
             val current = _uiState.value
             val result = authClient.verifyOtp(current.phoneNumber, current.otp)
+            _uiState.update { it.copy(authRequestInProgress = false) }
             if (result.success) {
                 _uiState.update {
                     it.copy(

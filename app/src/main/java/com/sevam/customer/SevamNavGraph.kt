@@ -220,6 +220,7 @@ fun SevamNavGraph(
                 PartnerLoginScreen(
                     phoneNumber = state.phoneNumber,
                     errorMessage = state.authErrorMessage,
+                    busy = state.authRequestInProgress,
                     onPhoneNumberChange = viewModel::updatePhoneNumber,
                     onContinue = {
                         viewModel.requestOtp {
@@ -235,6 +236,10 @@ fun SevamNavGraph(
                     phoneNumber = state.phoneNumber,
                     otp = state.otp,
                     errorMessage = state.authErrorMessage,
+                    busy = state.authRequestInProgress,
+                    resendAvailableAt = state.otpResendAvailableAt,
+                    message = state.uiMessage,
+                    onResend = viewModel::resendOtp,
                     onOtpChange = viewModel::updateOtp,
                     onBack = { navController.popBackStack() },
                     onVerify = viewModel::completeLogin,
@@ -483,6 +488,7 @@ private fun PartnerBottomBar(
 private fun PartnerLoginScreen(
     phoneNumber: String,
     errorMessage: String?,
+    busy: Boolean,
     onPhoneNumberChange: (String) -> Unit,
     onContinue: () -> Unit,
     onDebugContinue: () -> Unit,
@@ -519,7 +525,7 @@ private fun PartnerLoginScreen(
                     singleLine = true,
                 )
                 errorMessage?.let { ErrorText(it) }
-                PrimaryAction("Send OTP", onClick = onContinue)
+                PrimaryAction(if (busy) "Sending..." else "Send OTP", enabled = !busy, onClick = onContinue)
                 if (BuildConfig.DEBUG) {
                     DebugModeActions(
                         onStartOnboarding = onDebugContinue,
@@ -579,12 +585,25 @@ private fun PartnerOtpScreen(
     phoneNumber: String,
     otp: String,
     errorMessage: String?,
+    busy: Boolean,
+    resendAvailableAt: Long,
+    message: String?,
+    onResend: () -> Unit,
     onOtpChange: (String) -> Unit,
     onBack: () -> Unit,
     onVerify: () -> Unit,
     onDebugContinue: () -> Unit,
     onDebugApproved: () -> Unit,
 ) {
+    var remainingSeconds by remember(resendAvailableAt) {
+        mutableStateOf(((resendAvailableAt - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0))
+    }
+    LaunchedEffect(resendAvailableAt) {
+        while (remainingSeconds > 0) {
+            kotlinx.coroutines.delay(1_000)
+            remainingSeconds = ((resendAvailableAt - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+        }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -607,13 +626,17 @@ private fun PartnerOtpScreen(
                 singleLine = true,
             )
             errorMessage?.let { ErrorText(it) }
+            message?.let { Text(it, color = Colors.success, style = MaterialTheme.typography.bodyMedium) }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                OutlinedButton(onClick = onBack, enabled = !busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
                     Text("Back")
                 }
-                PrimaryAction("Verify", modifier = Modifier.weight(1f), onClick = onVerify)
+                PrimaryAction(if (busy) "Please wait..." else "Verify", modifier = Modifier.weight(1f), enabled = !busy, onClick = onVerify)
+            }
+            TextButton(onClick = onResend, enabled = !busy && remainingSeconds == 0L) {
+                Text(if (remainingSeconds > 0) "Resend code in ${remainingSeconds}s" else "Resend code")
             }
             if (BuildConfig.DEBUG) {
                 DebugModeActions(
