@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, partnerContext } from "../_shared/partner.ts";
+import { partnerAccessError, error, handleOptions, json, partnerContext } from "../_shared/partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "../_shared/bounded_body.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -74,7 +74,8 @@ Deno.serve(async (request) => {
     await db.from("partner_kyc_cleanup").delete().eq("path", objectPath);
     return json({ documentType, uploaded: true });
   } catch (cause) {
-    if (cause instanceof AuthError) return error(cause.message, 401);
+    const accessError = partnerAccessError(cause);
+    if (accessError) return accessError;
     if (cause instanceof BodyTooLargeError) return error("File must be between 1 byte and 10 MB", 413);
     return error("KYC upload failed", 500);
   }

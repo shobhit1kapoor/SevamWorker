@@ -55,6 +55,13 @@ export async function requireUser(request: Request) {
 }
 
 export class AuthError extends Error {}
+export class AccountLinkError extends Error {}
+
+export function partnerAccessError(cause: unknown): Response | null {
+  if (cause instanceof AuthError) return error(cause.message, 401);
+  if (cause instanceof AccountLinkError) return error("This phone is linked to another account. Contact support to link your accounts.", 409);
+  return null;
+}
 
 export function verifiedE164Phone(value: unknown): string | null {
   const phone = String(value ?? "").trim();
@@ -88,6 +95,7 @@ export async function ensurePartnerProfile(db: SupabaseClient, user: { id: strin
     p_user_id: user.id,
     p_phone: user.phone,
   });
+  if (error?.code === "P1001") throw new AccountLinkError();
   if (error) throw error;
   if (!data?.user || !data?.worker) throw new Error("Could not initialize partner profile");
   return { sevamUser: data.user, worker: data.worker };

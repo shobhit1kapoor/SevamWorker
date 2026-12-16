@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, partnerContext, readJson, requestBodyError } from "../_shared/partner.ts";
+import { partnerAccessError, error, handleOptions, json, partnerContext, readJson, requestBodyError } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -50,7 +50,8 @@ Deno.serve(async (request) => {
   } catch (cause) {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
-    if (cause instanceof AuthError) return error(cause.message, 401);
+    const accessError = partnerAccessError(cause);
+    if (accessError) return accessError;
     console.error("Partner device token update failed", cause);
     return error("Could not update device notification registration", 500);
   }

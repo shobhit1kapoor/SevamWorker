@@ -78,6 +78,10 @@ of ownership. Customer job OTP issuance also requires a verified Supabase user
 mapped to the job's customer ID. The customer writer must choose a supported
 `JobType` and exact catalog skill; some partner categories have no equivalent
 in the current customer enum and require a coordinated schema/product change.
+Migration `202612160043_identity_collision_guard.sql` rejects partner bootstrap
+when the verified phone belongs to a different existing user ID. It does not
+merge accounts. Resolve these cases through a trusted account-linking process
+before retrying; preserve the existing customer's records and role.
 
 Apply `202612160041_unicode_location_matching.sql` to align Indian-language
 location matching in the API and database acceptance guard before deploying
@@ -191,7 +195,7 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160042_shared_job_metadata.sql`, run
+After applying all migrations through `202612160043_identity_collision_guard.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

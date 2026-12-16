@@ -640,7 +640,12 @@ class RemoteFirstPartnerRepository @Inject constructor(
             jobs = emptyList(),
             earnings = EarningsSummary(today = 0, weekly = 0, total = 0, todayJobs = 0),
         )
-        val afterProfile = apiClient.getProfile()?.mergeInto(remoteBase)
+        val profile = try {
+            apiClient.getProfile()
+        } catch (_: AccountLinkRequiredException) {
+            return remoteBase.copy(authErrorMessage = "This phone is linked to another account. Contact support to link your accounts.")
+        }
+        val afterProfile = profile?.mergeInto(remoteBase)
             ?: return remoteBase.copy(authErrorMessage = "Couldn't load your partner profile. Check your connection and retry.")
         val afterJobs = apiClient.getJobs()?.mergeInto(afterProfile)
             ?: return afterProfile.copy(authErrorMessage = "Couldn't load jobs. Check your connection and retry.")
@@ -764,7 +769,11 @@ class PartnerApiClient @Inject constructor(
         return requestJson("POST", "partner-device-token", body) != null
     }
 
-    suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
+    suspend fun getProfile(): PartnerProfileResponse? {
+        val result = requestJsonResult("GET", "partner-profile", null)
+        if (result.status == 409) throw AccountLinkRequiredException()
+        return result.body?.let(::PartnerProfileResponse)
+    }
 
     suspend fun setOnline(online: Boolean): Boolean =
         requestJson("POST", "partner-profile", JSONObject().put("isOnline", online))?.has("isOnline") == true
@@ -1121,6 +1130,8 @@ internal fun jobActionErrorMessage(status: Int, serverMessage: String?): String 
 }
 
 private const val MAX_KYC_FILE_BYTES = 10 * 1024 * 1024
+
+private class AccountLinkRequiredException : Exception()
 
 private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray? {
     val output = ByteArrayOutputStream()

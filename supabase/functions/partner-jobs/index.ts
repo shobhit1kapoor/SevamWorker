@@ -1,4 +1,4 @@
-import { AuthError, earningRates, error, handleOptions, jobAddressId, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
+import { partnerAccessError, earningRates, error, handleOptions, jobAddressId, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
@@ -113,7 +113,8 @@ Deno.serve(async (request) => {
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
       nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {
-    if (cause instanceof AuthError) return error(cause.message, 401);
+    const accessError = partnerAccessError(cause);
+    if (accessError) return accessError;
     return error("Jobs request failed", 500);
   }
 });

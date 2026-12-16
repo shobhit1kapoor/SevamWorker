@@ -109,6 +109,23 @@ $$;
 \ir ../migrations/202612160040_multi_category_readiness.sql
 \ir ../migrations/202612160041_unicode_location_matching.sql
 \ir ../migrations/202612160042_shared_job_metadata.sql
+\ir ../migrations/202612160043_identity_collision_guard.sql
+
+do $$
+begin
+  insert into public.users (id, phone, "userType") values ('legacy-customer', '+919876543210', 'CUSTOMER');
+  begin
+    perform public.partner_ensure_profile('new-auth-id', '+919876543210');
+    raise exception 'Expected account linking conflict';
+  exception when sqlstate 'P1001' then
+    null;
+  end;
+  if exists (select 1 from public.users where id = 'new-auth-id')
+    or exists (select 1 from public.worker_profiles where "userId" = 'new-auth-id') then
+    raise exception 'Conflicting identity was created';
+  end if;
+end;
+$$;
 do $$
 begin
   insert into public.jobs (id, status, type) values ('metadata-legacy', 'PENDING', 'PLUMBING');
@@ -126,7 +143,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160042'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160043'
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
     or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
     or (public.partner_readiness_report()->>'multiCategoryCoverage')::boolean is not true

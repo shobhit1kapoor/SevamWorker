@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson, requestBodyError, verifiedE164Phone } from "../_shared/partner.ts";
+import { partnerAccessError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson, requestBodyError, verifiedE164Phone } from "../_shared/partner.ts";
 import { partnerCatalog, validAdditionalServices, validPartnerSkills } from "../_shared/partner_catalog.ts";
 import { encryptBank, validBankDetails } from "../_shared/partner_bank.ts";
 
@@ -277,7 +277,8 @@ Deno.serve(async (request) => {
   } catch (cause) {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
-    if (cause instanceof AuthError) return error(cause.message, 401);
+    const accessError = partnerAccessError(cause);
+    if (accessError) return accessError;
     return error("Profile request failed", 500);
   }
 });
