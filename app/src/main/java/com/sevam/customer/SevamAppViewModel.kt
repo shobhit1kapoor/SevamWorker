@@ -134,6 +134,7 @@ data class PartnerNotification(
 data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
+data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String)
 
 data class PartnerJob(
     val id: String,
@@ -228,6 +229,7 @@ data class SevamPartnerUiState(
     val supportReply: String = "",
     val supportThreadLoading: Boolean = false,
     val adminTickets: List<AdminSupportTicket> = emptyList(),
+    val adminClosures: List<AdminClosureRequest> = emptyList(),
     val adminTicketId: String? = null,
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
@@ -874,6 +876,30 @@ class SevamAppViewModel @Inject constructor(
             val tickets = repository.fetchAdminTickets()
             _uiState.update { if (!it.isAdmin) it else it.copy(adminTickets = tickets.orEmpty(),
                 authErrorMessage = if (tickets == null) "Couldn't load support tickets." else null) }
+        }
+    }
+
+    fun loadAdminClosures() {
+        if (!_uiState.value.isAdmin) return
+        viewModelScope.launch {
+            val closures = repository.fetchAdminClosures()
+            _uiState.update { if (!it.isAdmin) it else it.copy(
+                adminClosures = closures ?: it.adminClosures,
+                authErrorMessage = if (closures == null) "Couldn't load closure requests. Super admin access is required." else null,
+            ) }
+        }
+    }
+
+    fun reviewClosure(workerId: String, reason: String) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || reason.trim().length !in 10..1000) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.reviewClosure(workerId, reason.trim())
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                adminClosures = if (saved) it.adminClosures.filterNot { row -> row.workerId == workerId } else it.adminClosures,
+                authErrorMessage = if (saved) null else "Couldn't review closure request.",
+                uiMessage = if (saved) "Closure review recorded." else null,
+            ) }
         }
     }
 

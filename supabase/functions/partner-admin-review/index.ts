@@ -12,6 +12,31 @@ Deno.serve(async (request) => {
     if (admin.error) throw admin.error;
     if (!admin.data) return error("Admin access required", 403);
 
+    const action = new URL(request.url).searchParams.get("action");
+    if (action === "closures") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method === "GET") {
+        const queue = await db.from("partner_closure_requests").select("workerId,status,requestedAt")
+          .eq("status", "REQUESTED").order("requestedAt").limit(100);
+        if (queue.error) throw queue.error;
+        const ids = (queue.data ?? []).map((row) => row.workerId);
+        const workers = ids.length ? await db.from("worker_profiles").select("id,userId").in("id", ids) : { data: [], error: null };
+        if (workers.error) throw workers.error;
+        const userIds = (workers.data ?? []).map((row) => row.userId);
+        const users = userIds.length ? await db.from("users").select("id,name").in("id", userIds) : { data: [], error: null };
+        if (users.error) throw users.error;
+        return json({ closures: (queue.data ?? []).map((row) => ({
+          ...row, name: users.data?.find((u) => u.id === workers.data?.find((w) => w.id === row.workerId)?.userId)?.name ?? "Partner",
+        })) });
+      }
+      const body = await readJson(request);
+      const result = await db.rpc("partner_review_closure", {
+        p_admin: user.id, p_worker: String(body.workerId ?? ""), p_reason: String(body.reason ?? ""),
+      });
+      if (result.error) return error("Could not review closure request", 422);
+      return json({ ok: true });
+    }
+
     if (request.method === "GET") {
       const workersResult = await db.from("worker_profiles")
         .select("id,userId,primaryCategory,city,area,skills,workPreferences,kycStatus,approvalStatus,submittedForReviewAt")

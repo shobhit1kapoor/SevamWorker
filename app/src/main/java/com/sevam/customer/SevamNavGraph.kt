@@ -372,6 +372,8 @@ private fun PartnerAdminReviewScreen(
     val uriHandler = LocalUriHandler.current
     var rejectWorker by remember { mutableStateOf<com.sevam.customer.AdminWorkerReview?>(null) }
     var rejectionReason by remember { mutableStateOf("") }
+    var closure by remember { mutableStateOf<AdminClosureRequest?>(null) }
+    var closureReason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
@@ -389,6 +391,14 @@ private fun PartnerAdminReviewScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Support", fontWeight = FontWeight.SemiBold)
             TextButton(onClick = viewModel::loadAdminSupport) { Text("Refresh") }
+            TextButton(onClick = viewModel::loadAdminClosures) { Text("Closure queue") }
+        }
+        if (state.adminClosures.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(state.adminClosures, key = { it.workerId }) { request ->
+                    OutlinedButton(onClick = { closureReason = ""; closure = request }) { Text(request.name) }
+                }
+            }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.adminTickets, key = { it.id }) { ticket ->
@@ -431,6 +441,23 @@ private fun PartnerAdminReviewScreen(
         }
     }
 
+    closure?.let { request ->
+        AlertDialog(
+            onDismissRequest = { closure = null },
+            title = { Text("Review closure: ${request.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Record the outcome after completing the required retention and identity checks. This does not delete data.")
+                    OutlinedTextField(closureReason, { closureReason = it.take(1000) }, label = { Text("Review outcome") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.reviewClosure(request.workerId, closureReason); closure = null },
+                    enabled = closureReason.trim().length >= 10 && !state.isProfileSaving) { Text("Record review") }
+            },
+            dismissButton = { TextButton(onClick = { closure = null }) { Text("Cancel") } },
+        )
+    }
     rejectWorker?.let { worker ->
         AlertDialog(
             onDismissRequest = { rejectWorker = null },

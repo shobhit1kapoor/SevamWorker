@@ -17,6 +17,7 @@ import com.sevam.customer.PartnerNotification
 import com.sevam.customer.SupportMessage
 import com.sevam.customer.SupportThread
 import com.sevam.customer.AdminSupportTicket
+import com.sevam.customer.AdminClosureRequest
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -52,6 +53,8 @@ interface PartnerRepository {
     suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread?
     suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
     suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
+    suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
+    suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
     suspend fun fetchAdminThread(id: String): SupportThread?
     suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread?
     suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
@@ -523,6 +526,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
+    override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
     override suspend fun updateClosure(cancel: Boolean): String? = apiClient.updateClosure(cancel)
     override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
     override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
@@ -844,6 +849,20 @@ class PartnerApiClient @Inject constructor(
         if (requestJson("POST", "partner-support", JSONObject().put("ticketId", id).put("reply", reply)) == null) return null
         return getSupportThread(id)
     }
+
+    suspend fun getAdminClosures(): List<AdminClosureRequest>? {
+        val rows = getJson("partner-admin-review?action=closures")?.optJSONArray("closures") ?: return null
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                add(AdminClosureRequest(row.optString("workerId"), row.optString("name"), row.optString("requestedAt")))
+            }
+        }
+    }
+
+    suspend fun reviewClosure(workerId: String, reason: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=closures", JSONObject().put("workerId", workerId).put("reason", reason))
+            ?.optBoolean("ok") == true
 
     suspend fun getAdminTickets(): List<AdminSupportTicket>? {
         val rows = getJson("partner-support-admin")?.optJSONArray("tickets") ?: return null

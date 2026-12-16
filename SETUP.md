@@ -94,6 +94,8 @@ Apply `202612160013_partner_settlement_reconciliation.sql` before deploying `par
 
 Apply `202612160014_partner_account_closure.sql` before deploying `partner-profile`. Workers can request or cancel closure when no jobs are active; a request takes them offline and blocks going online. This is a review queue, not deletion. Operators must establish a retention and shared-customer-identity policy, process requests, remove eligible personal data and mark reviewed requests before launching account deletion. Do not delete shared auth users blindly.
 
+Apply `202612160015_partner_closure_review.sql` before deploying `partner-admin-review`. Super admins can view closure requests and record a review outcome. Recording a review does not erase data; complete the approved retention and identity procedure first.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

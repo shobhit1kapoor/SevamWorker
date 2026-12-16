@@ -78,6 +78,7 @@ $$;
 \ir ../migrations/202612160012_partner_earnings_ledger.sql
 \ir ../migrations/202612160013_partner_settlement_reconciliation.sql
 \ir ../migrations/202612160014_partner_account_closure.sql
+\ir ../migrations/202612160015_partner_closure_review.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -212,6 +213,20 @@ begin
     if sqlerrm <> 'Account closure is pending' then raise; end if;
   end;
   if not public.partner_cancel_closure(worker) then raise exception 'Closure cancellation failed'; end if;
+  perform public.partner_request_closure(worker);
+  begin
+    perform public.partner_review_closure('00000000-0000-0000-0000-000000000001', worker, 'Reviewed retention requirements');
+    raise exception 'Non-admin reviewed closure';
+  exception when others then
+    if sqlerrm <> 'Super admin required' then raise; end if;
+  end;
+  insert into public.partner_admins ("userId", role)
+  values ('00000000-0000-0000-0000-000000000003', 'SUPER_ADMIN')
+  on conflict ("userId") do update set role = 'SUPER_ADMIN';
+  perform public.partner_review_closure('00000000-0000-0000-0000-000000000003', worker, 'Retention review completed');
+  if not exists (select 1 from public.partner_closure_reviews where "workerId" = worker) then
+    raise exception 'Closure review audit missing';
+  end if;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';
   end if;
