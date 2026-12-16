@@ -130,6 +130,10 @@ data class PartnerNotification(
     val readAt: String? = null,
 )
 
+data class SupportMessage(val id: String, val sender: String, val body: String)
+data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
+data class AdminSupportTicket(val id: String, val subject: String, val status: String)
+
 data class PartnerJob(
     val id: String,
     val serviceName: String,
@@ -210,6 +214,12 @@ data class SevamPartnerUiState(
     val supportSubject: String = "",
     val supportDescription: String = "",
     val isSupportSubmitting: Boolean = false,
+    val supportThreadId: String? = null,
+    val supportThread: SupportThread? = null,
+    val supportReply: String = "",
+    val supportThreadLoading: Boolean = false,
+    val adminTickets: List<AdminSupportTicket> = emptyList(),
+    val adminTicketId: String? = null,
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
 )
@@ -330,7 +340,7 @@ class SevamAppViewModel @Inject constructor(
         refreshSupportTickets()
     }
 
-    private fun refreshSupportTickets() {
+    fun refreshSupportTickets() {
         viewModelScope.launch {
             val tickets = repository.fetchSupportTickets(_uiState.value) ?: return@launch
             _uiState.update {
@@ -707,6 +717,7 @@ class SevamAppViewModel @Inject constructor(
                 uiMessage = null,
             )
         }
+        refreshSupportTickets()
     }
 
     fun updateSupportCategory(category: String) {
@@ -727,6 +738,72 @@ class SevamAppViewModel @Inject constructor(
 
     fun updateSupportDescription(description: String) {
         _uiState.update { it.copy(supportDescription = description.take(4000), authErrorMessage = null) }
+    }
+
+    fun openSupportThread(id: String) {
+        _uiState.update { it.copy(profileEditor = "thread", supportThreadId = id, supportThread = null,
+            supportReply = "", supportThreadLoading = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val thread = repository.fetchSupportThread(_uiState.value, id)
+            _uiState.update {
+                if (it.supportThreadId != id || !it.isLoggedIn) it
+                else it.copy(supportThread = thread, supportThreadLoading = false,
+                    authErrorMessage = if (thread == null) "Couldn't load this conversation." else null)
+            }
+        }
+    }
+
+    fun updateSupportReply(value: String) {
+        _uiState.update { it.copy(supportReply = value.take(4000), authErrorMessage = null) }
+    }
+
+    fun sendSupportReply() {
+        val current = _uiState.value
+        val id = current.supportThreadId ?: return
+        if (current.supportThreadLoading || current.supportReply.isBlank()) return
+        _uiState.update { it.copy(supportThreadLoading = true) }
+        viewModelScope.launch {
+            val thread = repository.sendSupportReply(current, id, current.supportReply.trim())
+            _uiState.update {
+                if (it.supportThreadId != id || !it.isLoggedIn) it
+                else if (thread == null) it.copy(supportThreadLoading = false, authErrorMessage = "Couldn't send reply. Refresh before retrying.")
+                else it.copy(supportThread = thread, supportReply = "", supportThreadLoading = false, authErrorMessage = null)
+            }
+        }
+    }
+
+    fun loadAdminSupport() {
+        viewModelScope.launch {
+            val tickets = repository.fetchAdminTickets()
+            _uiState.update { if (!it.isAdmin) it else it.copy(adminTickets = tickets.orEmpty(),
+                authErrorMessage = if (tickets == null) "Couldn't load support tickets." else null) }
+        }
+    }
+
+    fun openAdminTicket(id: String) {
+        _uiState.update { it.copy(adminTicketId = id, supportThread = null, supportReply = "",
+            supportThreadLoading = true, profileEditor = "adminThread", authErrorMessage = null) }
+        viewModelScope.launch {
+            val thread = repository.fetchAdminThread(id)
+            _uiState.update { if (it.adminTicketId != id || !it.isAdmin) it else it.copy(
+                supportThread = thread, supportThreadLoading = false,
+                authErrorMessage = if (thread == null) "Couldn't load conversation." else null) }
+        }
+    }
+
+    fun sendAdminReply(status: String) {
+        val current = _uiState.value
+        val id = current.adminTicketId ?: return
+        if (current.supportThreadLoading || current.supportReply.isBlank()) return
+        _uiState.update { it.copy(supportThreadLoading = true) }
+        viewModelScope.launch {
+            val thread = repository.sendAdminReply(id, current.supportReply.trim(), status)
+            _uiState.update { if (it.adminTicketId != id || !it.isAdmin) it else it.copy(
+                supportThread = thread, supportThreadLoading = false,
+                supportReply = if (thread == null) it.supportReply else "",
+                authErrorMessage = if (thread == null) "Couldn't send reply. Refresh before retrying." else null) }
+            loadAdminSupport()
+        }
     }
 
     fun submitSupportTicket() {

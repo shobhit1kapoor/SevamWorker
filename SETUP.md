@@ -66,6 +66,8 @@ Apply `202612160001_lock_reviewed_kyc.sql` before deploying the updated `partner
 
 Apply `202612160002` and `202612160003` before deploying updated functions. They preserve existing shared account roles and serialize partner profile creation for each authenticated phone identity. The disposable bootstrap test is in `supabase/tests/account_bootstrap.sql`.
 
+Apply `202612160004_partner_support_threads.sql` and deploy both `partner-support` and `partner-support-admin` to enable private support conversations. Reviewers must be provisioned in `partner_admins`. The ownership and status checks are covered by `supabase/tests/support_threads.sql` in a disposable database.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

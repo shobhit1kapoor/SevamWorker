@@ -260,6 +260,7 @@ fun SevamNavGraph(
             composable(ADMIN_ROUTE) {
                 PartnerAdminReviewScreen(
                     state = state,
+                    viewModel = viewModel,
                     onRefresh = viewModel::refreshAdminReviews,
                     onApprove = { viewModel.reviewWorker(it, true) },
                     onReject = { workerId, reason ->
@@ -313,6 +314,7 @@ private fun PartnerSessionLoadingScreen(
 @Composable
 private fun PartnerAdminReviewScreen(
     state: SevamPartnerUiState,
+    viewModel: SevamAppViewModel,
     onRefresh: () -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String, String) -> Unit,
@@ -322,7 +324,7 @@ private fun PartnerAdminReviewScreen(
     val uriHandler = LocalUriHandler.current
     var rejectWorker by remember { mutableStateOf<com.sevam.customer.AdminWorkerReview?>(null) }
     var rejectionReason by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { onRefresh() }
+    LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp).statusBarsPadding(),
@@ -335,6 +337,15 @@ private fun PartnerAdminReviewScreen(
             }
             TextButton(onClick = onRefresh, enabled = !state.isAdminReviewLoading) { Text("Refresh") }
             TextButton(onClick = onLogout) { Text("Sign out") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Support", fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = viewModel::loadAdminSupport) { Text("Refresh") }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(state.adminTickets, key = { it.id }) { ticket ->
+                OutlinedButton(onClick = { viewModel.openAdminTicket(ticket.id) }) { Text("${ticket.subject} · ${ticket.status}") }
+            }
         }
         state.authErrorMessage?.let { ErrorText(it) }
         state.uiMessage?.let { FeedbackBanner(it, onDismissMessage) }
@@ -394,6 +405,30 @@ private fun PartnerAdminReviewScreen(
                 ) { Text("Send back") }
             },
             dismissButton = { TextButton(onClick = { rejectWorker = null }) { Text("Cancel") } },
+        )
+    }
+    if (state.profileEditor == "adminThread") {
+        var status by remember(state.adminTicketId) { mutableStateOf("IN_PROGRESS") }
+        AlertDialog(
+            onDismissRequest = viewModel::closeProfileEditor,
+            title = { Text("Support conversation") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.supportThreadLoading) Text("Loading...")
+                    state.supportThread?.let { thread ->
+                        Text(thread.description)
+                        thread.messages.forEach { Text("${it.sender}: ${it.body}") }
+                        OutlinedTextField(state.supportReply, viewModel::updateSupportReply, label = { Text("Reply") })
+                        FlowChips(listOf("IN_PROGRESS", "RESOLVED", "CLOSED"), setOf(status), { status = it })
+                    }
+                    state.authErrorMessage?.let { ErrorText(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.sendAdminReply(status) },
+                    enabled = !state.supportThreadLoading && state.supportReply.isNotBlank()) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::closeProfileEditor) { Text("Close") } },
         )
     }
 }
@@ -1332,11 +1367,13 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
 @Composable
 private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     val mode = state.profileEditor ?: return
+    if (mode == "adminThread") return
     val title = when (mode) {
         "profile" -> "Edit profile"
         "services" -> "Your services"
         "notifications" -> "Notification settings"
         "inbox" -> "Notifications"
+        "thread" -> "Support conversation"
         "kyc" -> "Identity documents"
         "support" -> "Contact support"
         else -> "Payout details"
@@ -1350,6 +1387,19 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (mode) {
+                    "thread" -> {
+                        if (state.supportThreadLoading) Text("Loading conversation...")
+                        state.supportThread?.let { thread ->
+                            Text(thread.description, color = Colors.text)
+                            thread.messages.forEach { message ->
+                                Text(if (message.sender == "SUPPORT") "Sevam support" else "You", fontWeight = FontWeight.SemiBold)
+                                Text(message.body, color = Colors.muted)
+                            }
+                            if (thread.status != "CLOSED") {
+                                OutlinedTextField(state.supportReply, viewModel::updateSupportReply, label = { Text("Your reply") })
+                            }
+                        }
+                    }
                     "inbox" -> {
                         when {
                             state.inboxLoading -> Text("Loading notifications...")
@@ -1436,14 +1486,14 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                         )
                         if (state.supportTickets.isNotEmpty()) {
                             Text("Recent requests", fontWeight = FontWeight.SemiBold, color = Colors.text)
-                            state.supportTickets.take(5).forEach { ticket ->
+                            state.supportTickets.forEach { ticket ->
                                 Surface(
                                     color = Color(0xFFF8FAFC),
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, Colors.cardBorder),
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable { viewModel.openSupportThread(ticket.id) }.padding(12.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -1474,6 +1524,11 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
         confirmButton = {
             if (mode == "kyc" || mode == "inbox") {
                 TextButton(onClick = viewModel::closeProfileEditor) { Text("Close") }
+            } else if (mode == "thread") {
+                TextButton(onClick = viewModel::sendSupportReply,
+                    enabled = !state.supportThreadLoading && state.supportReply.isNotBlank() && state.supportThread?.status != "CLOSED") {
+                    Text("Send reply")
+                }
             } else if (mode == "support") {
                 TextButton(onClick = viewModel::submitSupportTicket, enabled = !state.isSupportSubmitting) {
                     Text(if (state.isSupportSubmitting) "Sending..." else "Send request")

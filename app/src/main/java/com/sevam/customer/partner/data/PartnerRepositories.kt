@@ -14,6 +14,9 @@ import com.sevam.customer.PartnerJob
 import com.sevam.customer.PartnerProfile
 import com.sevam.customer.PartnerSupportTicket
 import com.sevam.customer.PartnerNotification
+import com.sevam.customer.SupportMessage
+import com.sevam.customer.SupportThread
+import com.sevam.customer.AdminSupportTicket
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -43,6 +46,11 @@ interface PartnerRepository {
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
     suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
+    suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread?
+    suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
+    suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
+    suspend fun fetchAdminThread(id: String): SupportThread?
+    suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread?
     suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
     suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
@@ -273,6 +281,17 @@ class PartnerAuthClient @Inject constructor(
 }
 
 class MockPartnerRepository @Inject constructor() : PartnerRepository {
+    override suspend fun fetchAdminTickets(): List<AdminSupportTicket> = emptyList()
+    override suspend fun fetchAdminThread(id: String): SupportThread? = null
+    override suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread? = null
+    private val demoReplies = mutableMapOf<String, List<SupportMessage>>()
+    override suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread? =
+        current.supportTickets.find { it.id == id }?.let { SupportThread(it.subject, it.status, demoReplies[id].orEmpty()) }
+    override suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread? {
+        if (current.supportTickets.none { it.id == id }) return null
+        demoReplies[id] = demoReplies[id].orEmpty() + SupportMessage("demo-${demoReplies[id].orEmpty().size}", "WORKER", reply)
+        return fetchSupportThread(current, id)
+    }
     override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
         emptyList<PartnerJob>() to null
     override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
@@ -500,6 +519,14 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
+    override suspend fun fetchAdminThread(id: String) = apiClient.getAdminThread(id)
+    override suspend fun sendAdminReply(id: String, reply: String, status: String) = apiClient.sendAdminReply(id, reply, status)
+    override suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread? =
+        if (current.isDebugSession) mockRepository.fetchSupportThread(current, id) else apiClient.getSupportThread(id)
+
+    override suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread? =
+        if (current.isDebugSession) mockRepository.sendSupportReply(current, id, reply) else apiClient.sendSupportReply(id, reply)
     override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
         if (current.isDebugSession) mockRepository.fetchRequestPage(current, offset)
         else apiClient.getJobs(requestOffset = offset)?.requestPage()
@@ -764,6 +791,53 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun getSupportTickets(): List<PartnerSupportTicket>? =
         getJson("partner-support")?.optJSONArray("tickets").toPartnerSupportTicketList()
+
+    suspend fun getSupportThread(id: String): SupportThread? {
+        if (!id.matches(Regex("^[0-9a-fA-F-]{36}$"))) return null
+        val json = getJson("partner-support?ticketId=$id") ?: return null
+        val ticket = json.optJSONObject("ticket") ?: return null
+        val messages = json.optJSONArray("messages") ?: return null
+        return SupportThread(ticket.optString("description"), ticket.optString("status"), buildList {
+            for (index in 0 until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                add(SupportMessage(item.optString("id"), item.optString("sender"), item.optString("body")))
+            }
+        })
+    }
+
+    suspend fun sendSupportReply(id: String, reply: String): SupportThread? {
+        if (requestJson("POST", "partner-support", JSONObject().put("ticketId", id).put("reply", reply)) == null) return null
+        return getSupportThread(id)
+    }
+
+    suspend fun getAdminTickets(): List<AdminSupportTicket>? {
+        val rows = getJson("partner-support-admin")?.optJSONArray("tickets") ?: return null
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                add(AdminSupportTicket(row.optString("id"), row.optString("subject"), row.optString("status")))
+            }
+        }
+    }
+
+    suspend fun getAdminThread(id: String): SupportThread? {
+        if (!id.matches(Regex("^[0-9a-fA-F-]{36}$"))) return null
+        val json = getJson("partner-support-admin?ticketId=$id") ?: return null
+        val ticket = json.optJSONObject("ticket") ?: return null
+        val messages = json.optJSONArray("messages") ?: return null
+        return SupportThread(ticket.optString("description"), ticket.optString("status"), buildList {
+            for (index in 0 until messages.length()) {
+                val row = messages.optJSONObject(index) ?: continue
+                add(SupportMessage(row.optString("id"), row.optString("sender"), row.optString("body")))
+            }
+        })
+    }
+
+    suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread? {
+        val body = JSONObject().put("ticketId", id).put("reply", reply).put("status", status)
+        if (requestJson("POST", "partner-support-admin", body) == null) return null
+        return getAdminThread(id)
+    }
 
     private suspend fun getJson(path: String): JSONObject? = requestJson("GET", path, null)
 
