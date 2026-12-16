@@ -123,6 +123,20 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(customerProfile.status === 200, "Shared customer identity bootstrap failed");
   const adminGrant = await call("/rest/v1/partner_admins", service, service, "POST", { userId: adminId, role: "SUPER_ADMIN" });
   assert(adminGrant.status === 201, "Admin fixture failed");
+  const ticketFixtures = Array.from({ length: 101 }, (_, index) => ({
+    workerId: profile.data.partner.id, category: "GENERAL", subject: `Queue ticket ${index}`,
+    description: "Disposable queue test", updatedAt: new Date(Date.now() + 86400000).toISOString(),
+  }));
+  const ticketBatch = await call("/rest/v1/partner_support_tickets", service, service, "POST", ticketFixtures);
+  assert(ticketBatch.status === 201, "Ticket queue fixture failed");
+  const ticketPage = await call("/functions/v1/partner-support-admin", anon, admin.data.access_token);
+  const ticketOlder = await call("/functions/v1/partner-support-admin?offset=100", anon, admin.data.access_token);
+  assert(ticketPage.data?.tickets?.length === 100 && ticketPage.data?.nextOffset === 100 &&
+    ticketOlder.data?.tickets?.length === 2 && ticketOlder.data?.nextOffset === null &&
+    !ticketPage.data.tickets.some((row: { id: string }) => ticketOlder.data.tickets.some((older: { id: string }) => older.id === row.id)),
+    "Admin ticket pagination failed");
+  const badTicketOffset = await call("/functions/v1/partner-support-admin?offset=-1", anon, admin.data.access_token);
+  assert(badTicketOffset.status === 422, "Invalid admin ticket offset accepted");
   const bankSaved = await call("/functions/v1/partner-profile", anon, other.data.access_token, "PUT", {
     name: "Bank Worker", profile: { category: "Plumber", city: "Gurugram", area: "Sector 45" },
     payout: { bank: { accountNumber: "123456789012", bankName: "Example Bank", holder: "Bank Worker", ifsc: "HDFC0001234" } },

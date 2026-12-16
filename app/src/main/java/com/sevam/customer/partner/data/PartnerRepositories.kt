@@ -55,6 +55,8 @@ interface PartnerRepository {
     suspend fun fetchSupportHistory(id: String, offset: Int, admin: Boolean): SupportThread? = null
     suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
     suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
+    suspend fun fetchAdminTicketPage(offset: Int): Pair<List<AdminSupportTicket>, Int?>? =
+        if (offset == 0) fetchAdminTickets()?.let { it to null } else null
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
     suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
@@ -564,6 +566,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun updateClosure(cancel: Boolean): String? = apiClient.updateClosure(cancel)
     override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
     override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
+    override suspend fun fetchAdminTicketPage(offset: Int) = apiClient.getAdminTicketPage(offset)
     override suspend fun fetchAdminThread(id: String) = apiClient.getAdminThread(id)
     override suspend fun sendAdminReply(id: String, reply: String, status: String) = apiClient.sendAdminReply(id, reply, status)
     override suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread? =
@@ -981,14 +984,18 @@ class PartnerApiClient @Inject constructor(
         requestJson("POST", "partner-admin-review?action=closures", JSONObject().put("workerId", workerId).put("reason", reason))
             ?.optBoolean("ok") == true
 
-    suspend fun getAdminTickets(): List<AdminSupportTicket>? {
-        val rows = getJson("partner-support-admin")?.optJSONArray("tickets") ?: return null
-        return buildList {
+    suspend fun getAdminTickets(): List<AdminSupportTicket>? = getAdminTicketPage(0)?.first
+
+    suspend fun getAdminTicketPage(offset: Int): Pair<List<AdminSupportTicket>, Int?>? {
+        val response = getJson("partner-support-admin?offset=$offset") ?: return null
+        val rows = response.optJSONArray("tickets") ?: return null
+        val tickets = buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
                 add(AdminSupportTicket(row.optString("id"), row.optString("subject"), row.optString("status")))
             }
         }
+        return tickets to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
     }
 
     suspend fun getAdminThread(id: String, offset: Int = 0): SupportThread? {

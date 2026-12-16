@@ -467,6 +467,11 @@ private fun PartnerAdminReviewScreen(
             items(state.adminTickets, key = { it.id }) { ticket ->
                 OutlinedButton(onClick = { viewModel.openAdminTicket(ticket.id) }) { Text("${ticket.subject} · ${ticket.status}") }
             }
+            if (state.nextAdminTicketOffset != null) item {
+                TextButton(onClick = viewModel::loadMoreAdminTickets, enabled = !state.adminTicketsLoading) {
+                    Text(if (state.adminTicketsLoading) "Loading..." else "Older tickets")
+                }
+            }
         }
         state.authErrorMessage?.let { ErrorText(it) }
         state.uiMessage?.let { FeedbackBanner(it, onDismissMessage) }

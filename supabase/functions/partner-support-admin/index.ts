@@ -36,9 +36,13 @@ Deno.serve(async (request) => {
       return json({ ticket: ticket.data, messages: (messages.data ?? []).reverse(),
         nextOffset: messages.data?.length === 200 ? offset + 200 : null });
     }
-    const tickets = await db.from("partner_support_tickets").select("*").order("updatedAt", { ascending: false }).limit(100);
+    const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+    if (!/^\d{1,8}$/.test(rawOffset) || Number(rawOffset) > 10000000) return error("Invalid ticket offset", 422);
+    const offset = Number(rawOffset);
+    const tickets = await db.from("partner_support_tickets").select("*").order("updatedAt", { ascending: false })
+      .order("id", { ascending: false }).range(offset, offset + 100);
     if (tickets.error) throw tickets.error;
-    return json({ tickets: tickets.data ?? [] });
+    return json({ tickets: (tickets.data ?? []).slice(0, 100), nextOffset: (tickets.data ?? []).length > 100 ? offset + 100 : null });
   } catch (cause) {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;

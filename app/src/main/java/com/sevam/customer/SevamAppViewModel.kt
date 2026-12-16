@@ -252,6 +252,8 @@ data class SevamPartnerUiState(
     val supportThreadLoading: Boolean = false,
     val supportHistoryLoading: Boolean = false,
     val adminTickets: List<AdminSupportTicket> = emptyList(),
+    val nextAdminTicketOffset: Int? = null,
+    val adminTicketsLoading: Boolean = false,
     val adminClosures: List<AdminClosureRequest> = emptyList(),
     val adminSettlements: List<AdminSettlement> = emptyList(),
     val nextSettlementOffset: Int? = null,
@@ -954,10 +956,25 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun loadAdminSupport() {
+        loadAdminTicketPage(0)
+    }
+
+    fun loadMoreAdminTickets() {
+        val offset = _uiState.value.nextAdminTicketOffset ?: return
+        loadAdminTicketPage(offset)
+    }
+
+    private fun loadAdminTicketPage(offset: Int) {
+        if (!_uiState.value.isAdmin || _uiState.value.adminTicketsLoading) return
+        _uiState.update { it.copy(adminTicketsLoading = true) }
         viewModelScope.launch {
-            val tickets = repository.fetchAdminTickets()
-            _uiState.update { if (!it.isAdmin) it else it.copy(adminTickets = tickets.orEmpty(),
-                authErrorMessage = if (tickets == null) "Couldn't load support tickets." else null) }
+            val page = repository.fetchAdminTicketPage(offset)
+            _uiState.update { if (!it.isAdmin) it else it.copy(
+                adminTickets = if (page == null) it.adminTickets else
+                    (if (offset == 0) page.first else it.adminTickets + page.first).distinctBy { ticket -> ticket.id },
+                nextAdminTicketOffset = if (page == null) it.nextAdminTicketOffset else page.second,
+                adminTicketsLoading = false,
+                authErrorMessage = if (page == null) "Couldn't load support tickets." else null) }
         }
     }
 
