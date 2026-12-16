@@ -67,6 +67,13 @@ Deno.serve(async (request) => {
     if (!categories || (!city && !jobArea)) return json({ sent: 0, skipped: true });
 
     const now = new Date().toISOString();
+    const rejections = await collectPages(async (offset, size) => {
+      const page = await db.from("worker_job_rejections").select("workerId")
+        .eq("jobId", job.id).order("workerId").range(offset, offset + size - 1);
+      if (page.error) throw page.error;
+      return page.data ?? [];
+    });
+    const rejectedWorkers = new Set(rejections.map((row) => row.workerId));
     const workers = await collectPages(async (offset, size) => {
       const page = await db.from("worker_profiles")
         .select("id,primaryCategory,city,area,workPreferences,notificationPreferences")
@@ -77,6 +84,7 @@ Deno.serve(async (request) => {
     });
 
     const eligibleWorkers = workers.filter((worker) =>
+      !rejectedWorkers.has(worker.id) &&
       isWorkerEligibleForJob({ ...worker, jobCity: city, jobArea }, job.type, job.serviceName) &&
       wantsNewJobPush({ ...worker, jobCity: city, jobArea })
     );

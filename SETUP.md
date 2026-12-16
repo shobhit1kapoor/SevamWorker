@@ -125,6 +125,10 @@ supabase functions deploy partner-push --no-verify-jwt
 
 ## Job Push Notifications
 
+Apply `202612160032_rejected_job_accept_guard.sql` to prevent accepting a previously rejected job through direct API calls.
+
+Apply `202612160031_push_rejection_lookup.sql` before deploying `partner-push`. Push dispatch excludes workers who already rejected the job.
+
 For durable delivery, apply `202612160025_partner_push_outbox.sql` and deploy `partner-push-drain` with `--no-verify-jwt`. Schedule POST requests to its function URL from a trusted scheduler with `x-sevam-webhook-secret` set to `PARTNER_PUSH_WEBHOOK_SECRET`. Each invocation claims up to five events; monitor backlog and dead-letter rows in `partner_push_outbox`. Disable the direct job/inbox webhooks when using the drain to avoid duplicate delivery. Retries can still duplicate alerts after partial delivery; the inbox remains authoritative.
 
 For Android builds, register package `com.sevam.partner` in your Firebase project, download `google-services.json`, and place it at `app/google-services.json`. That local file is ignored by Git; the Google Services plugin is applied only when it exists. Android 13+ asks for notification permission when an approved worker goes online.

@@ -94,6 +94,8 @@ $$;
 \ir ../migrations/202612160028_require_full_service_phrase.sql
 \ir ../migrations/202612160029_service_phrase_boundaries.sql
 \ir ../migrations/202612160030_kyc_upload_cleanup.sql
+\ir ../migrations/202612160031_push_rejection_lookup.sql
+\ir ../migrations/202612160032_rejected_job_accept_guard.sql
 do $$
 begin
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
@@ -214,6 +216,13 @@ begin
     if sqlerrm <> 'Partner earnings policy is not configured' then raise; end if;
   end;
   insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
+  insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
+  values ('rejected-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
+  perform public.partner_worker_job_action(worker, 'rejected-job', 'REJECT');
+  begin
+    perform public.partner_worker_job_action(worker, 'rejected-job', 'ACCEPT');
+    raise exception 'Rejected job was accepted';
+  exception when raise_exception then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
   begin
