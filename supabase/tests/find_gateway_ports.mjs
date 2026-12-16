@@ -9,10 +9,12 @@ async function available(port) {
   });
 }
 
+// Avoid Linux's usual ephemeral client-port range (32768-60999): another
+// process can otherwise claim a probed port before Docker binds it.
 // Supabase also uses adjacent default ports for auxiliary services.
 const start = randomInt(0, 501);
 for (let i = 0; i < 501; i++) {
-  const base = 55000 + ((start + i) % 501) * 10;
+  const base = 20000 + ((start + i) % 501) * 10;
   if ((await Promise.all(Array.from({ length: 10 }, (_, i) => available(base + i)))).every(Boolean)) {
     console.log(base);
     process.exit(0);
