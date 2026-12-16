@@ -10,6 +10,9 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   const host = new URL(url);
   assert(host.protocol === "http:" && ["127.0.0.1", "localhost"].includes(host.hostname), "Local URL required");
   assert(anon, "Local anon key required");
+  // Only the disposable local stack supplies this key; never use a hosted project.
+  const service = Deno.env.get("LOCAL_SUPABASE_SERVICE_KEY") ?? "";
+  assert(service, "Local service key required");
   async function call(path: string, key: string, token: string, method = "GET", body?: unknown) {
     const response = await fetch(`${url}${path}`, {
       method,
@@ -71,17 +74,18 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   const tickets = await call("/functions/v1/partner-support", anon, token);
   assert(tickets.status === 200 && tickets.data?.tickets?.some((item: { id: string }) => item.id === ticket.data.ticket.id), "Ticket not returned");
   const otherPhone = "+919800000002";
-  const otherOtp = await call("/auth/v1/otp", anon, anon, "POST", { phone: otherPhone });
-  assert(otherOtp.status === 200, "Second OTP request failed");
-  const other = await call("/auth/v1/verify", anon, anon, "POST", { phone: otherPhone, token: "654321", type: "sms" });
-  assert(other.status === 200 && other.data?.access_token,
-    `Second OTP verification failed (${other.status}): ${other.data?.msg ?? other.data?.error_description ?? other.data?.message ?? ""}`);
+  async function fixtureIdentity(phone: string) {
+    const password = crypto.randomUUID();
+    const created = await call("/auth/v1/admin/users", service, service, "POST", { phone, password, phone_confirm: true });
+    assert(created.status === 200 || created.status === 201, `Local identity creation failed (${created.status})`);
+    const signedIn = await call("/auth/v1/token?grant_type=password", anon, anon, "POST", { phone, password });
+    assert(signedIn.status === 200 && signedIn.data?.access_token, `Local identity sign-in failed (${signedIn.status})`);
+    return signedIn;
+  }
+  const other = await fixtureIdentity(otherPhone);
   const isolated = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}`, anon, other.data.access_token);
   assert(isolated.status === 404, `Other worker accessed support ticket (${isolated.status})`);
 
-  // Only the disposable local stack supplies this key; never use a hosted project.
-  const service = Deno.env.get("LOCAL_SUPABASE_SERVICE_KEY") ?? "";
-  assert(service, "Local service key required");
   const messages = Array.from({ length: 201 }, (_, index) => ({
     ticketId: ticket.data.ticket.id, sender: "WORKER", body: `Message ${index}`,
   }));
@@ -93,12 +97,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     olderThread.data?.messages?.length === 1 && olderThread.data?.nextOffset === null, "Support pagination failed");
   const invalidThread = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}&offset=-1`, anon, token);
   assert(invalidThread.status === 422, "Invalid message offset accepted");
-  const adminOtp = await call("/auth/v1/otp", anon, anon, "POST", { phone: "+919800000003" });
-  assert(adminOtp.status === 200, "Admin OTP request failed");
-  const admin = await call("/auth/v1/verify", anon, anon, "POST", {
-    phone: "+919800000003", token: "112233", type: "sms",
-  });
-  assert(admin.status === 200 && admin.data?.user?.id, "Admin login failed");
+  const admin = await fixtureIdentity("+919800000003");
   const adminId = admin.data.user.id;
   const workerId = profile.data.partner.id;
   const inboxRows = Array.from({ length: 101 }, (_, index) => ({
