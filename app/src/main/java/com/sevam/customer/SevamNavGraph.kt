@@ -305,7 +305,10 @@ fun SevamNavGraph(
                 PartnerOnboardingScreen(state = state, viewModel = viewModel)
             }
             composable(HOME_ROUTE) {
-                PartnerHomeScreen(state = state, viewModel = viewModel)
+                PartnerHomeScreen(state = state, viewModel = viewModel, onOpenJobs = { tab ->
+                    viewModel.selectJobTab(tab)
+                    navController.navigate(JOBS_ROUTE) { launchSingleTop = true }
+                })
             }
             composable(JOBS_ROUTE) {
                 PartnerJobsScreen(state = state, viewModel = viewModel)
@@ -1007,7 +1010,7 @@ private fun AdminReviewStep(state: SevamPartnerUiState, viewModel: SevamAppViewM
 }
 
 @Composable
-private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
+private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel, onOpenJobs: (String) -> Unit) {
     val activeJob = state.jobs.firstOrNull { it.status != JobStatus.COMPLETED && it.status != JobStatus.REJECTED }
     LazyColumn(
         modifier = Modifier
@@ -1061,7 +1064,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     HomeActiveJobCard(
                         job = job,
-                        onViewJob = { viewModel.selectJobTab("Active") },
+                        onViewJob = { onOpenJobs("Active") },
                     )
                 }
             }
@@ -1069,7 +1072,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 HomeSectionHeader("New Job Requests", if (state.jobRequests.isEmpty() && state.nextRequestOffset == null) null else "View all") {
-                    viewModel.selectJobTab("Requests")
+                    onOpenJobs("Requests")
                 }
             }
         }

@@ -68,6 +68,25 @@ class PartnerNavigationTest {
     }
 
     @Test
+    fun homeViewJobOpensActiveJobs() {
+        scrollToLoginAction("Home")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("View Job"))
+        compose.onNodeWithText("View Job").performClick()
+        compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Customer completion OTP"))
+        compose.onNodeWithText("Customer completion OTP").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeViewAllOpensJobRequests() {
+        scrollToLoginAction("Home")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("View all"))
+        compose.onNodeWithText("View all").performClick()
+        compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
+        compose.onNodeWithText("New Job Requests").assertIsDisplayed()
+    }
+
+    @Test
     fun earningsFiltersAndJobHistoryAreReachable() {
         scrollToLoginAction("Home")
         compose.onNodeWithText("Earnings").performClick()
