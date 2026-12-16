@@ -723,11 +723,13 @@ class SevamAppViewModel @Inject constructor(
 
     fun toggleOnline() {
         if (_uiState.value.availabilitySaving) return
+        val generation = sessionGeneration
         _uiState.update { it.copy(availabilitySaving = true) }
         viewModelScope.launch {
             val current = _uiState.value
             val nextOnline = !current.isOnline
             val updated = repository.setOnline(current, nextOnline)
+            if (generation != sessionGeneration) return@launch
             _uiState.value = updated.copy(availabilitySaving = false,
                 uiMessage = if (updated.authErrorMessage == null) {
                     if (updated.isOnline) "You are online and ready for nearby jobs." else "You are offline."
@@ -783,9 +785,11 @@ class SevamAppViewModel @Inject constructor(
 
     fun acceptJob(jobId: String) {
         if (!beginJobAction()) return
+        val generation = sessionGeneration
         viewModelScope.launch {
             val jobName = _uiState.value.jobRequests.firstOrNull { it.id == jobId }?.serviceName?.shortWorkerServiceName() ?: "Job"
             val updated = repository.acceptJob(_uiState.value, jobId)
+            if (generation != sessionGeneration) return@launch
             if (updated.authErrorMessage != null) {
                 _uiState.value = updated.copy(jobActionInProgress = false)
                 return@launch
@@ -803,8 +807,10 @@ class SevamAppViewModel @Inject constructor(
 
     fun rejectJob(jobId: String) {
         if (!beginJobAction()) return
+        val generation = sessionGeneration
         viewModelScope.launch {
             val updated = repository.rejectJob(_uiState.value, jobId)
+            if (generation != sessionGeneration) return@launch
             if (updated.authErrorMessage != null) {
                 _uiState.value = updated.copy(jobActionInProgress = false)
                 return@launch
@@ -847,8 +853,10 @@ class SevamAppViewModel @Inject constructor(
             return
         }
         if (!beginJobAction()) return
+        val generation = sessionGeneration
         viewModelScope.launch {
             val updated = repository.advanceJob(_uiState.value, jobId, otp.takeIf { requiresOtp })
+            if (generation != sessionGeneration) return@launch
             if (updated.authErrorMessage != null) {
                 _uiState.value = updated.copy(activeJobErrorId = jobId, jobActionInProgress = false)
                 return@launch
@@ -1338,8 +1346,10 @@ class SevamAppViewModel @Inject constructor(
             return
         }
         _uiState.update { it.copy(isProfileSaving = true) }
+        val generation = sessionGeneration
         viewModelScope.launch {
             val updated = repository.updateProfile(_uiState.value)
+            if (generation != sessionGeneration) return@launch
             if (updated.authErrorMessage == null) editorSnapshot = null
             _uiState.value = if (updated.authErrorMessage != null) {
                 updated.copy(isProfileSaving = false)

@@ -263,6 +263,28 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun lateJobAndProfileResponsesCannotRestoreSignedOutWorker() = runTest {
+        val delegate = MockPartnerRepository()
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(5_000); current }
+            override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(5_000); current }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.openDebugApprovedHome()
+        viewModel.acceptJob("REQ-1042")
+        viewModel.selectProfileAction("Edit profile")
+        viewModel.saveProfileEditor()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.jobActionInProgress).isTrue()
+        assertThat(viewModel.uiState.value.isProfileSaving).isTrue()
+        viewModel.logout()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value).isEqualTo(SevamPartnerUiState())
+    }
+
+    @Test
     fun logoutDoesNotWriteDebugAvailabilityToBackend() = runTest {
         val delegate = MockPartnerRepository()
         var calls = 0
