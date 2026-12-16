@@ -1,6 +1,7 @@
 import { error, json, serviceClient } from '../_shared/partner.ts';
 import { cashfreeRequest, verifyCashfreeSignature, type CashfreeEnvironment } from '../_shared/cashfree.ts';
 import { readBoundedBody } from '../_shared/bounded_body.ts';
+import { transferFromSnapshot } from '../_shared/cashfree_destination.ts';
 
 Deno.serve(async request => {
   if (request.method !== 'POST') return error('Method not allowed', 405);
@@ -18,13 +19,13 @@ Deno.serve(async request => {
     const id = String(event.data?.transfer_id ?? '');
     if (!/^[A-Za-z0-9_]{1,40}$/.test(id)) return error('Invalid transfer ID', 422);
     const db = serviceClient();
-    const row = await db.from('partner_payout_transfers').select('transferId,amount,vpa,environment')
+    const row = await db.from('partner_payout_transfers').select('transferId,amount,vpa,environment,destinationType,bankCiphertext,bankIfsc')
       .eq('transferId', id).eq('environment', environment).maybeSingle();
     if (row.error) throw row.error;
     if (!row.data) return json({ skipped: true });
     // Signed events are only a signal. Fetch the authoritative transfer from Cashfree.
-    const status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret,
-      { transferId: id, amount: Number(row.data.amount), vpa: row.data.vpa, name: '' }, false);
+    const transfer = await transferFromSnapshot(row.data, '', Deno.env.get('PARTNER_BANK_ENCRYPTION_KEY'));
+    const status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret, transfer, false);
     const applied = await db.rpc('partner_apply_cashfree_status', {
       p_transfer: id, p_status: status, p_amount: Number(row.data.amount), p_vpa: row.data.vpa,
     });

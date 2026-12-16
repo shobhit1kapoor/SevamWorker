@@ -97,6 +97,7 @@ $$;
 \ir ../migrations/202612160031_push_rejection_lookup.sql
 \ir ../migrations/202612160032_rejected_job_accept_guard.sql
 \ir ../migrations/202612160033_partner_bank_details.sql
+\ir ../migrations/202612160034_cashfree_bank_transfers.sql
 do $$
 begin
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
@@ -306,7 +307,7 @@ begin
   begin
     perform public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'sandbox', true);
     raise exception 'Unverified destination accepted';
-  exception when raise_exception then if sqlerrm <> 'UPI unavailable' then raise; end if; end;
+  exception when raise_exception then if sqlerrm <> 'Verified destination unavailable' then raise; end if; end;
   perform public.partner_verify_payout('00000000-0000-0000-0000-000000000003', worker, 'ramesh@bank');
   update public.worker_payout_accounts set "upiId" = 'other@bank' where "workerId" = worker;
   if exists (select 1 from public.worker_payout_accounts where "workerId" = worker and "isVerified") then
@@ -332,6 +333,26 @@ begin
   exception when raise_exception then if sqlerrm <> 'Provider transfer exists; reconcile through provider' then raise; end if; end;
   perform public.partner_apply_cashfree_status(result->>'transferId', 'SUCCESS', 200, result->>'vpa');
   if not exists (select 1 from public.partner_settlements where "jobId" = 'payout-job') then raise exception 'Production settlement missing'; end if;
+  insert into public.jobs (id, "customerId", "workerId", status) values ('bank-payout-job', 'customer', worker, 'COMPLETED');
+  insert into public.partner_job_earnings ("jobId","workerId","basisPoints","workerAmount","completedAt")
+    values ('bank-payout-job', worker, 8000, 200, now());
+  update public.worker_payout_accounts set type = 'BANK', "upiId" = null, "bankCiphertext" = 'encrypted-snapshot',
+    "bankReference" = gen_random_uuid(), ifsc = 'HDFC0001234', "accountHolderName" = 'Ramesh Kumar' where "workerId" = worker;
+  perform public.partner_verify_bank_payout('00000000-0000-0000-0000-000000000003', worker,
+    (select "bankReference" from public.worker_payout_accounts where "workerId" = worker));
+  result := public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'bank-payout-job', 'sandbox', true);
+  if result->>'destinationType' <> 'BANK' or result->>'bankCiphertext' <> 'encrypted-snapshot'
+    or result->>'bankIfsc' <> 'HDFC0001234' then raise exception 'Bank snapshot missing'; end if;
+  update public.worker_payout_accounts set "bankReference" = gen_random_uuid(), "bankCiphertext" = 'changed' where "workerId" = worker;
+  if (public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'bank-payout-job', 'sandbox', true)->>'bankCiphertext') <> 'encrypted-snapshot' then
+    raise exception 'Bank reservation changed on retry';
+  end if;
+  perform public.partner_apply_cashfree_status(result->>'transferId', 'SUCCESS', 200, result->>'vpa');
+  delete from public.partner_payout_transfers where "jobId" = 'bank-payout-job';
+  delete from public.partner_job_earnings where "jobId" = 'bank-payout-job';
+  delete from public.jobs where id = 'bank-payout-job';
+  update public.worker_payout_accounts set type = 'UPI', "upiId" = 'ramesh@bank' where "workerId" = worker;
+  perform public.partner_verify_payout('00000000-0000-0000-0000-000000000003', worker, 'ramesh@bank');
   -- Remove the isolated sandbox fixture before the later closure test.
   delete from public.partner_payout_transfers where "jobId" = 'payout-job';
   delete from public.partner_settlements where "jobId" = 'payout-job';

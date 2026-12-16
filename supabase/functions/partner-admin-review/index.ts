@@ -1,6 +1,7 @@
 import { AuthError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient } from "../_shared/partner.ts";
 import { cashfreeRequest, TransferNotFound, type CashfreeEnvironment } from "../_shared/cashfree.ts";
 import { decryptBank } from "../_shared/partner_bank.ts";
+import { transferFromSnapshot, type TransferSnapshot } from "../_shared/cashfree_destination.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -77,8 +78,9 @@ Deno.serve(async (request) => {
       if (worker.error) throw worker.error;
       const person = await db.from('users').select('name').eq('id', worker.data.userId).single();
       if (person.error || !person.data?.name) return error('Beneficiary name required', 422);
-      const details = { transferId: String(transfer.transferId), amount: Number(transfer.amount), vpa: String(transfer.vpa), name: String(person.data.name) };
       try {
+        const details = await transferFromSnapshot(transfer as TransferSnapshot,
+          String(transfer.bankHolder || person.data.name), Deno.env.get("PARTNER_BANK_ENCRYPTION_KEY"));
         // A retry first queries the existing ID; a pending or ambiguous transfer is never recreated.
         let status;
         try {

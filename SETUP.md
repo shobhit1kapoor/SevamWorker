@@ -159,9 +159,11 @@ versioned re-encryption before rotating it. Never put it in Android or Git.
 
 Bank account numbers are encrypted with AES-GCM; only super admins can reveal
 them, with an access audit. Independently verify ownership before marking a
-destination verified. Bank transfers currently require an external manual
-payment and recording its reference in the settlement dialog. Cashfree automation
-supports UPI only; do not treat a manual record as a provider transfer.
+destination verified. Apply `202612160034_cashfree_bank_transfers.sql` before
+deploying the Cashfree functions. Bank transfers snapshot the encrypted account
+and IFSC at reservation time; reconciliation checks the returned destination.
+Keep the encryption key available for unresolved transfers. Manual settlement
+remains available for independently verified external payments.
 
 After deploying to staging, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in your shell and run
 `node scripts/check-hosted-backend.mjs`. This read-only preflight checks phone auth configuration and

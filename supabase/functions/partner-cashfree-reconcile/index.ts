@@ -1,5 +1,6 @@
 import { error, json, serviceClient } from '../_shared/partner.ts';
 import { cashfreeRequest, type CashfreeEnvironment } from '../_shared/cashfree.ts';
+import { transferFromSnapshot, type TransferSnapshot } from '../_shared/cashfree_destination.ts';
 
 Deno.serve(async request => {
   if (request.method !== 'POST') return error('Method not allowed', 405);
@@ -19,11 +20,11 @@ Deno.serve(async request => {
     const db = serviceClient();
     const batch = await db.rpc('partner_cashfree_reconcile_batch', { p_environment: environment });
     if (batch.error) throw batch.error;
-    const reconcile = async (row: { transferId: string; amount: number; vpa: string }) => {
+    const reconcile = async (row: TransferSnapshot) => {
       let success = false;
       try {
-        const status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret,
-          { transferId: row.transferId, amount: Number(row.amount), vpa: row.vpa, name: '' }, false);
+        const transfer = await transferFromSnapshot(row, '', Deno.env.get('PARTNER_BANK_ENCRYPTION_KEY'));
+        const status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret, transfer, false);
         const applied = await db.rpc('partner_apply_cashfree_status', { p_transfer: row.transferId,
           p_status: status, p_amount: Number(row.amount), p_vpa: row.vpa });
         if (applied.error) throw applied.error;

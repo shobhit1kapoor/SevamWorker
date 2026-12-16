@@ -444,7 +444,7 @@ private fun PartnerAdminReviewScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminSettlements, key = { it.jobId }) { row ->
                     OutlinedButton(onClick = {
-                        settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = if (row.bankReference.isNotBlank()) "manual" else "initiate"
+                        settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = "initiate"
                     }) { Text("${row.jobId} · ₹${row.amount}") }
                 }
             }
@@ -517,10 +517,8 @@ private fun PartnerAdminReviewScreen(
                         }) { Text("Mark independently verified") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (row.bankReference.isBlank()) {
-                            TextButton(onClick = { payoutOperation = "initiate"; verified = false }) { Text(if (payoutOperation == "initiate") "Cashfree: initiate" else "Initiate") }
-                            TextButton(onClick = { payoutOperation = "reconcile"; verified = false }) { Text(if (payoutOperation == "reconcile") "Cashfree: reconcile" else "Reconcile") }
-                        }
+                        TextButton(onClick = { payoutOperation = "initiate"; verified = false }) { Text(if (payoutOperation == "initiate") "Cashfree: initiate" else "Initiate") }
+                        TextButton(onClick = { payoutOperation = "reconcile"; verified = false }) { Text(if (payoutOperation == "reconcile") "Cashfree: reconcile" else "Reconcile") }
                         TextButton(onClick = { payoutOperation = "manual"; verified = false }) { Text(if (payoutOperation == "manual") "Manual selected" else "Manual") }
                     }
                     if (payoutOperation == "manual") {
