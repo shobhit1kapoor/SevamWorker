@@ -58,6 +58,10 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
+See [the production schema audit](docs/production-schema-audit.md) for observed
+hosted schema differences and a potential anonymous access exposure requiring
+owner review before rollout.
+
 The customer booking writer must populate `jobs.serviceName` with the exact
 selected partner catalog skill and `jobs.city` and `jobs.area` with structured
 locality values on creation. Migration `202612160042_shared_job_metadata.sql`
