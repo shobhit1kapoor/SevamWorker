@@ -34,7 +34,7 @@ export function isWorkerEligibleForJob(
   const selectedSkills = Array.isArray(preferences.selectedSkills)
     ? preferences.selectedSkills.map(normalizeService).filter(Boolean)
     : [];
-  if (!requestedService || !selectedSkills.some((skill) => requestedService.includes(skill))) return false;
+  if (!requestedService || !selectedSkills.some((skill) => containsServicePhrase(requestedService, skill))) return false;
   return matchesJobLocation(worker);
 }
 
@@ -70,7 +70,12 @@ function normalizeLocation(value: unknown): string {
 }
 
 function normalizeService(value: unknown): string {
-  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function containsServicePhrase(service: string, skill: string): boolean {
+  const candidate = skill === "vegetarian" ? service.replace(/\bnon vegetarian\b/g, "nonvegetarian") : service;
+  return Boolean(skill) && ` ${candidate} `.includes(` ${skill} `);
 }
 
 function sameLocation(left: unknown, right: unknown): boolean {

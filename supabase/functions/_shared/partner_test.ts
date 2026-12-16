@@ -123,6 +123,10 @@ Deno.test("job eligibility requires matching partner category and service area",
   if (isWorkerEligibleForJob(workerWithServices, "PLUMBING", "repair")) {
     throw new Error("Generic job name matched a specific skill");
   }
+  if (isWorkerEligibleForJob({ ...worker, primaryCategory: "House Cooking",
+    workPreferences: { selectedSkills: ["Vegetarian"] } }, "COOKING", "Non-vegetarian")) {
+    throw new Error("Non-vegetarian job matched vegetarian skill");
+  }
   if (!isWorkerEligibleForJob(workerWithServices, "PLUMBING", "Bathroom Tap Repair")) {
     throw new Error("Eligible plumbing service was excluded");
   }

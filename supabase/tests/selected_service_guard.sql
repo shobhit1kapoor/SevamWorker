@@ -15,6 +15,7 @@ create table public.jobs (
 );
 \ir ../migrations/202612150015_require_selected_job_service.sql
 \ir ../migrations/202612160028_require_full_service_phrase.sql
+\ir ../migrations/202612160029_service_phrase_boundaries.sql
 create trigger eligibility before update of status, "workerId" on public.jobs
 for each row execute function public.partner_guard_job_accept_eligibility();
 insert into public.worker_profiles values ('w1', 'Plumber', 'Gurugram', 'Sector 45', '{}');

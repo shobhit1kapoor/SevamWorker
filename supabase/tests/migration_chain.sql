@@ -92,8 +92,14 @@ $$;
 \ir ../migrations/202612160026_payout_lock_order.sql
 \ir ../migrations/202612160027_normalize_review_services.sql
 \ir ../migrations/202612160028_require_full_service_phrase.sql
+\ir ../migrations/202612160029_service_phrase_boundaries.sql
 do $$
 begin
+  if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
+    or not public.partner_service_phrase_matches('South Indian non-vegetarian', 'Non-vegetarian')
+    or not public.partner_service_phrase_matches('Bathroom Tap Repair', 'Tap repair') then
+    raise exception 'Service phrase matching failed';
+  end if;
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
     raise exception 'Private KYC bucket missing';
   end if;
