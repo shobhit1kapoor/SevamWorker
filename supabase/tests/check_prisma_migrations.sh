@@ -15,6 +15,11 @@ sql() {
 }
 sql < "$root/supabase/tests/fixtures/prisma_prerequisites.sql"
 sql < "$ddl"
+preflight="$(sql -t < "$root/supabase/tests/schema_preflight.sql")"
+if [[ $preflight == *MISSING* || $preflight == *TYPE_MISMATCH* || $preflight != *OK* ]]; then
+  echo 'Shared schema preflight failed' >&2
+  exit 1
+fi
 for migration in "$root"/supabase/migrations/*.sql; do
   if ! sql < "$migration" >/dev/null; then
     echo "Migration failed: $(basename "$migration")" >&2

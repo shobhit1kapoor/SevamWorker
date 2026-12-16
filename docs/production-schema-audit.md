@@ -31,3 +31,8 @@ schema changes were applied during this inspection.
    staging. Validate customer booking, payment and support flows after RLS changes.
 4. Back up production, review a migration preview and rollback plan, and obtain
    owner approval before applying any production changes.
+
+For a first compatibility check, run `supabase/tests/schema_preflight.sql` in
+the staging SQL Editor. It reports missing or mismatched base columns using
+metadata only. All rows should be `OK`; this is not a substitute for testing
+constraints, existing functions, grants or the full migration chain.
