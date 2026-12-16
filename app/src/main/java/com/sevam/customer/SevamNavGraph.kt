@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Badge
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.outlined.Engineering
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Payments
@@ -1247,7 +1247,7 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
                         viewModel.selectProfileAction("KYC information")
                     }
                     ProfileDivider()
-                    ProfileMenuRow(Icons.Outlined.CreditCard, "Bank Information", Colors.surfaceMuted, Colors.text) {
+                    ProfileMenuRow(Icons.Outlined.CreditCard, "Payout Information", Colors.surfaceMuted, Colors.text) {
                         viewModel.selectProfileAction("Bank information")
                     }
                     ProfileDivider()
@@ -1285,7 +1285,7 @@ private fun PartnerProfileScreen(state: SevamPartnerUiState, viewModel: SevamApp
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Spacer(Modifier.width(12.dp))
-                        ProfileIconTile(Icons.Outlined.Logout, Color(0xFFFFEFEF), Color(0xFFEF4444))
+                        ProfileIconTile(Icons.AutoMirrored.Outlined.Logout, Color(0xFFFFEFEF), Color(0xFFEF4444))
                         Text("Logout", color = Color(0xFFEF1F1F), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Color(0xFFEF1F1F), modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
@@ -2224,7 +2224,7 @@ private fun ProfileQuickActions(onServices: () -> Unit, onBank: () -> Unit, onHe
         )
         ProfileQuickActionCard(
             icon = Icons.Outlined.CreditCard,
-            label = "Bank details",
+            label = "Payout details",
             onClick = onBank,
             modifier = Modifier.weight(1f),
         )
