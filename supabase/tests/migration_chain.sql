@@ -119,6 +119,7 @@ $$;
 \ir ../migrations/202612160049_unscheduled_job_counts.sql
 \ir ../migrations/202612160050_partner_transition_guard.sql
 \ir ../migrations/202612160051_release_unstarted_agreement.sql
+\ir ../migrations/202612160052_requeue_push.sql
 
 do $$
 begin
@@ -173,7 +174,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160051'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160052'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -415,12 +416,15 @@ begin
     insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
       values ('release-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500);
     perform public.partner_accept_quoted_job(worker, 'release-job', 500, 6500);
+    update public.partner_push_outbox set "completedAt" = now(), attempts = 1 where "eventTable" = 'jobs' and "recordId" = 'release-job';
     update public.jobs set status = 'PENDING', "workerId" = null where id = 'release-job';
     if exists (select 1 from public.partner_job_earnings where "jobId" = 'release-job')
       or not exists (select 1 from public.partner_agreement_releases where "jobId" = 'release-job' and reason = 'REASSIGNED')
       or exists (select 1 from public.booking_assignments where "jobId" = 'release-job') then
       raise exception 'Release was not archived correctly';
     end if;
+    if not exists (select 1 from public.partner_push_outbox where "eventTable" = 'jobs' and "recordId" = 'release-job'
+      and "completedAt" is null and attempts = 0) then raise exception 'Requeued push was not rearmed'; end if;
     raise exception 'rollback release fixture';
   exception when raise_exception then if sqlerrm <> 'rollback release fixture' then raise; end if; end;
   begin
