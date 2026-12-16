@@ -64,7 +64,7 @@ Deno.serve(async (request) => {
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
     if (cause instanceof BodyTooLargeError) return error("File must be between 1 byte and 10 MB", 413);
-    return error(cause instanceof Error ? cause.message : "KYC upload failed", 500);
+    return error("KYC upload failed", 500);
   }
 });
 

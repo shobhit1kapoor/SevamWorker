@@ -86,6 +86,7 @@ $$;
 \ir ../migrations/202612160020_partner_support_inbox.sql
 \ir ../migrations/202612160021_partner_announcements.sql
 \ir ../migrations/202612160022_partner_cashfree_payouts.sql
+\ir ../migrations/202612160023_partner_price_integrity.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -203,6 +204,20 @@ begin
   if (select "basisPoints" from public.partner_job_earnings where "jobId" = 'job') <> 8000 then
     raise exception 'Accepted job rate changed';
   end if;
+  begin
+    update public.jobs set "finalPrice" = 900 where id = 'job';
+    raise exception 'Booked price changed without reconciliation';
+  exception when raise_exception then if sqlerrm <> 'Booked partner earnings require financial reconciliation' then raise; end if; end;
+  begin
+    update public.jobs set "workerId" = null where id = 'job';
+    raise exception 'Booked worker removed without reconciliation';
+  exception when raise_exception then if sqlerrm <> 'Booked partner earnings require financial reconciliation' then raise; end if; end;
+  insert into public.jobs (id, "customerId", "workerId", status) values ('no-price', 'customer', worker, 'IN_PROGRESS');
+  begin
+    update public.jobs set status = 'COMPLETED', "finalPrice" = 0 where id = 'no-price';
+    raise exception 'Zero price accepted';
+  exception when raise_exception then if sqlerrm <> 'A positive job price is required before completion' then raise; end if; end;
+  delete from public.jobs where id = 'no-price';
   update public.partner_admins set role = 'SUPER_ADMIN' where "userId" = '00000000-0000-0000-0000-000000000003';
   insert into public.jobs (id, "customerId", "workerId", status) values ('payout-job', 'customer', worker, 'COMPLETED');
   insert into public.partner_job_earnings ("jobId", "workerId", "basisPoints", "workerAmount", "completedAt")

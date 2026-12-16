@@ -39,6 +39,6 @@ Deno.serve(async (request) => {
     });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
-    return error(cause instanceof Error ? cause.message : "Earnings request failed", 500);
+    return error("Earnings request failed", 500);
   }
 });

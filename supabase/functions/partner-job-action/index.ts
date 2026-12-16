@@ -41,6 +41,6 @@ Deno.serve(async (request) => {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
     if (cause instanceof AuthError) return error(cause.message, 401);
-    return error(cause instanceof Error ? cause.message : "Job action failed", 500);
+    return error("Job action failed", 500);
   }
 });

@@ -65,6 +65,6 @@ Deno.serve(async (request) => {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
     if (cause instanceof AuthError) return error(cause.message, 401);
-    return error(cause instanceof Error ? cause.message : "Support request failed", 500);
+    return error("Support request failed", 500);
   }
 });

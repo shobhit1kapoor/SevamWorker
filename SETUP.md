@@ -167,6 +167,8 @@ The Supabase service-role key must only be configured as a server-side Edge Func
 
 ### Cashfree UPI integration
 
+Apply `202612160023_partner_price_integrity.sql` after the payout migration. Partner job completion requires a positive price; changes to booked prices, workers, or completion state require a separate financial reconciliation procedure. Review customer-side update paths in staging before applying this guard.
+
 Migration `202612160022_partner_cashfree_payouts.sql` adds durable transfer reservations and blocks manual settlement of a production transfer. Deploy `partner-admin-review` and `partner-cashfree-webhook` (the latter with `--no-verify-jwt`) after applying the migration. The webhook verifies the raw-body signature and fetches the transfer from Cashfree before updating the ledger. Admins can initiate or reconcile from the settlement dialog.
 
 Configure server-side Edge secrets `CASHFREE_PAYOUT_CLIENT_ID`, `CASHFREE_PAYOUT_CLIENT_SECRET`, `CASHFREE_ENVIRONMENT=sandbox`, and `CASHFREE_PAYOUT_ENABLED=true`. Register the webhook URL `https://<project-ref>.supabase.co/functions/v1/partner-cashfree-webhook` with Cashfree. Never put these secrets in Android. Production additionally requires `CASHFREE_PRODUCTION_CONFIRMED=true` and `CASHFREE_ENVIRONMENT=production`; enable only after merchant activation, beneficiary verification, sandbox testing and finance approval. See [Cashfree payout API](https://docs.cashfree.com/reference/payouts-version2-apis) and [SDK](https://github.com/cashfree/cashfree-payout-sdk-nodejs).

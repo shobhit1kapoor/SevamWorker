@@ -97,6 +97,6 @@ Deno.serve(async (request) => {
       nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
-    return error(cause instanceof Error ? cause.message : "Jobs request failed", 500);
+    return error("Jobs request failed", 500);
   }
 });
