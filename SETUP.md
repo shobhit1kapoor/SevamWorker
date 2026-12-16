@@ -105,13 +105,16 @@ Apply `202612160014_partner_account_closure.sql` before deploying `partner-profi
 
 Apply `202612160015_partner_closure_review.sql` before deploying `partner-admin-review`. Super admins can view closure requests and record a review outcome. Recording a review does not erase data; complete the approved retention and identity procedure first.
 
-Apply `202612160016_settlement_review_audit.sql` before deploying the updated admin function. Super admins can record externally verified transfers from the settlement queue; the app does not initiate transfers or verify provider receipts automatically.
+Apply `202612160016_settlement_review_audit.sql` before deploying the updated admin function. Super admins can record externally verified transfers from the settlement queue. The later Cashfree integration can also initiate configured transfers and verify provider status as described below.
 
 Apply `202612160017_kyc_retention_cleanup.sql` and deploy `partner-kyc-cleanup`. Schedule authenticated POST calls from a trusted server using the service-role credential to drain obsolete private KYC files. Never expose that credential to Android. This only removes replaced or deleted documents; retention of current documents needs a separate approved policy.
 
 Apply `202612160018_partner_privacy_purge.sql` before deploying updated profile, KYC and admin functions. Super admins can explicitly purge partner-only KYC, payout and service data after closure review and retention checks. Active jobs and unsettled ledger entries block purge. Shared customer/auth identity and financial records are retained. Run the KYC cleanup job to remove queued private files; additional legal retention and shared-account erasure procedures remain operator responsibilities.
 
-Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
+Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` to hosted Edge Functions automatically. Do not
+attempt to set these reserved names with `supabase secrets set`. After applying
+the migrations to staging, deploy the following functions:
 
 ```powershell
 supabase functions deploy partner-profile
@@ -126,7 +129,16 @@ supabase functions deploy partner-admin-review
 supabase functions deploy partner-device-token
 supabase functions deploy partner-inbox
 supabase functions deploy partner-push --no-verify-jwt
+supabase functions deploy partner-push-drain --no-verify-jwt
+supabase functions deploy partner-kyc-cleanup
+supabase functions deploy partner-cashfree-webhook --no-verify-jwt
+supabase functions deploy partner-cashfree-reconcile --no-verify-jwt
 ```
+
+Deploy only to the explicitly selected staging project first. Confirm the linked
+project reference before each deployment. The functions with JWT gateway
+verification disabled above authenticate their own webhook or scheduler secrets;
+never disable verification for worker-facing endpoints.
 
 ## Job Push Notifications
 
@@ -231,8 +243,8 @@ The current repository is not a production deployment. Complete and verify these
 - Deploy all Edge Functions and configure phone OTP with an India-compliant Twilio sender/template (including DLT registration where required).
 - Validate private Storage KYC uploads and admin access. The app now uploads JPG, PNG, or PDF documents through the authenticated `partner-kyc-upload` function; it does not grant clients direct bucket access.
 - Integrate the customer app with `customer-job-otp`; the backend now rate-limits requests, stores only salted hashes, sends SMS, and validates the code in the atomic worker transition.
-- Decide and integrate a compliant payout provider for bank-transfer onboarding; the implemented MVP currently accepts a validated UPI ID only.
-- Define payout settlement semantics and reconcile earnings against payment/refund records. Dashboard totals now aggregate completed-job worker shares for India local day/week and lifetime; they are not a payout/settlement ledger.
+- Activate and verify the configured payout provider for the intended bank or UPI destination. Bank details are encrypted server-side; production transfers require the explicit Cashfree production gates below.
+- Verify the earnings and settlement ledgers against payment/refund records with finance. Dashboard earnings are not proof of disbursement; reconcile provider transfers and reversals separately.
 - Approve and configure the worker/platform split in `partner_earning_policy` before accepting live jobs. Reconcile historical jobs and settlement separately.
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
