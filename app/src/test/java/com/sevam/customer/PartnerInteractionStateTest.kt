@@ -82,6 +82,36 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun failedAvailabilityRenewalRefreshesWorkerState() = runTest {
+        var renewals = 0
+        var refreshes = 0
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, isOnline = true, hasLoadedPartnerData = true,
+            )
+            override suspend fun renewAvailability(): Boolean {
+                renewals++
+                return false
+            }
+            override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
+                refreshes++
+                return if (refreshes == 1) current else current.copy(isOnline = false)
+            }
+        }
+        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
+        val viewModel = SevamAppViewModel(repository, PartnerAuthClient(tokens, mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        advanceUntilIdle()
+        viewModel.renewAvailability()
+        advanceUntilIdle()
+        assertThat(renewals).isEqualTo(1)
+        assertThat(refreshes).isEqualTo(2)
+        assertThat(viewModel.uiState.value.isOnline).isFalse()
+        viewModel.renewAvailability()
+        advanceUntilIdle()
+        assertThat(renewals).isEqualTo(1)
+    }
+
+    @Test
     fun requestPollingDoesNotCallBackendForDemoOrOfflineWorkers() = runTest {
         val delegate = MockPartnerRepository()
         var calls = 0

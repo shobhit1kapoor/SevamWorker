@@ -1202,7 +1202,7 @@ private fun JobsRequestCard(
             ) {
                 statusLabel?.let { JobsStatusPill(it, statusBackground, statusColor) } ?: Spacer(Modifier.height(26.dp))
                 Text("Estimated earning", color = Colors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                Text("\u20B9${job.estimatedEarning}", color = Colors.success, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(rupees(job.estimatedEarning), color = Colors.success, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onAccept,
@@ -3075,7 +3075,7 @@ private fun String.asHomeTime(): String {
     return substringAfter(", ", this).trim()
 }
 
-private fun rupees(amount: Int): String = "\u20B9%,d".format(amount)
+private fun rupees(amount: Int): String = if (amount < 0) "Unavailable" else "\u20B9%,d".format(amount)
 
 private object Colors {
     val text = Color(0xFF111827)

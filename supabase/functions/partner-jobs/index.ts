@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
+import { AuthError, earningRates, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
@@ -55,6 +55,8 @@ Deno.serve(async (request) => {
     if (assignedQuery.error) throw assignedQuery.error;
     if (completedQuery.error) throw completedQuery.error;
 
+    const rates = await earningRates(db, [...(assignedQuery.data ?? []), ...(completedQuery.data ?? [])].map((job) => job.id));
+
     const requestRows = requestQuery.data ?? [];
     const requests = approved && online ? requestRows.slice(0, 50)
       .filter((job) => !rejectedIds.has(job.id))
@@ -63,22 +65,22 @@ Deno.serve(async (request) => {
         jobCity: job.city,
         jobArea: job.area,
       }, job.type, job.serviceName))
-      .map((job) => jobDto(job)) : [];
+      .map((job) => jobDto(job, null, null, false, rates(job.id, false))) : [];
 
     const active: unknown[] = [];
     const completed: unknown[] = [];
 
     for (const job of assignedQuery.data ?? []) {
       const assignment = workerAssignment(job.assignment, worker.id);
-      const dto = jobDto(job, job.customer, assignment);
+      const dto = jobDto(job, job.customer, assignment, false, rates(job.id, true));
       if (dto.status === "COMPLETED") completed.push(dto);
-      else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true));
+      else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true, rates(job.id, true)));
     }
 
     const completedRows = completedQuery.data ?? [];
     for (const job of completedRows.slice(0, 50)) {
       const assignment = workerAssignment(job.assignment, worker.id);
-      completed.push(jobDto(job, null, assignment));
+      completed.push(jobDto(job, null, assignment, false, rates(job.id, true)));
     }
     return json({ requests, active, upcoming: [], completed,
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,

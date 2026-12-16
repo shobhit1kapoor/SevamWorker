@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
+import { AuthError, earningRates, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -18,9 +18,10 @@ Deno.serve(async (request) => {
       .limit(50);
     if (jobsResult.error) throw jobsResult.error;
 
+    const rates = await earningRates(db, (jobsResult.data ?? []).map((job) => job.id));
     const jobs = (jobsResult.data ?? []).map((job) => {
       const assignment = workerAssignment(job.assignment, worker.id);
-      return jobDto(job, null, assignment);
+      return jobDto(job, null, assignment, false, rates(job.id, true));
     });
     return json({
       summary: summaryResult.data ?? { todayEarnings: 0, weeklyEarnings: 0, totalEarnings: 0 },

@@ -34,7 +34,7 @@ Deno.test("completed job amounts use the final price and include completion time
   const dto = jobDto({
     id: "job-3", status: "COMPLETED", estimatedPrice: 500, finalPrice: 750,
     completedAt: "2026-12-15T09:00:00Z",
-  });
+  }, null, null, false, 8000);
   if (dto.customerPaid !== 750 || dto.estimatedEarning + dto.sevamFee !== 750) {
     throw new Error("Completed job used the estimated price");
   }

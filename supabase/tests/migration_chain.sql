@@ -75,6 +75,7 @@ $$;
 \ir ../migrations/202612160009_lock_profile_during_review.sql
 \ir ../migrations/202612160010_kyc_identity_type_binding.sql
 \ir ../migrations/202612160011_partner_availability_lease.sql
+\ir ../migrations/202612160012_partner_earnings_ledger.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -153,8 +154,16 @@ begin
     if sqlerrm <> 'Worker is offline' then raise; end if;
   end;
   update public.worker_profiles set "onlineUntil" = now() + interval '1 hour' where id = worker;
+  begin
+    perform public.partner_worker_job_action(worker, 'job', 'ACCEPT');
+    raise exception 'Unconfigured earnings policy allowed acceptance';
+  exception when others then
+    if sqlerrm <> 'Partner earnings policy is not configured' then raise; end if;
+  end;
+  insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  update public.partner_earning_policy set worker_basis_points = 6500;
   perform public.partner_worker_job_action(worker, 'job', 'ON_THE_WAY');
   perform public.partner_worker_job_action(worker, 'job', 'ARRIVED');
   perform public.partner_issue_customer_job_otp('customer', 'job', 'START', '123456');
@@ -167,6 +176,9 @@ begin
   if result->>'status' <> 'COMPLETED' then raise exception 'Completion failed'; end if;
   if (public.partner_worker_earnings(worker)->>'totalEarnings')::numeric <> 400 then
     raise exception 'Earnings not reflected';
+  end if;
+  if (select "basisPoints" from public.partner_job_earnings where "jobId" = 'job') <> 8000 then
+    raise exception 'Accepted job rate changed';
   end if;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';

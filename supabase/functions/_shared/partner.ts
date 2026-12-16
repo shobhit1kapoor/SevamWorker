@@ -124,9 +124,11 @@ export function jobDto(
   customer?: Record<string, unknown> | null,
   assignment?: Record<string, unknown> | null,
   revealCustomerDetails = false,
+  basisPoints: number | null = null,
 ) {
   const estimatedPrice = Number((String(job.status) === "COMPLETED" ? job.finalPrice ?? job.estimatedPrice : job.estimatedPrice ?? job.finalPrice) ?? 0);
-  const sevamFee = Math.round(estimatedPrice * 0.2);
+  const workerAmount = basisPoints === null ? null : Math.round(estimatedPrice * basisPoints / 10000);
+  const sevamFee = workerAmount === null ? -1 : Math.max(0, estimatedPrice - workerAmount);
   return {
     id: job.id,
     serviceType: String(job.type ?? "OTHER"),
@@ -140,9 +142,18 @@ export function jobDto(
     distanceKm: -1,
     scheduledAt: String(job.scheduledAt ?? job.createdAt ?? ""),
     completedAt: String(job.completedAt ?? ""),
-    estimatedEarning: Math.max(0, estimatedPrice - sevamFee),
+    estimatedEarning: workerAmount ?? -1,
     customerPaid: estimatedPrice,
     sevamFee,
     status: statusFromJob(job, assignment),
   };
+}
+
+export async function earningRates(db: SupabaseClient, jobIds: string[]) {
+  const policy = await db.from("partner_earning_policy").select("worker_basis_points").eq("singleton", true).maybeSingle();
+  if (policy.error) throw policy.error;
+  const rows = jobIds.length ? await db.from("partner_job_earnings").select("jobId,basisPoints").in("jobId", jobIds) : { data: [], error: null };
+  if (rows.error) throw rows.error;
+  const rates = new Map<string, number>((rows.data ?? []).map((row) => [row.jobId, row.basisPoints]));
+  return (id: unknown, assigned: boolean): number | null => rates.get(String(id)) ?? (assigned ? null : policy.data?.worker_basis_points ?? null);
 }

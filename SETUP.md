@@ -88,6 +88,8 @@ Apply `202612160010_kyc_identity_type_binding.sql` before deploying KYC and prof
 
 Apply `202612160011_partner_availability_lease.sql` before deploying the updated profile, jobs, and push functions and Android app together. Going online grants a one-hour availability lease, renewable for at most eight hours per opt-in. The foreground app renews it every ten minutes and Android WorkManager attempts renewal every fifteen minutes in the background. Existing online flags without a lease are reset to offline. Android may defer background work; after expiry, workers must opt in again, and assigned jobs remain accessible.
 
+Apply `202612160012_partner_earnings_ledger.sql` before deploying the updated jobs, earnings and job-action functions. No default split is installed. After business approval, insert the agreed worker share in basis points into `partner_earning_policy` as a server administrator. Acceptance is blocked until configured. Existing assigned jobs require an explicitly reconciled `partner_job_earnings` row with their agreed rate before completion; historical completed jobs are not automatically booked. Reconcile history and refunds separately before using these totals for settlement. The ledger records earned amounts, not disbursed funds.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
@@ -132,7 +134,7 @@ The current repository is not a production deployment. Complete and verify these
 - Integrate the customer app with `customer-job-otp`; the backend now rate-limits requests, stores only salted hashes, sends SMS, and validates the code in the atomic worker transition.
 - Decide and integrate a compliant payout provider for bank-transfer onboarding; the implemented MVP currently accepts a validated UPI ID only.
 - Define payout settlement semantics and reconcile earnings against payment/refund records. Dashboard totals now aggregate completed-job worker shares for India local day/week and lifetime; they are not a payout/settlement ledger.
-- Confirm the worker/platform split before any live earnings or disbursements. Current calculations use an unapproved 80% worker / 20% platform estimate and must not be treated as a settlement contract.
+- Approve and configure the worker/platform split in `partner_earning_policy` before accepting live jobs. Reconcile historical jobs and settlement separately.
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
 - Add the remaining category images. This checkout currently includes only Electrician, Grooming, and Carpentry category photos.
