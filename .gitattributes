@@ -1,0 +1,2 @@
+# Unified diffs contain context lines consisting of a single space.
+docs/integrations/*.patch whitespace=-blank-at-eol,-blank-at-eof

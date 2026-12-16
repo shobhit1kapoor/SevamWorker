@@ -21,3 +21,13 @@ The helper maps all ten partner categories to these or existing enum values.
 Do not silently map them to OTHER: the partner matcher uses the type as well as
 the exact service and locality. The database rejects partially supplied metadata;
 legacy jobs without it remain ineligible for partner matching.
+
+The combined, type-checked customer integration is in
+`sevam-web-customer-integration.patch`. It includes the OTP patch; apply only
+the combined patch to a clean customer checkout, not both patches. Run
+`git apply --check path/to/sevam-web-customer-integration.patch` first, then
+apply it, run `npm run prisma:generate` and `npx tsc --noEmit`. Apply the
+partner database migrations before deploying the customer app. New category
+prices are deliberately zero and booking is blocked until the business
+approves and configures rates in `lib/utils/pricing.ts`. Configure the bridge
+secret as described in the customer OTP guide. The patch has not been deployed.

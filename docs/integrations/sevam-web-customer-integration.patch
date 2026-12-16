@@ -1,0 +1,421 @@
+diff --git a/app/(customer)/page.tsx b/app/(customer)/page.tsx
+index 396578b..01df4ff 100644
+--- a/app/(customer)/page.tsx
++++ b/app/(customer)/page.tsx
+@@ -15,16 +15,22 @@ import { estimatePrice } from "@/lib/utils/pricing";
+ import { JOB_TYPE_META } from "@/types/job";
+ import type { JobType } from "@/lib/generated/prisma/client";
+ import type { LatLng } from "@/types/job";
++import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
++import { partnerJobTypes } from "@/lib/server/jobs/partner-booking";
+ 
+-const JOB_TYPE_OPTIONS = Object.entries(JOB_TYPE_META).map(([value, meta]) => ({
++const JOB_TYPE_OPTIONS = Object.entries(partnerJobTypes).map(([category, value]) => ({
+   value,
+-  label: `${meta.icon} ${meta.label}`,
++  label: category,
+ }));
+ 
+ export default function CustomerHomePage() {
+   const router = useRouter();
+ 
+   const [type,        setType]        = useState<JobType | "">("");
++  const [serviceName, setServiceName] = useState("");
++  const [city, setCity] = useState("");
++  const [area, setArea] = useState("");
++  const category = Object.keys(partnerJobTypes).find(key => partnerJobTypes[key as keyof typeof partnerJobTypes] === type);
+   const [description, setDescription] = useState("");
+   const [address,     setAddress]     = useState("");
+   const [location,    setLocation]    = useState<LatLng | null>(null);
+@@ -42,6 +48,7 @@ export default function CustomerHomePage() {
+     setError(null);
+ 
+     if (!type)     return setError("Please select a job type.");
++    if (!serviceName || !city.trim() || !area.trim()) return setError("Select a service and enter your city and area.");
+     if (!address)  return setError("Please enter your address.");
+     if (!location) return setError("Please pick your location on the map.");
+     if (description.length < 10) return setError("Description must be at least 10 characters.");
+@@ -49,6 +56,7 @@ export default function CustomerHomePage() {
+     setLoading(true);
+     const result = await createJob({
+       type: type as JobType,
++      serviceName, city, area,
+       description,
+       address,
+       lat: location.lat,
+@@ -78,8 +86,13 @@ export default function CustomerHomePage() {
+           options={JOB_TYPE_OPTIONS}
+           placeholder="Choose a service…"
+           value={type}
+-          onChange={(e) => setType(e.target.value as JobType)}
++          onChange={(e) => { setType(e.target.value as JobType); setServiceName(""); }}
+         />
++        {category && <Select label="Specific service" placeholder="Choose a service"
++          options={partnerCatalog[category].map(value => ({ value, label: value }))}
++          value={serviceName} onChange={e => setServiceName(e.target.value)} />}
++        <Input label="City" value={city} onChange={e => setCity(e.target.value)} maxLength={120} />
++        <Input label="Area" value={area} onChange={e => setArea(e.target.value)} maxLength={200} />
+ 
+         {/* Description */}
+         <Textarea
+diff --git a/app/(customer)/track/[id]/page.tsx b/app/(customer)/track/[id]/page.tsx
+index 82578fd..3332abc 100644
+--- a/app/(customer)/track/[id]/page.tsx
++++ b/app/(customer)/track/[id]/page.tsx
+@@ -14,6 +14,7 @@ import { JOB_STATUS_LABEL, JOB_STATUS_COLOR } from "@/types/job";
+ import { formatPrice } from "@/lib/utils/pricing";
+ import type { JobDetails } from "@/types/job";
+ import type { LatLng } from "@/types/job";
++import { requestJobOtp } from "@/server/actions/jobs/request-job-otp";
+ 
+ export default function TrackJobPage() {
+   const { id }    = useParams<{ id: string }>();
+@@ -21,6 +22,22 @@ export default function TrackJobPage() {
+   const [worker,    setWorker]    = useState<LatLng | undefined>(undefined);
+   const [loading,   setLoading]   = useState(true);
+   const [loadError, setLoadError] = useState<string | null>(null);
++  const [sendingCode, setSendingCode] = useState(false);
++  const [codeMessage, setCodeMessage] = useState<string | null>(null);
++
++  async function sendCode(kind: "START" | "COMPLETION") {
++    if (sendingCode) return;
++    setSendingCode(true);
++    setCodeMessage(null);
++    try {
++      const result = await requestJobOtp(id, kind);
++      setCodeMessage(result.ok ? "Code sent to your registered phone." : result.error ?? "Could not send the code.");
++    } catch {
++      setCodeMessage("Could not send the code. Please retry.");
++    } finally {
++      setSendingCode(false);
++    }
++  }
+ 
+   const load = useCallback(async () => {
+     setLoadError(null);
+@@ -42,6 +59,10 @@ export default function TrackJobPage() {
+   }, [id]);
+ 
+   useEffect(() => { load(); }, [load]);
++  useEffect(() => {
++    const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
++    return () => clearInterval(timer);
++  }, [load]);
+ 
+   // Realtime worker location
+   useEffect(() => {
+@@ -145,6 +166,20 @@ export default function TrackJobPage() {
+           Looking for a worker near you…
+         </p>
+       )}
++      {((job.status === "ACCEPTED" && job.workerStatus === "ARRIVED") ||
++        (job.status === "IN_PROGRESS" && job.workerStatus === "STARTED")) && (
++        <Card>
++          <CardHeader><CardTitle className="text-base">Service verification</CardTitle></CardHeader>
++          <CardContent className="space-y-3">
++            <p className="text-sm text-muted">Send a code to your registered phone. Share it only when the worker is ready to {job.status === "ACCEPTED" ? "start" : "complete"} the job.</p>
++            <button type="button" disabled={sendingCode} className="rounded-lg bg-primary px-4 py-2 text-white disabled:opacity-50"
++              onClick={() => void sendCode(job.status === "ACCEPTED" ? "START" : "COMPLETION")}>
++              {sendingCode ? "Sending..." : "Send verification code"}
++            </button>
++            {codeMessage && <p role="status" className="text-sm">{codeMessage}</p>}
++          </CardContent>
++        </Card>
++      )}
+     </div>
+   );
+ }
+diff --git a/lib/server/jobs/partner-booking.ts b/lib/server/jobs/partner-booking.ts
+new file mode 100644
+index 0000000..8ea228b
+--- /dev/null
++++ b/lib/server/jobs/partner-booking.ts
+@@ -0,0 +1,15 @@
++import { partnerCatalog } from "./partner_catalog";
++import type { JobType } from "@/lib/generated/prisma/client";
++
++export const partnerJobTypes = {
++  Plumber: "PLUMBING", Electrician: "ELECTRICAL", "House Help": "CLEANING",
++  Carpentry: "CARPENTRY", "Appliance Repair": "APPLIANCE_REPAIR", Miscellaneous: "OTHER",
++  "House Cooking": "COOKING", Labour: "LABOUR", "Haircut/Grooming": "GROOMING", "Pest Control": "PEST_CONTROL",
++} as const satisfies Record<string, JobType>;
++
++export function partnerBookingMetadata(type: JobType, serviceName: string, city: string, area: string) {
++  const category = Object.keys(partnerJobTypes).find(key => partnerJobTypes[key as keyof typeof partnerJobTypes] === type);
++  if (!category || !partnerCatalog[category].includes(serviceName) ||
++    !city.trim() || !area.trim() || city.trim().length > 120 || area.trim().length > 200) return null;
++  return { serviceName, city: city.trim(), area: area.trim() };
++}
+diff --git a/lib/server/jobs/partner_catalog.ts b/lib/server/jobs/partner_catalog.ts
+new file mode 100644
+index 0000000..6e7faed
+--- /dev/null
++++ b/lib/server/jobs/partner_catalog.ts
+@@ -0,0 +1,30 @@
++export const partnerCatalog: Record<string, readonly string[]> = {
++  "Electrician": ["Wiring", "Fan install", "Light fitting", "Geyser repair", "MCB repair"],
++  "Plumber": ["Pipe repair", "Tap repair", "Leak repair", "Drain cleaning", "Bathroom fitting", "Water tank cleaning", "Toilet repair"],
++  "House Help": ["Daily cleaning", "Deep cleaning", "Dish washing", "Laundry", "Senior help"],
++  "House Cooking": ["Daily cooking", "One-time cooking", "Vegetarian", "Non-vegetarian", "North Indian", "South Indian"],
++  "Haircut/Grooming": ["Men's haircut", "Women's haircut", "Facial", "Massage", "Mehendi", "Waxing"],
++  "Labour": ["Loading", "Unloading", "House shifting", "Gardening", "Construction help"],
++  "Carpentry": ["Furniture repair", "Door repair", "Cabinet repair", "Shelf installation", "Furniture assembly"],
++  "Miscellaneous": ["Small repairs", "Appliance shifting", "Errand help", "General home assistance", "Other custom service"],
++  "Appliance Repair": ["AC service", "Washing machine repair", "Refrigerator repair", "Microwave repair", "RO repair"],
++  "Pest Control": ["General pest control", "Cockroach control", "Ant control", "Bed bug treatment", "Kitchen pest treatment"],
++};
++
++export function validPartnerSkills(category: string, skills: string[]): boolean {
++  if (!Object.hasOwn(partnerCatalog, category)) return false;
++  const allowed = partnerCatalog[category];
++  return Boolean(allowed && skills.every((skill) => allowed.includes(skill)));
++}
++
++export function validAdditionalServices(value: unknown, primary: string): Record<string, string[]> | null {
++  if (value === undefined || value === null) return {};
++  if (typeof value !== "object" || Array.isArray(value)) return null;
++  const result: Record<string, string[]> = {};
++  for (const [category, skills] of Object.entries(value)) {
++    if (category === primary || !Array.isArray(skills) || !skills.every((skill) => typeof skill === "string") ||
++      !validPartnerSkills(category, skills)) return null;
++    if (skills.length) result[category] = [...new Set(skills)];
++  }
++  return result;
++}
+diff --git a/lib/utils/pricing.ts b/lib/utils/pricing.ts
+index 080966d..d4f22f5 100644
+--- a/lib/utils/pricing.ts
++++ b/lib/utils/pricing.ts
+@@ -11,6 +11,10 @@ const BASE_PRICE: Record<JobType, number> = {
+   CLEANING:         350,
+   AC_REPAIR:        700,
+   APPLIANCE_REPAIR: 500,
++  COOKING:          0,
++  LABOUR:           0,
++  GROOMING:         0,
++  PEST_CONTROL:     0,
+   OTHER:            300,
+ };
+ 
+diff --git a/lib/validation/schemas.ts b/lib/validation/schemas.ts
+index 074e772..6512e37 100644
+--- a/lib/validation/schemas.ts
++++ b/lib/validation/schemas.ts
+@@ -24,5 +24,9 @@ export const JobTypeSchema = z.enum([
+   JobType.CLEANING,
+   JobType.AC_REPAIR,
+   JobType.APPLIANCE_REPAIR,
++  JobType.COOKING,
++  JobType.LABOUR,
++  JobType.GROOMING,
++  JobType.PEST_CONTROL,
+   JobType.OTHER,
+-]);
+\ No newline at end of file
++]);
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index 8166c08..afa5eb4 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -25,6 +25,10 @@ enum JobType {
+   CLEANING
+   AC_REPAIR
+   APPLIANCE_REPAIR
++  COOKING
++  LABOUR
++  GROOMING
++  PEST_CONTROL
+   OTHER
+ }
+ 
+@@ -196,6 +200,9 @@ model Job {
+   worker         WorkerProfile? @relation("WorkerJobs", fields: [workerId], references: [id])
+ 
+   type           JobType
++  serviceName    String?
++  city           String?
++  area           String?
+   status         JobStatus      @default(PENDING)
+   description    String
+ 
+@@ -369,6 +376,7 @@ model WalletTransaction {
+ 
+ model BookingAssignment {
+   id                 String         @id @default(cuid())
++  workerStatus       String         @default("REQUESTED")
+   jobId              String         @unique
+   job                Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+ 
+diff --git a/server/actions/jobs/create-job.ts b/server/actions/jobs/create-job.ts
+index 52cf4fd..0408de2 100644
+--- a/server/actions/jobs/create-job.ts
++++ b/server/actions/jobs/create-job.ts
+@@ -4,13 +4,12 @@ import { z } from "zod";
+ import { prisma } from "@/lib/db/prisma";
+ import { getSession } from "@/lib/auth/session";
+ import { estimatePrice } from "@/lib/utils/pricing";
+-import { findNearbyWorkers } from "./find-nearby-workers";
+-import { sendPushToMany } from "@/lib/utils/notifications";
+ import { checkRateLimit, customerJobLimiter } from "@/lib/utils/rate-limit";
+ import { sanitizeDescription, sanitizeAddress } from "@/lib/utils/sanitize";
+ import { captureError } from "@/lib/utils/monitoring";
+ import { JobTypeSchema, LatitudeSchema, LongitudeSchema } from "@/lib/validation/schemas";
+ import type { ActionResult } from "@/types/auth";
++import { partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
+ 
+ // ─── Validation schema ────────────────────────────────────────────────────────
+ 
+@@ -20,6 +19,9 @@ const JobSchema = z.object({
+   address:     z.string().min(5, "Address is required"),
+   lat:         LatitudeSchema,
+   lng:         LongitudeSchema,
++  serviceName: z.string().max(100),
++  city: z.string().max(120),
++  area: z.string().max(200),
+ });
+ 
+ export type CreateJobInput = z.infer<typeof JobSchema>;
+@@ -42,6 +44,8 @@ export async function createJob(
+   }
+ 
+   const { type, lat, lng } = parsed.data;
++  const metadata = partnerBookingMetadata(type, parsed.data.serviceName, parsed.data.city, parsed.data.area);
++  if (!metadata) return { ok: false, error: "Select a valid service, city and area.", code: "SERVER_ERROR" };
+ 
+   // ── P0-B1: Redis rate limit after validation (no DB side effects yet) ──
+   const rl = await checkRateLimit(customerJobLimiter, session.userId);
+@@ -66,6 +70,7 @@ export async function createJob(
+ 
+   // Estimate price (no worker location yet — use base price)
+   const { total: estimatedPrice } = estimatePrice(type);
++  if (estimatedPrice <= 0) return { ok: false, error: "Pricing is not configured for this service.", code: "SERVER_ERROR" };
+ 
+   try {
+     // Create job
+@@ -73,6 +78,7 @@ export async function createJob(
+       data: {
+         customerId:     session.userId,
+         type,
++        ...metadata,
+         description,
+         address,
+         lat,
+@@ -82,36 +88,7 @@ export async function createJob(
+       },
+     });
+ 
+-    // Notify nearby workers — non-critical, errors are captured but don't fail the action
+-    try {
+-      const nearbyWorkers = await findNearbyWorkers({ lat, lng, jobType: type });
+-      if (nearbyWorkers.length > 0) {
+-        const workerUserIds = nearbyWorkers.map((w) => w.userId);
+-
+-        // Fetch FCM tokens — sendPushToMany requires device tokens, not user IDs
+-        const workerUsers = await prisma.user.findMany({
+-          where:  { id: { in: workerUserIds } },
+-          select: { fcmToken: true },
+-        });
+-        const fcmTokens = workerUsers
+-          .map((u) => u.fcmToken)
+-          .filter((t): t is string => !!t);
+-
+-        if (fcmTokens.length > 0) {
+-          await sendPushToMany(fcmTokens, {
+-            title: "New Job Available",
+-            body:  `${type.replace(/_/g, " ")} job near you — ₹${estimatedPrice}`,
+-            data:  { jobId: job.id },
+-          });
+-        }
+-      }
+-    } catch (notifyErr) {
+-      captureError(notifyErr, {
+-        action: "createJob:notifyWorkers",
+-        userId: session.userId,
+-        jobId:  job.id,
+-      });
+-    }
++    // The database outbox dispatches eligible partner notifications.
+ 
+     return { ok: true, data: { jobId: job.id, estimatedPrice } };
+   } catch (err) {
+diff --git a/server/actions/jobs/customer-jobs.ts b/server/actions/jobs/customer-jobs.ts
+index 3638623..3c63787 100644
+--- a/server/actions/jobs/customer-jobs.ts
++++ b/server/actions/jobs/customer-jobs.ts
+@@ -81,6 +81,7 @@ export async function getJobDetails(
+       worker: {
+         include: { user: { select: { name: true, phone: true } } },
+       },
++      assignment: { select: { workerStatus: true } },
+       payment: {
+         select: { id: true, status: true, amount: true, razorpayOrderId: true },
+       },
+@@ -98,6 +99,7 @@ export async function getJobDetails(
+   }
+ 
+   const details: JobDetails = {
++    workerStatus: job.assignment?.workerStatus ?? null,
+     id:             job.id,
+     type:           job.type,
+     status:         job.status,
+diff --git a/server/actions/jobs/request-job-otp.ts b/server/actions/jobs/request-job-otp.ts
+new file mode 100644
+index 0000000..3a46edd
+--- /dev/null
++++ b/server/actions/jobs/request-job-otp.ts
+@@ -0,0 +1,32 @@
++"use server";
++
++import { createHmac } from "node:crypto";
++import { getSession } from "@/lib/auth/session";
++
++export async function requestJobOtp(jobId: string, kind: "START" | "COMPLETION") {
++  const session = await getSession();
++  if (!session || session.userType !== "CUSTOMER") return { ok: false, error: "Sign in as a customer." };
++  if (typeof jobId !== "string" || !jobId.trim() || jobId.length > 200 ||
++    !["START", "COMPLETION"].includes(kind)) return { ok: false, error: "Invalid request." };
++  const secret = process.env.CUSTOMER_OTP_BRIDGE_SECRET;
++  const projectUrl = process.env.SUPABASE_URL;
++  if (!secret || secret.length < 32 || !projectUrl || new URL(projectUrl).protocol !== "https:") {
++    return { ok: false, error: "OTP service unavailable." };
++  }
++  const body = JSON.stringify({ customerId: session.userId, jobId: jobId.trim(), kind });
++  const timestamp = String(Math.floor(Date.now() / 1000));
++  const signature = createHmac("sha256", secret).update(`customer-job-otp\n${timestamp}\n${body}`).digest("hex");
++  try {
++    const response = await fetch(`${projectUrl.replace(/\/$/, "")}/functions/v1/customer-job-otp`, {
++      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
++      headers: { "Content-Type": "application/json", "x-sevam-timestamp": timestamp, "x-sevam-signature": signature },
++      body,
++    });
++    if (response.status === 429) return { ok: false, error: "Please wait before requesting another code." };
++    if (!response.ok) return { ok: false, error: "Could not send the code for this job." };
++    const result = await response.json();
++    return result.sent === true ? { ok: true } : { ok: false, error: "Could not send the code." };
++  } catch {
++    return { ok: false, error: "OTP service unavailable. Please retry." };
++  }
++}
+diff --git a/types/job.ts b/types/job.ts
+index 262c7c2..ee936de 100644
+--- a/types/job.ts
++++ b/types/job.ts
+@@ -35,6 +35,7 @@ export interface JobSummary {
+ }
+ 
+ export interface JobDetails extends JobSummary {
++  workerStatus?: string | null;
+   description: string;
+   lat: number;
+   lng: number;
+@@ -68,6 +69,10 @@ export const JOB_TYPE_META: Record<JobType, JobTypeMeta> = {
+   CLEANING:         { value: "CLEANING",         label: "Cleaning",          icon: "🧹", basePrice: 350 },
+   AC_REPAIR:        { value: "AC_REPAIR",        label: "AC Repair",         icon: "❄️", basePrice: 700 },
+   APPLIANCE_REPAIR: { value: "APPLIANCE_REPAIR", label: "Appliance Repair",  icon: "📺", basePrice: 500 },
++  COOKING:          { value: "COOKING", label: "House Cooking", icon: "🍳", basePrice: 350 },
++  LABOUR:           { value: "LABOUR", label: "Labour", icon: "📦", basePrice: 400 },
++  GROOMING:         { value: "GROOMING", label: "Haircut/Grooming", icon: "✂", basePrice: 450 },
++  PEST_CONTROL:     { value: "PEST_CONTROL", label: "Pest Control", icon: "⌂", basePrice: 600 },
+   OTHER:            { value: "OTHER",            label: "Other",             icon: "🔩", basePrice: 300 },
+ };
+ 

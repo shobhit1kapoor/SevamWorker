@@ -7,6 +7,15 @@ the customer repository at the path in its first comment, then call it from the
 authenticated customer job detail screen for START or COMPLETION. Never send
 the bridge secret to the browser or accept a customer ID from the browser.
 
+For the referenced customer repository revision, a tested patch is included as
+`sevam-web-customer-otp.patch`. In the customer checkout, run
+`git apply --check path/to/sevam-web-customer-otp.patch`, then
+`git apply path/to/sevam-web-customer-otp.patch` and `npm run prisma:generate`.
+It adds the tracking-screen action and exposes the existing database
+`workerStatus` through Prisma. TypeScript passed against the cloned repository;
+live SMS delivery was not tested. Apply the Supabase migrations first.
+Review the patch if the customer branch has changed.
+
 1. Generate a dedicated random secret of at least 32 characters. Configure
    `CUSTOMER_OTP_BRIDGE_SECRET` in both the customer server and Supabase Edge
    secrets. Set `SUPABASE_URL` on the customer server to the HTTPS project URL.
