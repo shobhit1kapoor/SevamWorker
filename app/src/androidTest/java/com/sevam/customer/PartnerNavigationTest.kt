@@ -66,4 +66,16 @@ class PartnerNavigationTest {
         }
         compose.onNodeWithText("New Job Requests").assertIsDisplayed()
     }
+
+    @Test
+    fun earningsFiltersAndJobHistoryAreReachable() {
+        scrollToLoginAction("Home")
+        compose.onNodeWithText("Earnings").performClick()
+        compose.onNodeWithText("Paid").performClick()
+        compose.onNodeWithText("Not settled").performClick()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Jobs").performClick()
+        compose.onNodeWithText("Completed").performClick()
+        compose.onNodeWithText("Completed").assertIsDisplayed()
+    }
 }
