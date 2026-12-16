@@ -63,6 +63,24 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun requestPollingDoesNotCallBackendForDemoOrOfflineWorkers() = runTest {
+        val delegate = MockPartnerRepository()
+        var calls = 0
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> {
+                calls++
+                return emptyList<PartnerJob>() to null
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.refreshAvailableRequests()
+        viewModel.openDebugApprovedHome()
+        viewModel.refreshAvailableRequests()
+        advanceUntilIdle()
+        assertThat(calls).isEqualTo(0)
+    }
+
+    @Test
     fun changingIdTypeRequiresANewDocument() = runTest {
         val viewModel = createViewModel()
         viewModel.completeDebugLogin()

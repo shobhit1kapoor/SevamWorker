@@ -124,6 +124,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -947,6 +950,17 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
 @Composable
 private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     LaunchedEffect(Unit) { viewModel.refreshPartnerData() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, state.isOnline, state.selectedJobTab, state.isDebugSession) {
+        if (state.isOnline && state.selectedJobTab == "Requests" && !state.isDebugSession) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    kotlinx.coroutines.delay(30_000)
+                    viewModel.refreshAvailableRequests()
+                }
+            }
+        }
+    }
     val tabs = listOf("Requests", "Active", "Completed")
     val selectedTab = state.selectedJobTab.takeIf { it in tabs } ?: "Requests"
     val activeJobs = viewModel.activeJobs()

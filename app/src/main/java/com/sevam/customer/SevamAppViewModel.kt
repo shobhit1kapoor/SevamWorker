@@ -244,6 +244,7 @@ class SevamAppViewModel @Inject constructor(
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
     private var notificationSaveJob: Job? = null
     private var refreshJob: Job? = null
+    private var requestPollJob: Job? = null
     private var sessionGeneration = 0L
     private var editorSnapshot: ProfileEditorSnapshot? = null
 
@@ -1086,6 +1087,31 @@ class SevamAppViewModel @Inject constructor(
                     requestsLoading = false,
                     authErrorMessage = null,
                 )
+            }
+        }
+    }
+
+    fun refreshAvailableRequests() {
+        val current = _uiState.value
+        if (!current.isLoggedIn || current.isDebugSession || !current.isOnline ||
+            current.jobActionInProgress || current.requestsLoading || current.isRefreshingPartnerData ||
+            requestPollJob?.isActive == true || current.jobRequests.size > 50 ||
+            (current.nextRequestOffset ?: 0) > 50
+        ) return
+        val generation = sessionGeneration
+        requestPollJob = viewModelScope.launch {
+            val page = try {
+                repository.fetchRequestPage(current, 0)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (generation != sessionGeneration || page == null) return@launch
+            _uiState.update { state ->
+                if (!state.isOnline || state.jobActionInProgress || state.requestsLoading ||
+                    state.jobRequests != current.jobRequests || state.nextRequestOffset != current.nextRequestOffset
+                ) state else state.copy(jobRequests = page.first, nextRequestOffset = page.second)
             }
         }
     }
