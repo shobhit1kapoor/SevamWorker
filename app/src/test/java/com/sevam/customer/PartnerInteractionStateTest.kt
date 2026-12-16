@@ -32,6 +32,24 @@ class PartnerInteractionStateTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun validSessionReusesAccessTokenWithoutNetwork() = runTest {
+        val tokens = InMemoryPartnerAuthTokenProvider()
+        tokens.saveSession("access", "refresh", 3600)
+        val auth = PartnerAuthClient(tokens, mainDispatcherRule.dispatcher)
+        assertThat(auth.validAccessToken()).isEqualTo("access")
+        assertThat(auth.restoreSession()).isTrue()
+        assertThat(tokens.refreshToken()).isEqualTo("refresh")
+    }
+
+    @Test
+    fun missingSessionCannotRestore() = runTest {
+        val tokens = InMemoryPartnerAuthTokenProvider()
+        val auth = PartnerAuthClient(tokens, mainDispatcherRule.dispatcher)
+        assertThat(auth.restoreSession()).isFalse()
+        assertThat(tokens.accessToken()).isNull()
+    }
+
+    @Test
     fun cancellingProfileEditsRestoresOriginalValues() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()

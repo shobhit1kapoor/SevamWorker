@@ -27,6 +27,8 @@ import java.io.ByteArrayOutputStream
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -142,6 +144,7 @@ class PartnerAuthClient @Inject constructor(
 ) {
     private val supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
+    private val refreshMutex = Mutex()
 
     suspend fun requestOtp(phone: String): PartnerAuthResult = withContext(ioDispatcher) {
         if (supabaseUrl.isBlank() || anonKey.isBlank()) {
@@ -182,12 +185,21 @@ class PartnerAuthClient @Inject constructor(
         }
     }
 
-    suspend fun restoreSession(): Boolean = withContext(ioDispatcher) {
-        if (tokenProvider.hasValidAccessToken()) return@withContext true
+    suspend fun restoreSession(): Boolean = validAccessToken() != null
+
+    suspend fun validAccessToken(): String? = withContext(ioDispatcher) {
+        refreshMutex.withLock {
+            if (tokenProvider.hasValidAccessToken()) return@withLock tokenProvider.accessToken()
+            refreshSession()
+        }
+    }
+
+    private fun refreshSession(): String? {
+        if (supabaseUrl.isBlank() || anonKey.isBlank()) return null
         val refreshToken = tokenProvider.refreshToken().orEmpty()
         if (refreshToken.isBlank()) {
             tokenProvider.clear()
-            return@withContext false
+            return null
         }
         val response = requestSupabaseAuth(
             "token?grant_type=refresh_token",
@@ -196,19 +208,22 @@ class PartnerAuthClient @Inject constructor(
         val accessToken = response.json?.optString("access_token").orEmpty()
         val nextRefreshToken = response.json?.optString("refresh_token").orEmpty()
         if (!response.ok || accessToken.isBlank() || nextRefreshToken.isBlank()) {
-            tokenProvider.clear()
-            return@withContext false
+            // Keep the refresh token on transient network or server failures.
+            if (response.status in listOf(400, 401, 403)) tokenProvider.clear()
+            return null
         }
         tokenProvider.saveSession(accessToken, nextRefreshToken, response.json?.optLong("expires_in", 3600) ?: 3600)
-        true
+        return accessToken
     }
 
     suspend fun signOut() = withContext(ioDispatcher) {
-        val token = tokenProvider.accessToken()
-        if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
-            requestSupabaseAuth("logout", JSONObject(), bearerToken = token)
+        refreshMutex.withLock {
+            val token = tokenProvider.accessToken()
+            tokenProvider.clear()
+            if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
+                requestSupabaseAuth("logout", JSONObject(), bearerToken = token)
+            }
         }
-        tokenProvider.clear()
     }
 
     private fun requestSupabaseAuth(path: String, body: JSONObject, bearerToken: String? = null): SupabaseAuthResponse {
@@ -231,16 +246,17 @@ class PartnerAuthClient @Inject constructor(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val json = text.takeIf { it.isNotBlank() }?.let(::JSONObject)
+            val json = text.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
             SupabaseAuthResponse(
                 ok = status in 200..299,
                 json = json,
+                status = status,
                 errorMessage = json?.optString("msg").orEmpty()
                     .ifBlank { json?.optString("message").orEmpty() }
                     .ifBlank { json?.optString("error_description").orEmpty() },
             )
         } catch (error: IOException) {
-            SupabaseAuthResponse(false, null, error.message ?: "Network error.")
+            SupabaseAuthResponse(false, null, errorMessage = error.message ?: "Network error.")
         } finally {
             connection.disconnect()
         }
@@ -249,6 +265,7 @@ class PartnerAuthClient @Inject constructor(
     private data class SupabaseAuthResponse(
         val ok: Boolean,
         val json: JSONObject?,
+        val status: Int = 0,
         val errorMessage: String?,
     )
 }
@@ -606,7 +623,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
 
 @Singleton
 class PartnerApiClient @Inject constructor(
-    private val tokenProvider: PartnerAuthTokenProvider,
+    private val authClient: PartnerAuthClient,
     @ApplicationContext private val context: Context,
     @com.sevam.customer.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -630,7 +647,7 @@ class PartnerApiClient @Inject constructor(
     suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
 
     suspend fun uploadKycDocument(type: String, idType: String, uri: Uri): Boolean = withContext(ioDispatcher) {
-        val token = tokenProvider.accessToken() ?: return@withContext false
+        val token = authClient.validAccessToken() ?: return@withContext false
         val contentType = context.contentResolver.getType(uri) ?: return@withContext false
         val allowedTypes = if (type == "selfie") setOf("image/jpeg", "image/png") else setOf("image/jpeg", "image/png", "application/pdf")
         if (type !in setOf("id", "selfie", "address") || contentType !in allowedTypes) return@withContext false
@@ -749,7 +766,7 @@ class PartnerApiClient @Inject constructor(
     private suspend fun getJson(path: String): JSONObject? = requestJson("GET", path, null)
 
     private suspend fun requestJson(method: String, path: String, body: JSONObject?): JSONObject? = withContext(ioDispatcher) {
-        val token = tokenProvider.accessToken()
+        val token = authClient.validAccessToken()
         if (baseUrl.isBlank() || token.isNullOrBlank()) return@withContext null
 
         val connection = (URL("$baseUrl/$path").openConnection() as HttpURLConnection).apply {
@@ -780,6 +797,8 @@ class PartnerApiClient @Inject constructor(
             val text = connection.inputStream.bufferedReader().use { it.readText() }
             if (text.isBlank()) null else JSONObject(text)
         } catch (_: IOException) {
+            null
+        } catch (_: org.json.JSONException) {
             null
         } finally {
             connection.disconnect()
