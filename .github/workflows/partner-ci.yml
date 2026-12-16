@@ -85,7 +85,7 @@ jobs:
           SEVAM_REQUIRE_RELEASE_SIGNING: "false"
         run: |
           node scripts/prepare-release-ci.mjs
-          bash gradlew :app:assembleRelease --console=plain
+          bash gradlew :app:lintRelease :app:assembleRelease --console=plain
   edge:
     runs-on: ubuntu-latest
     steps:
