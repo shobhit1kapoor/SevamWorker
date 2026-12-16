@@ -31,6 +31,8 @@ import androidx.security.crypto.MasterKey
 import java.io.ByteArrayOutputStream
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -222,13 +224,16 @@ class PartnerAuthClient @Inject constructor(
             .put("token", otp)
             .put("type", "sms")
 
-        val response = requestSupabaseAuth("verify", body)
-        val session = response.json?.let(::parsePartnerSession)
-        if (response.ok && session != null) {
-            tokenProvider.saveSession(session.accessToken, session.refreshToken, session.expiresInSeconds)
-            PartnerAuthResult(true)
-        } else {
-            PartnerAuthResult(false, response.errorMessage ?: "OTP verification failed.")
+        refreshMutex.withLock {
+            val response = requestSupabaseAuth("verify", body)
+            currentCoroutineContext().ensureActive()
+            val session = response.json?.let(::parsePartnerSession)
+            if (response.ok && session != null) {
+                tokenProvider.saveSession(session.accessToken, session.refreshToken, session.expiresInSeconds)
+                PartnerAuthResult(true)
+            } else {
+                PartnerAuthResult(false, response.errorMessage ?: "OTP verification failed.")
+            }
         }
     }
 
@@ -243,7 +248,7 @@ class PartnerAuthClient @Inject constructor(
         }
     }
 
-    private fun refreshSession(): String? {
+    private suspend fun refreshSession(): String? {
         if (supabaseUrl.isBlank() || anonKey.isBlank()) return null
         val refreshToken = tokenProvider.refreshToken().orEmpty()
         if (refreshToken.isBlank()) {
@@ -254,6 +259,7 @@ class PartnerAuthClient @Inject constructor(
             "token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refreshToken),
         )
+        currentCoroutineContext().ensureActive()
         val session = response.json?.let(::parsePartnerSession)
         if (!response.ok || session == null) {
             // Keep the refresh token on transient network or server failures.
