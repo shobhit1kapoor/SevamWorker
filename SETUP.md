@@ -285,8 +285,11 @@ checks or an unavailable endpoint and prints no credential values.
 
 The signed-release workflow checks the hosted Auth provider and anonymous
 access controls before building. Configure `SUPABASE_URL` and
-`SUPABASE_ANON_KEY` in the GitHub `production` environment. This non-mutating
-check does not replace authenticated staging, SMS, push, or payout tests.
+`SUPABASE_ANON_KEY` in the GitHub `production` environment. The protected
+release job also requires `SUPABASE_SERVICE_ROLE_KEY` for the read-only database
+readiness RPC. Restrict this environment to reviewed main-branch workflows;
+the key is privileged and must never be passed to the Android build or logs.
+These checks do not replace authenticated staging, SMS, push, or payout tests.
 
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.
