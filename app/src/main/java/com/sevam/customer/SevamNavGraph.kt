@@ -807,7 +807,7 @@ private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewMod
 private fun PayoutStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Payout details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Enter a UPI ID for payouts. Bank transfers are not enabled yet.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Save a UPI ID for payout setup. Transfers are not enabled yet.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(state.payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Submit for admin review", onClick = viewModel::submitPayout)
@@ -1268,7 +1268,7 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
         item {
             ScreenHeader(
                 title = "Earnings",
-                subtitle = "Track your income and payouts",
+                subtitle = "Estimated earnings from completed jobs",
                 notificationCount = state.notifications.count { it.readAt == null },
                 onNotifications = { viewModel.selectProfileAction("Notifications") },
             )
@@ -1276,10 +1276,13 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
         state.authErrorMessage?.let { message -> item { ErrorText(message) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                EarningSummaryCard("Today's Earnings", rupees(state.earnings.today), Icons.Outlined.Payments, Colors.successBg, Colors.success, Modifier.weight(1f))
-                EarningSummaryCard("This Week", rupees(state.earnings.weekly), Icons.Outlined.CalendarMonth, Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
-                EarningSummaryCard("Total Earnings", rupees(state.earnings.total), Icons.Outlined.CreditCard, Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
+                EarningSummaryCard("Today (est.)", rupees(state.earnings.today), Icons.Outlined.Payments, Colors.successBg, Colors.success, Modifier.weight(1f))
+                EarningSummaryCard("Week (est.)", rupees(state.earnings.weekly), Icons.Outlined.CalendarMonth, Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
+                EarningSummaryCard("Total (est.)", rupees(state.earnings.total), Icons.Outlined.CreditCard, Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
             }
+        }
+        item {
+            Text("Estimates are not confirmed payouts.", color = Colors.muted, style = MaterialTheme.typography.bodySmall)
         }
         state.uiMessage?.let { message ->
             item {
@@ -1551,7 +1554,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                         }
                     }
                     else -> {
-                        Text("UPI payouts are supported here. Full bank transfers require secure payout-provider setup.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        Text("This saves your payout UPI ID. Transfers require payout-provider setup.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
                         OutlinedTextField(
                             value = state.payout.upiId,
                             onValueChange = viewModel::updateUpi,
@@ -1708,7 +1711,7 @@ private fun HeroStatusCard(state: SevamPartnerUiState, viewModel: SevamAppViewMo
 @Composable
 private fun MetricGrid(state: SevamPartnerUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        HomeMetricTile(Icons.Outlined.Payments, "Today's Earnings", rupees(state.earnings.today), Colors.surfaceMuted, Colors.success, Modifier.weight(1f))
+        HomeMetricTile(Icons.Outlined.Payments, "Today (est.)", rupees(state.earnings.today), Colors.surfaceMuted, Colors.success, Modifier.weight(1f))
         HomeMetricTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${state.earnings.todayJobs}", Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
         HomeMetricTile(Icons.Outlined.Star, "Rating", "${state.profile.rating}", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
@@ -1843,9 +1846,9 @@ private fun PayoutHistoryCard(job: PartnerJob) {
         Text(job.serviceName, fontWeight = FontWeight.SemiBold)
         InfoList(
             listOf(
-                "Customer paid" to rupees(job.customerPaid),
-                "Sevam fee" to rupees(job.sevamFee),
-                "You earned" to rupees(job.estimatedEarning),
+                "Job price" to rupees(job.customerPaid),
+                "Estimated fee" to rupees(job.sevamFee),
+                "Estimated earning" to rupees(job.estimatedEarning),
             ),
         )
     }
