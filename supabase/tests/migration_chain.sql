@@ -118,6 +118,7 @@ $$;
 \ir ../migrations/202612160048_accept_quote.sql
 \ir ../migrations/202612160049_unscheduled_job_counts.sql
 \ir ../migrations/202612160050_partner_transition_guard.sql
+\ir ../migrations/202612160051_release_unstarted_agreement.sql
 
 do $$
 begin
@@ -172,7 +173,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160050'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160051'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -410,6 +411,29 @@ begin
     if sqlerrm <> 'Complete active jobs before requesting closure' then raise; end if;
   end;
   update public.partner_earning_policy set worker_basis_points = 6500;
+  begin
+    insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
+      values ('release-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500);
+    perform public.partner_accept_quoted_job(worker, 'release-job', 500, 6500);
+    update public.jobs set status = 'PENDING', "workerId" = null where id = 'release-job';
+    if exists (select 1 from public.partner_job_earnings where "jobId" = 'release-job')
+      or not exists (select 1 from public.partner_agreement_releases where "jobId" = 'release-job' and reason = 'REASSIGNED')
+      or exists (select 1 from public.booking_assignments where "jobId" = 'release-job') then
+      raise exception 'Release was not archived correctly';
+    end if;
+    raise exception 'rollback release fixture';
+  exception when raise_exception then if sqlerrm <> 'rollback release fixture' then raise; end if; end;
+  begin
+    insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
+      values ('cancel-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500);
+    perform public.partner_accept_quoted_job(worker, 'cancel-job', 500, 6500);
+    update public.jobs set status = 'CANCELLED' where id = 'cancel-job';
+    if exists (select 1 from public.partner_job_earnings where "jobId" = 'cancel-job')
+      or not exists (select 1 from public.partner_agreement_releases where "jobId" = 'cancel-job' and reason = 'CANCELLED') then
+      raise exception 'Cancellation was not archived correctly';
+    end if;
+    raise exception 'rollback cancellation fixture';
+  exception when raise_exception then if sqlerrm <> 'rollback cancellation fixture' then raise; end if; end;
   perform public.partner_nonaccept_job_action(worker, 'job', 'ON_THE_WAY', '');
   perform public.partner_nonaccept_job_action(worker, 'job', 'ARRIVED', '');
   perform public.partner_issue_customer_job_otp('customer', 'job', 'START', '123456');
