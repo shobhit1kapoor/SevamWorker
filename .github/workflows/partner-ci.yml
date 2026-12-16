@@ -6,6 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test local Supabase gateway
+        run: bash supabase/tests/run_local_gateway.sh
   android:
     runs-on: ubuntu-latest
     steps:

@@ -72,6 +72,9 @@ Deno.serve(async (request) => {
     if (request.method !== "GET" && request.method !== "PUT") return error("Method not allowed", 405);
 
     if (request.method === "PUT") {
+      if (worker.approvalStatus === "UNDER_REVIEW") {
+        return error("Your application is under review. Wait for the review decision before editing.", 409);
+      }
       const body = await readJson(request);
       const now = new Date().toISOString();
       const name = String(body.name ?? sevamUser.name ?? "");
