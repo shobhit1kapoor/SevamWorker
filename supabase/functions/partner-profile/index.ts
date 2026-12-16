@@ -1,4 +1,5 @@
 import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson } from "../_shared/partner.ts";
+import { partnerCatalog, validPartnerSkills } from "../_shared/partner_catalog.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -113,12 +114,11 @@ Deno.serve(async (request) => {
         selectedSkills,
       };
       const requestedCategory = String(profile?.category ?? body.primaryCategory ?? worker.primaryCategory ?? "").trim();
-      const allowedCategories = [
-        "Electrician", "Plumber", "House Help", "House Cooking", "Haircut/Grooming",
-        "Labour", "Carpentry", "Miscellaneous", "Appliance Repair", "Pest Control",
-      ];
-      if (requestedCategory && !allowedCategories.includes(requestedCategory)) {
+      if (requestedCategory && !Object.hasOwn(partnerCatalog, requestedCategory)) {
         return error("Choose a supported Sevam service category", 422);
+      }
+      if (selectedSkills.length && !validPartnerSkills(requestedCategory, selectedSkills)) {
+        return error("Choose services from your selected category", 422);
       }
       if (worker.approvalStatus === "APPROVED" && requestedCategory !== String(worker.primaryCategory ?? "")) {
         return error("Changing your approved category requires admin review", 409);

@@ -141,7 +141,7 @@ The current repository is not a production deployment. Complete and verify these
 - Approve and configure the worker/platform split in `partner_earning_policy` before accepting live jobs. Reconcile historical jobs and settlement separately.
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
-- Add the remaining category images. This checkout currently includes only Electrician, Grooming, and Carpentry category photos.
+- Review category artwork before release. All ten categories now have bundled images; seven are generated illustrations in a photographic style. Confirm rights to the three previously supplied images.
 - The FCM new-job push path is implemented in migrations 013 and `partner-device-token` / `partner-push`; complete the Firebase and database webhook setup above before expecting live job alerts. Other notification preference types are persisted but do not yet have push event sources.
 - Run end-to-end tests on staging with real OTP, onboarding, approval, job lifecycle, and payout data before production rollout.
 - Configure the Android upload keystore in ignored `local.properties` or CI secrets and build a signed release. `assembleRelease` without signing settings produces an unsigned APK and must not be distributed.

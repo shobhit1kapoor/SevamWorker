@@ -2966,6 +2966,13 @@ private fun categoryPhotoRes(category: String): Int? {
         "Electrician" -> R.drawable.category_electrician
         "Haircut/Grooming" -> R.drawable.category_grooming
         "Carpentry" -> R.drawable.category_carpentry
+        "Plumber" -> R.drawable.category_plumber
+        "House Help" -> R.drawable.category_house_help
+        "House Cooking" -> R.drawable.category_house_cooking
+        "Labour" -> R.drawable.category_labour
+        "Miscellaneous" -> R.drawable.category_miscellaneous
+        "Appliance Repair" -> R.drawable.category_appliance_repair
+        "Pest Control" -> R.drawable.category_pest_control
         else -> null
     }
 }
