@@ -2866,6 +2866,11 @@ private fun categoryIcon(category: String): ImageVector {
 
 private fun serviceIcon(serviceName: String): ImageVector {
     return when {
+        listOf("plumb", "tap", "faucet", "pipe", "leak", "drain", "toilet", "flush", "shower", "sink")
+            .any { serviceName.contains(it, ignoreCase = true) } -> Icons.Outlined.Plumbing
+        serviceName.contains("carpentr", ignoreCase = true) ||
+            serviceName.contains("furniture", ignoreCase = true) ||
+            serviceName.contains("cabinet", ignoreCase = true) -> Icons.Outlined.Build
         serviceName.contains("electric", ignoreCase = true) ||
             serviceName.contains("switch", ignoreCase = true) ||
             serviceName.contains("fan", ignoreCase = true) -> Icons.Outlined.ElectricalServices
