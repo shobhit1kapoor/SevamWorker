@@ -43,6 +43,8 @@ Deno.serve(async (request) => {
     try {
       const sms = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
         method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
         headers: {
           Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
           "Content-Type": "application/x-www-form-urlencoded",
@@ -64,7 +66,7 @@ Deno.serve(async (request) => {
     return json({ sent: true, expiresInSeconds: 300 });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
-    console.error("Customer job OTP request failed", cause);
+    console.error("Customer job OTP request failed");
     return error("Could not send the verification code", 500);
   }
 });
