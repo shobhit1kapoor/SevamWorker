@@ -6,7 +6,23 @@ port = 54321
 
 [db]
 port = 54322
+shadow_port = 54325
 major_version = 17
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = false
+
+[analytics]
+enabled = false
+
+[realtime]
+enabled = false
+
+[db.pooler]
+enabled = false
 
 [db.seed]
 enabled = false
@@ -36,6 +52,7 @@ enabled = true
 
 [edge_runtime]
 enabled = true
+inspector_port = 54326
 
 [functions.partner-push]
 verify_jwt = false
