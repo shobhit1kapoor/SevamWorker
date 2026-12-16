@@ -42,6 +42,12 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.Chair
+import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material.icons.outlined.PestControl
+import androidx.compose.material.icons.outlined.ShoppingBasket
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -2908,16 +2914,27 @@ private fun categoryIcon(category: String): ImageVector {
         "House Help" -> Icons.Outlined.CleaningServices
         "House Cooking" -> Icons.Outlined.Restaurant
         "Haircut/Grooming" -> Icons.Outlined.ContentCut
-        "Carpentry" -> Icons.Outlined.Engineering
+        "Carpentry" -> Icons.Outlined.Chair
         "Miscellaneous" -> Icons.Outlined.WorkOutline
         "Appliance Repair" -> Icons.Outlined.Build
-        "Pest Control" -> Icons.Outlined.ReportProblem
+        "Pest Control" -> Icons.Outlined.PestControl
         else -> Icons.Outlined.WorkOutline
     }
 }
 
 private fun serviceIcon(serviceName: String): ImageVector {
+    val name = serviceName.lowercase()
     return when {
+        listOf("pest", "cockroach", "ant control", "bed bug").any { it in name } -> Icons.Outlined.PestControl
+        "washing machine" in name || "laundry" in name -> Icons.Outlined.LocalLaundryService
+        "ac service" in name || "refrigerator" in name -> Icons.Outlined.AcUnit
+        "microwave" in name || "ro repair" in name -> Icons.Outlined.Build
+        "errand" in name -> Icons.Outlined.ShoppingBasket
+        "mcb" in name || "wiring" in name -> Icons.Outlined.ElectricalServices
+        "vegetarian" in name || "indian" in name -> Icons.Outlined.Restaurant
+        "facial" in name || "waxing" in name || "mehendi" in name -> Icons.Outlined.ContentCut
+        "furniture" in name || "cabinet" in name -> Icons.Outlined.Chair
+        "custom service" in name || "general home assistance" in name -> Icons.Outlined.Tune
         listOf("plumb", "tap", "faucet", "pipe", "leak", "drain", "toilet", "flush", "shower", "sink")
             .any { serviceName.contains(it, ignoreCase = true) } -> Icons.Outlined.Plumbing
         serviceName.contains("carpentr", ignoreCase = true) ||
@@ -2933,7 +2950,7 @@ private fun serviceIcon(serviceName: String): ImageVector {
             serviceName.contains("groom", ignoreCase = true) -> Icons.Outlined.ContentCut
         serviceName.contains("labour", ignoreCase = true) ||
             serviceName.contains("assist", ignoreCase = true) -> Icons.Outlined.Engineering
-        else -> Icons.Outlined.Plumbing
+        else -> Icons.Outlined.Build
     }
 }
 
