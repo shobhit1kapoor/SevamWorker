@@ -156,6 +156,12 @@ super-admin provisioning. This checks selected database objects, not the full
 migration history, provider configuration, or live delivery. Compare migration
 history separately and complete the staging tests below.
 
+Alternatively, on a trusted operator machine, inject `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` from your secret manager and run
+`node scripts/check-database-readiness.mjs`. Never put the service key in
+Android configuration or a public CI job. The command exits nonzero for missing
+checks or an unavailable endpoint and prints no credential values.
+
 The signed-release workflow checks the hosted Auth provider and anonymous
 access controls before building. Configure `SUPABASE_URL` and
 `SUPABASE_ANON_KEY` in the GitHub `production` environment. This non-mutating

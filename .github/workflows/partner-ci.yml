@@ -54,6 +54,7 @@ jobs:
         with:
           node-version: "22"
       - run: node --test scripts/check-hosted-backend.test.mjs
+      - run: node --test scripts/check-database-readiness.test.mjs
       - name: Test local Supabase gateway
         run: bash supabase/tests/run_local_gateway.sh
   android:
