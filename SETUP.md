@@ -205,6 +205,12 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+The CI migration check generates SQL from the pinned customer Prisma schema
+and applies the full partner migration chain to a disposable PostgreSQL
+container. The shared schedule migration adds nullable `jobs.scheduledAt`;
+legacy bookings remain unscheduled. Coordinate this column with the customer
+deployment and inspect the hosted schema before applying migrations.
+
 Deploy migration `202612160048_accept_quote.sql`, the updated
 `partner-job-action` and job/earnings functions, and the updated Android app
 together. Acceptance now requires the exact price and commission basis points

@@ -43,6 +43,7 @@ create table public.booking_assignments (
 );
 \ir ../migrations/202606080001_partner_backend.sql
 \ir ../migrations/202606080002_partner_backend_retry.sql
+\ir ../migrations/202612150000_shared_job_schedule.sql
 \ir ../migrations/202612150001_partner_job_action_atomic.sql
 \ir ../migrations/202612150002_partner_kyc_storage.sql
 \ir ../migrations/202612150003_partner_kyc_upsert.sql
