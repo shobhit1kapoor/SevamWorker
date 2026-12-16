@@ -98,6 +98,8 @@ Apply `202612160015_partner_closure_review.sql` before deploying `partner-admin-
 
 Apply `202612160016_settlement_review_audit.sql` before deploying the updated admin function. Super admins can record externally verified transfers from the settlement queue; the app does not initiate transfers or verify provider receipts automatically.
 
+Apply `202612160017_kyc_retention_cleanup.sql` and deploy `partner-kyc-cleanup`. Schedule authenticated POST calls from a trusted server using the service-role credential to drain obsolete private KYC files. Never expose that credential to Android. This only removes replaced or deleted documents; retention of current documents needs a separate approved policy.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

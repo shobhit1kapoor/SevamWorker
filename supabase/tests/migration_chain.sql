@@ -80,6 +80,7 @@ $$;
 \ir ../migrations/202612160014_partner_account_closure.sql
 \ir ../migrations/202612160015_partner_closure_review.sql
 \ir ../migrations/202612160016_settlement_review_audit.sql
+\ir ../migrations/202612160017_kyc_retention_cleanup.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -116,6 +117,12 @@ begin
   perform public.partner_save_kyc(worker, null, null, 'id', 'private/id', null);
   perform public.partner_save_kyc(worker, null, null, 'selfie', 'private/selfie', null);
   perform public.partner_save_kyc(worker, null, null, 'address', 'private/address', null);
+  update public.worker_kyc_documents set "selfieUrl" = worker || '/selfie/old' where "workerId" = worker;
+  update public.worker_kyc_documents set "selfieUrl" = worker || '/selfie/new' where "workerId" = worker;
+  if not exists (select 1 from public.partner_kyc_cleanup where path = worker || '/selfie/old')
+    or exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/new') then
+    raise exception 'KYC cleanup did not preserve current document';
+  end if;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
     array['PLUMBING'], 'ADMIN_REVIEW', false, 'Plumber', 'Gurugram', 'Sector 45',
