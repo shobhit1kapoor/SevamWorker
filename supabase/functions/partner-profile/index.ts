@@ -206,7 +206,7 @@ Deno.serve(async (request) => {
 
       const profileSave = await db.rpc("partner_update_profile_atomic", {
         p_worker_id: worker.id,
-        p_user_id: user.id,
+        p_user_id: sevamUser.id,
         p_name: name,
         p_phone: phone,
         p_skills: skills,

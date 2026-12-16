@@ -5,7 +5,7 @@ create role anon;
 create role authenticated;
 create role service_role;
 create schema auth;
-create table auth.users (id uuid primary key);
+create table auth.users (id uuid primary key, phone text, phone_confirmed_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
@@ -121,6 +121,49 @@ $$;
 \ir ../migrations/202612160051_release_unstarted_agreement.sql
 \ir ../migrations/202612160052_requeue_push.sql
 \ir ../migrations/202612160053_invalidate_released_otp.sql
+\ir ../migrations/202612160054_partner_identity_links.sql
+
+do $$
+begin
+  insert into auth.users(id, phone, phone_confirmed_at) values
+    ('00000000-0000-0000-0000-000000000091', '919876543210', now()),
+    ('00000000-0000-0000-0000-000000000092', '919876543211', now()),
+    ('00000000-0000-0000-0000-000000000093', '919876543210', null);
+  insert into public.users(id, phone, "userType") values ('linked-customer', '+919876543210', 'CUSTOMER');
+  if has_function_privilege('authenticated', 'public.partner_link_verified_identity(uuid,text,text)', 'execute') then
+    raise exception 'Client can link identities';
+  end if;
+  begin
+    perform public.partner_link_verified_identity('00000000-0000-0000-0000-000000000092', 'linked-customer', 'review-123');
+    raise exception 'Mismatched phone linked';
+  exception when raise_exception then if sqlerrm <> 'Identity cannot be linked' then raise; end if; end;
+  begin
+    perform public.partner_link_verified_identity('00000000-0000-0000-0000-000000000093', 'linked-customer', 'review-123');
+    raise exception 'Unverified phone linked';
+  exception when raise_exception then if sqlerrm <> 'Identity cannot be linked' then raise; end if; end;
+  perform public.partner_link_verified_identity('00000000-0000-0000-0000-000000000091', 'linked-customer', 'review-123');
+  perform public.partner_ensure_profile('00000000-0000-0000-0000-000000000091', '+919876543210');
+  if not exists (select 1 from public.worker_profiles where "userId" = 'linked-customer') or
+    exists (select 1 from public.users where id = '00000000-0000-0000-0000-000000000091') or
+    not exists (select 1 from public.users where id = 'linked-customer' and "userType" = 'CUSTOMER') then
+    raise exception 'Linked account was not preserved';
+  end if;
+  declare ticket uuid; begin
+    insert into public.partner_support_tickets("workerId", category, subject, description)
+      select id, 'GENERAL', 'Linked account', 'Help' from public.worker_profiles where "userId" = 'linked-customer'
+      returning id into ticket;
+    perform public.partner_support_reply('00000000-0000-0000-0000-000000000091', ticket, 'Reply');
+    if not exists (select 1 from public.partner_support_messages where "ticketId" = ticket and sender = 'WORKER') then
+      raise exception 'Linked support ownership failed';
+    end if;
+  end;
+  update public.users set "bannedAt" = now() where id = 'linked-customer';
+  begin
+    perform public.partner_ensure_profile('00000000-0000-0000-0000-000000000091', '+919876543210');
+    raise exception 'Suspended linked account accepted';
+  exception when sqlstate 'P1002' then null; end;
+end;
+$$;
 
 do $$
 begin
@@ -175,7 +218,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160053'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160054'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -213,7 +256,7 @@ declare
   result jsonb;
   ticket_id uuid;
 begin
-  insert into auth.users values ('00000000-0000-0000-0000-000000000003');
+  insert into auth.users(id) values ('00000000-0000-0000-0000-000000000003');
   insert into public.partner_admins ("userId") values ('00000000-0000-0000-0000-000000000003');
   insert into public.users (id, name, "userType") values ('customer', 'Customer', 'CUSTOMER');
   result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000001', '+919000000001');

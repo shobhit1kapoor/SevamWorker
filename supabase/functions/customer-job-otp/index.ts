@@ -29,8 +29,17 @@ Deno.serve(async (request) => {
       phone = verifiedE164Phone(account.data.phone);
     } else {
       const user = await requireUser(request);
-      customerId = user.id;
+      const link = await db.from("partner_identity_links").select("sevam_user_id").eq("auth_user_id", user.id).maybeSingle();
+      if (link.error) throw link.error;
+      customerId = link.data?.sevam_user_id ?? user.id;
       phone = user.phone_confirmed_at ? verifiedE164Phone(user.phone) : null;
+      if (link.data) {
+        const account = await db.from("users").select("phone,bannedAt").eq("id", customerId).maybeSingle();
+        if (account.error) throw account.error;
+        if (!account.data || account.data.bannedAt || verifiedE164Phone(account.data.phone) !== phone) {
+          return error("Customer unavailable", 403);
+        }
+      }
       body = await readJson(request);
     }
     const jobId = String(body.jobId ?? "").trim();

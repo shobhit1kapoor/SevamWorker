@@ -51,7 +51,10 @@ export async function requireUser(request: Request) {
 
   const { data, error: authError } = await anonClient(jwt).auth.getUser(jwt);
   if (authError || !data.user) throw new AuthError("Invalid auth token");
-  const account = await serviceClient().from("users").select("bannedAt").eq("id", data.user.id).maybeSingle();
+  const db = serviceClient();
+  const link = await db.from("partner_identity_links").select("sevam_user_id").eq("auth_user_id", data.user.id).maybeSingle();
+  if (link.error) throw new Error("Could not verify account identity");
+  const account = await db.from("users").select("bannedAt").eq("id", link.data?.sevam_user_id ?? data.user.id).maybeSingle();
   if (account.error) throw new Error("Could not verify account status");
   if (account.data?.bannedAt) throw new SuspendedAccountError();
   return data.user;

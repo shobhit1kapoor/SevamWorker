@@ -71,17 +71,32 @@ deployment and catalog mapping before accepting live bookings.
 
 The referenced `sevam-web` repository uses its own cookie JWT sessions and
 Prisma user IDs, not Supabase Auth sessions. Sharing its database alone does
-not establish a shared identity. Before rollout, implement and test a trusted
-identity bridge or migrate customer authentication and reconcile existing IDs
-and phone uniqueness. Do not treat a phone number supplied by a client as proof
+not establish a shared identity. Use the operator-controlled partner link below
+or migrate customer authentication and reconcile existing IDs and phone uniqueness.
+Do not treat a phone number supplied by a client as proof
 of ownership. Customer job OTP issuance also requires a verified Supabase user
 mapped to the job's customer ID. The customer writer must choose a supported
 `JobType` and exact catalog skill; some partner categories have no equivalent
 in the current customer enum and require a coordinated schema/product change.
 Migration `202612160043_identity_collision_guard.sql` rejects partner bootstrap
 when the verified phone belongs to a different existing user ID. It does not
-merge accounts. Resolve these cases through a trusted account-linking process
-before retrying; preserve the existing customer's records and role.
+merge accounts. Migration `202612160054_partner_identity_links.sql` adds an
+operator-only link for these cases. Independently verify ownership of both the
+existing customer account and the signed-in Supabase phone account through
+your support identity-verification procedure. Then, in the trusted SQL Editor:
+
+```sql
+select public.partner_link_verified_identity(
+  '<supabase-auth-uuid>'::uuid, '<existing-users-id>', '<verification-ticket-reference>'
+);
+```
+
+The function also requires a confirmed matching phone and rejects suspended or
+conflicting identities. Never expose this function to clients or link by phone
+alone. Retry partner login afterward. Partner Edge Functions resolve the link;
+direct client table access remains restricted to the original UUID and is not
+the supported access path for linked accounts. Existing customer IDs and roles
+are preserved. Escalate conflicting existing profiles for manual reconciliation.
 Migration `202612160044_enforce_account_suspension.sql` also blocks suspended
 accounts from partner APIs and restricts direct access to partner data. The
 customer backend must independently enforce the same suspension policy.
@@ -228,7 +243,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160053_invalidate_released_otp.sql`, run
+After applying all migrations through `202612160054_partner_identity_links.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
