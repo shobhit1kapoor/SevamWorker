@@ -105,6 +105,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,6 +150,16 @@ private const val PROFILE_ROUTE = "profile"
 private const val ADMIN_ROUTE = "admin-review"
 private const val LOADING_ROUTE = "partner-loading"
 
+internal fun requiresPrivateScreen(route: String?, editor: String?): Boolean =
+    route in setOf(ADMIN_ROUTE, ONBOARDING_ROUTE, OTP_ROUTE) ||
+        editor in setOf("payout", "profile", "kyc", "closure", "adminThread", "thread")
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private data class PartnerBottomItem(
     val route: String,
     val label: String,
@@ -173,6 +184,15 @@ fun SevamNavGraph(
     val currentRoute = backStackEntry?.destination?.route
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
+
+    // Dialog windows inherit the activity's secure flag.
+    val protectScreen = requiresPrivateScreen(currentRoute, state.profileEditor)
+    DisposableEffect(context, protectScreen) {
+        val window = context.findActivity()?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (protectScreen) window?.addFlags(flag)
+        onDispose { if (protectScreen) window?.clearFlags(flag) }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(context, state.isOnline, state.isDebugSession) {

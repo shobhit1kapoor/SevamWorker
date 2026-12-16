@@ -149,6 +149,11 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+Sensitive onboarding, OTP, profile editing, payout and admin screens use Android's
+secure window flag. This prevents normal screenshots and recent-app previews
+while those screens are displayed. Documents opened in an external browser
+are outside the app's control; reviewers must use a managed, trusted device.
+
 ### Bank payout details
 
 Apply `202612160035_settlement_queue_pagination.sql` before deploying the
