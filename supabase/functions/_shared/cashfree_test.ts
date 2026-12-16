@@ -12,9 +12,9 @@ Deno.test('Cashfree bank transfers use the encrypted reservation and verify acco
   const transfer = await transferFromSnapshot({ ...expected, destinationType: 'BANK',
     bankCiphertext: await encryptBank(account, key), bankIfsc: ifsc }, 'Worker Name', key);
   const bankResponse = { ...response, transfer_mode: 'banktransfer',
-    beneficiary_details: { beneficiary_instrument_details: { bank_account_number: account, bank_ifsc: ifsc } } };
+    beneficiary_details: { beneficiary_instrument_details: { bank_account_number: account, ifsc } } };
   if (verifiedTransfer(bankResponse, transfer) !== 'SUCCESS') throw new Error('Bank verification failed');
-  for (const instrument of [{ bank_account_number: '999999999', bank_ifsc: ifsc }, { bank_account_number: account, bank_ifsc: 'OTHER' }]) {
+  for (const instrument of [{ bank_account_number: '999999999', ifsc }, { bank_account_number: account, ifsc: 'OTHER' }]) {
     let rejected = false;
     try { verifiedTransfer({ ...bankResponse, beneficiary_details: { beneficiary_instrument_details: instrument } }, transfer); }
     catch { rejected = true; }

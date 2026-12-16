@@ -33,7 +33,7 @@ export function verifiedTransfer(payload: Record<string, unknown>, expected: Cas
   const destinationMatches = expected.bank
     ? ['banktransfer', 'imps', 'neft', 'rtgs'].includes(mode) &&
       String(instrument?.bank_account_number ?? '') === expected.bank.account &&
-      String(instrument?.bank_ifsc ?? '').toUpperCase() === expected.bank.ifsc
+      String(instrument?.ifsc ?? '').toUpperCase() === expected.bank.ifsc
     : mode === 'upi' && String(instrument?.vpa ?? '').toLowerCase() === expected.vpa.toLowerCase();
   if (payload.transfer_id !== expected.transferId || typeof payload.transfer_amount !== 'number' ||
       payload.transfer_amount !== expected.amount || !destinationMatches || !status) throw new Error('Provider transfer mismatch');
