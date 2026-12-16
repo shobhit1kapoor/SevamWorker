@@ -1479,7 +1479,9 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                     Text(if (state.isSupportSubmitting) "Sending..." else "Send request")
                 }
             } else {
-                TextButton(onClick = viewModel::saveProfileEditor) { Text("Save") }
+                TextButton(onClick = viewModel::saveProfileEditor, enabled = !state.isProfileSaving) {
+                    Text(if (state.isProfileSaving) "Saving..." else "Save")
+                }
             }
         },
         dismissButton = {

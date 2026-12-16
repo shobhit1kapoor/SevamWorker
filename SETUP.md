@@ -62,6 +62,8 @@ Migration `202612150015` also requires a named service matching an active worker
 
 Migration `202612150016` adds the private partner inbox and event triggers. Deploy `partner-inbox` after applying it. Completed job history is paginated by `partner-jobs` using completion time; earnings cards describe completed work, not confirmed payouts.
 
+Apply `202612160001_lock_reviewed_kyc.sql` before deploying the updated `partner-kyc-upload` function. It prevents document replacement during review and after approval. Rejected applicants can replace documents and resubmit. Test the lock in a disposable database with `supabase/tests/kyc_lock.sql`.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

@@ -32,6 +32,32 @@ class PartnerInteractionStateTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun cancellingProfileEditsRestoresOriginalValues() = runTest {
+        val viewModel = createViewModel()
+        viewModel.openDebugApprovedHome()
+        val original = viewModel.uiState.value.profile
+        viewModel.selectProfileAction("Edit profile")
+        viewModel.updateProfileName("Unsaved name")
+        viewModel.updateProfileCity("Delhi")
+        viewModel.closeProfileEditor()
+        assertThat(viewModel.uiState.value.profile).isEqualTo(original)
+        assertThat(viewModel.uiState.value.profileEditor).isNull()
+    }
+
+    @Test
+    fun savingProfileEditsKeepsNewValues() = runTest {
+        val viewModel = createViewModel()
+        viewModel.openDebugApprovedHome()
+        viewModel.selectProfileAction("Edit profile")
+        viewModel.updateProfileName("Updated name")
+        viewModel.saveProfileEditor()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.profile.name).isEqualTo("Updated name")
+        assertThat(viewModel.uiState.value.profileEditor).isNull()
+        assertThat(viewModel.uiState.value.isProfileSaving).isFalse()
+    }
+
+    @Test
     fun notificationInboxLoadsAndMarksItemsRead() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()

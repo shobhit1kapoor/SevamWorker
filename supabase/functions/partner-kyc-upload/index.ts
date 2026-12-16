@@ -14,6 +14,9 @@ Deno.serve(async (request) => {
 
   try {
     const { db, worker } = await partnerContext(request);
+    if (["UNDER_REVIEW", "APPROVED"].includes(String(worker.approvalStatus))) {
+      return error("Documents cannot be replaced while your application is under review or approved", 409);
+    }
     const documentType = request.headers.get("X-Kyc-Document-Type") ?? "";
     const idType = request.headers.get("X-Kyc-Id-Type") ?? "Aadhaar";
     const contentType = request.headers.get("X-File-Content-Type") ?? "";
@@ -32,11 +35,11 @@ Deno.serve(async (request) => {
     if (!bytes.length || bytes.length > MAX_BYTES) return error("File must be between 1 byte and 10 MB", 413);
     if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
 
-    const objectPath = `${worker.id}/${documentType}.${extension}`;
+    const objectPath = `${worker.id}/${documentType}/${crypto.randomUUID()}.${extension}`;
     const upload = await db.storage.from("worker-kyc").upload(
       objectPath,
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-      { contentType, upsert: true },
+      { contentType, upsert: false },
     );
     if (upload.error) throw upload.error;
 
@@ -48,7 +51,10 @@ Deno.serve(async (request) => {
       p_object_path: objectPath,
       p_submitted_at: null,
     });
-    if (saved.error) throw saved.error;
+    if (saved.error) {
+      await db.storage.from("worker-kyc").remove([objectPath]);
+      return error("Document could not be attached. Refresh your review status and retry.", 409);
+    }
 
     return json({ documentType, uploaded: true });
   } catch (cause) {

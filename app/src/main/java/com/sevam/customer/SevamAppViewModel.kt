@@ -210,6 +210,7 @@ data class SevamPartnerUiState(
     val supportDescription: String = "",
     val isSupportSubmitting: Boolean = false,
     val profileEditor: String? = null,
+    val isProfileSaving: Boolean = false,
 )
 
 private const val OTP_MAX_LENGTH = 6
@@ -223,6 +224,13 @@ class SevamAppViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
     private var notificationSaveJob: Job? = null
+    private var editorSnapshot: ProfileEditorSnapshot? = null
+
+    private data class ProfileEditorSnapshot(
+        val profile: PartnerProfile,
+        val workSetup: WorkSetup,
+        val payout: PayoutDetails,
+    )
 
     init {
         viewModelScope.launch {
@@ -756,6 +764,10 @@ class SevamAppViewModel @Inject constructor(
             "KYC information", "Documents" -> "kyc"
             else -> null
         }
+        val current = _uiState.value
+        editorSnapshot = if (editor in setOf("profile", "services", "payout")) {
+            ProfileEditorSnapshot(current.profile, current.workSetup, current.payout)
+        } else null
         _uiState.update {
             it.copy(
                 authErrorMessage = null,
@@ -819,11 +831,19 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun closeProfileEditor() {
-        _uiState.update { it.copy(profileEditor = null, authErrorMessage = null) }
+        if (_uiState.value.isProfileSaving) return
+        val snapshot = editorSnapshot
+        editorSnapshot = null
+        _uiState.update {
+            if (snapshot == null) it.copy(profileEditor = null, authErrorMessage = null)
+            else it.copy(profile = snapshot.profile, workSetup = snapshot.workSetup, payout = snapshot.payout,
+                profileEditor = null, authErrorMessage = null)
+        }
     }
 
     fun saveProfileEditor() {
         val current = _uiState.value
+        if (current.isProfileSaving) return
         if (current.profileEditor == "support") {
             submitSupportTicket()
             return
@@ -840,12 +860,14 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID. Bank transfer setup is not available yet.") }
             return
         }
+        _uiState.update { it.copy(isProfileSaving = true) }
         viewModelScope.launch {
             val updated = repository.updateProfile(_uiState.value)
+            if (updated.authErrorMessage == null) editorSnapshot = null
             _uiState.value = if (updated.authErrorMessage != null) {
-                updated
+                updated.copy(isProfileSaving = false)
             } else {
-                updated.copy(profileEditor = null, authErrorMessage = null, uiMessage = "Changes saved.")
+                updated.copy(profileEditor = null, isProfileSaving = false, authErrorMessage = null, uiMessage = "Changes saved.")
             }
         }
     }
