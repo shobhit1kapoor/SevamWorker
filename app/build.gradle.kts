@@ -1,4 +1,11 @@
 import java.util.Properties
+import java.net.URI
+import java.util.Base64
+import groovy.json.JsonSlurper
+import org.gradle.api.DefaultTask
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
 
 /*
  * Copyright 2020 The Android Open Source Project
@@ -62,6 +69,41 @@ val releaseSigningConfigured = releaseStoreFile.isNotBlank() &&
     rootProject.file(releaseStoreFile).isFile
 val requireReleaseSigning = project.resolveLocalConfig("SEVAM_REQUIRE_RELEASE_SIGNING", default = "true")
     .equals("true", ignoreCase = true)
+
+val releaseSupabaseUrl = project.resolveLocalConfig("SUPABASE_URL_RELEASE", "SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
+val releaseSupabaseKey = project.resolveLocalConfig("SUPABASE_ANON_KEY_RELEASE", "SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY")
+abstract class VerifyReleaseBackend : DefaultTask() {
+    @get:Input abstract val backendUrl: Property<String>
+    @get:Input abstract val publicKeyValue: Property<String>
+
+    @TaskAction fun verify() {
+        val url = runCatching { URI(backendUrl.get()) }.getOrNull()
+        if (url?.scheme != "https" || url.host.isNullOrBlank() || url.userInfo != null ||
+            url.query != null || url.fragment != null || url.host == "localhost"
+        ) {
+            throw GradleException("Release requires a valid HTTPS Supabase URL.")
+        }
+        val key = publicKeyValue.get()
+        val publicKey = if (key.startsWith("sb_publishable_")) {
+            key.length > "sb_publishable_".length
+        } else {
+            runCatching {
+                val parts = key.split('.')
+                require(parts.size == 3)
+                val payload = String(Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
+                (JsonSlurper().parseText(payload) as Map<*, *>)["role"] == "anon"
+            }.getOrDefault(false)
+        }
+        if (!publicKey) {
+            throw GradleException("Release requires a Supabase anon or publishable key, never a service-role key.")
+        }
+    }
+}
+val verifyReleaseBackend = tasks.register<VerifyReleaseBackend>("verifyReleaseBackend") {
+    backendUrl.set(releaseSupabaseUrl)
+    publicKeyValue.set(releaseSupabaseKey)
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseBackend) }
 
 if (requireReleaseSigning && !releaseSigningConfigured) {
     val signingGuard = tasks.register("verifyReleaseSigning") {
@@ -146,12 +188,12 @@ android {
             buildConfigField(
                 "String",
                 "SUPABASE_URL",
-                project.resolveLocalConfig("SUPABASE_URL_RELEASE", "SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", default = "").asBuildConfigString(),
+                releaseSupabaseUrl.asBuildConfigString(),
             )
             buildConfigField(
                 "String",
                 "SUPABASE_ANON_KEY",
-                project.resolveLocalConfig("SUPABASE_ANON_KEY_RELEASE", "SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", default = "").asBuildConfigString(),
+                releaseSupabaseKey.asBuildConfigString(),
             )
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             testProguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguardTest-rules.pro")

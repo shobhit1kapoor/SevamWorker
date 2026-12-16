@@ -34,6 +34,8 @@ SEVAM_REQUIRE_RELEASE_SIGNING=true
 
 Release signing is required by default; Gradle fails when the keystore configuration is incomplete or the file is missing. Set `SEVAM_REQUIRE_RELEASE_SIGNING=false` only for local unsigned QA builds; never distribute those APKs.
 
+Release builds also require an HTTPS Supabase URL and an anon or publishable key. The build rejects service-role JWTs. This checks configuration format only; verify connectivity and the key against staging before distribution.
+
 ## Commands
 
 ```powershell
