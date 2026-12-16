@@ -594,8 +594,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (current.approvalStatus != ApprovalStatus.APPROVED) {
             return mockRepository.setOnline(current, online)
         }
-        return apiClient.updateProfile(current.copy(isOnline = online))?.mergeInto(current)
-            ?: current.copy(authErrorMessage = "Couldn't update your availability. Check your connection and retry.")
+        return if (apiClient.setOnline(online)) current.copy(isOnline = online, authErrorMessage = null)
+        else
+            current.copy(authErrorMessage = "Couldn't update your availability. Check your connection and retry.")
     }
 
     override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
@@ -676,6 +677,9 @@ class PartnerApiClient @Inject constructor(
     }
 
     suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
+
+    suspend fun setOnline(online: Boolean): Boolean =
+        requestJson("POST", "partner-profile", JSONObject().put("isOnline", online))?.has("isOnline") == true
 
     suspend fun uploadKycDocument(type: String, idType: String, uri: Uri): Boolean = withContext(ioDispatcher) {
         val token = authClient.validAccessToken() ?: return@withContext false

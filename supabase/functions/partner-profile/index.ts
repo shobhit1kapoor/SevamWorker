@@ -7,6 +7,25 @@ Deno.serve(async (request) => {
   try {
     const { db, user, sevamUser, worker } = await partnerContext(request);
 
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      if (typeof body.isOnline !== "boolean") return error("A boolean availability is required", 422);
+      if (body.isOnline && (worker.isApproved !== true || worker.approvalStatus !== "APPROVED")) {
+        return error("Admin approval is required before going online", 403);
+      }
+      let query = db.from("worker_profiles").update({
+        isOnline: body.isOnline,
+        updatedAt: new Date().toISOString(),
+      }).eq("id", worker.id);
+      // Recheck approval at the write boundary in case review changed concurrently.
+      if (body.isOnline) query = query.eq("isApproved", true).eq("approvalStatus", "APPROVED");
+      const updated = await query.select("isOnline").maybeSingle();
+      if (updated.error) throw updated.error;
+      if (!updated.data) return error("Approval changed. Refresh your profile.", 409);
+      return json({ isOnline: updated.data.isOnline });
+    }
+    if (request.method !== "GET" && request.method !== "PUT") return error("Method not allowed", 405);
+
     if (request.method === "PUT") {
       const body = await readJson(request);
       const now = new Date().toISOString();
@@ -123,7 +142,7 @@ Deno.serve(async (request) => {
         p_phone: phone,
         p_skills: skills,
         p_onboarding_step: onboardingStep,
-        p_is_online: approved ? Boolean(body.isOnline ?? worker.isOnline) : false,
+        p_is_online: approved ? null : false,
         p_category: requestedCategory,
         p_city: String(profile?.city ?? worker.city ?? ""),
         p_area: String(profile?.area ?? worker.area ?? ""),

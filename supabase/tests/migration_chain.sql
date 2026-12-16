@@ -116,6 +116,16 @@ begin
   );
   perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
   update public.worker_profiles set "isOnline" = true where id = worker;
+  perform public.partner_update_profile_atomic(
+    worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
+    array['PLUMBING'], 'APPROVED', null, 'Plumber', 'Gurugram', 'Sector 45',
+    'Daytime', '{"selectedSkills":["Tap repair"],"serviceArea":"Sector 45"}',
+    'VERIFIED', 'APPROVED', 'ADDED', '{}', null, now()::timestamp,
+    false, 'Aadhaar', null, false, ''
+  );
+  if not (select "isOnline" from public.worker_profiles where id = worker) then
+    raise exception 'Profile save changed availability';
+  end if;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
   values ('job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
