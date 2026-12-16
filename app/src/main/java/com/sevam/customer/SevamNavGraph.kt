@@ -147,6 +147,8 @@ private data class PartnerBottomItem(
 @Composable
 fun SevamNavGraph(
     viewModel: SevamAppViewModel = hiltViewModel(),
+    pendingJobId: String? = null,
+    onJobNotificationHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -158,6 +160,17 @@ fun SevamNavGraph(
     val currentRoute = backStackEntry?.destination?.route
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
+
+    LaunchedEffect(pendingJobId, currentRoute, state.isLoggedIn, state.onboardingStep) {
+        if (pendingJobId != null && state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && shouldShowShell) {
+            viewModel.selectJobTab("Requests")
+            viewModel.refreshPartnerData()
+            if (currentRoute != JOBS_ROUTE) {
+                navController.navigate(JOBS_ROUTE) { launchSingleTop = true }
+            }
+            onJobNotificationHandled()
+        }
+    }
 
     LaunchedEffect(state.isOnline) {
         if (state.isOnline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

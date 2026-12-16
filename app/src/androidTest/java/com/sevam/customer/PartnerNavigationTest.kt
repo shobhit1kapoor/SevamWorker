@@ -1,6 +1,7 @@
 package com.sevam.customer
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -50,5 +51,19 @@ class PartnerNavigationTest {
         compose.onNodeWithText("Recent Earnings").assertIsDisplayed()
         compose.onNodeWithText("Profile").performClick()
         compose.onNodeWithText("Ramesh Kumar").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationOpensRequestsInExistingSession() {
+        scrollToLoginAction("Home")
+        compose.onNodeWithText("Earnings").performClick()
+        compose.onNodeWithText("Recent Earnings").assertIsDisplayed()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.handleNotificationIntent(Intent(activity, SevamActivity::class.java).apply {
+                putExtra("type", "NEW_JOB_REQUEST")
+                putExtra("jobId", "test-job")
+            })
+        }
+        compose.onNodeWithText("New Job Requests").assertIsDisplayed()
     }
 }

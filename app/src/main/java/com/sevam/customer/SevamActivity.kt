@@ -17,10 +17,15 @@
 package com.sevam.customer
 
 import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.sevam.customer.notifications.PartnerFcmMessagingService
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -28,9 +33,11 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class SevamActivity : ComponentActivity() {
+    private var pendingJobId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingJobId = if (savedInstanceState == null) notificationJobId(intent) else savedInstanceState.getString("pendingJobId")
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.WHITE
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -39,8 +46,30 @@ class SevamActivity : ComponentActivity() {
         }
         setContent {
             SevamTheme(darkTheme = false) {
-                SevamNavGraph()
+                SevamNavGraph(pendingJobId = pendingJobId, onJobNotificationHandled = { pendingJobId = null })
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    internal fun handleNotificationIntent(intent: Intent) {
+        notificationJobId(intent)?.let { pendingJobId = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pendingJobId", pendingJobId)
+    }
+
+    private fun notificationJobId(intent: Intent?): String? {
+        if (intent == null) return null
+        return (intent.getStringExtra(PartnerFcmMessagingService.EXTRA_JOB_ID)
+            ?: intent.getStringExtra("jobId").takeIf { intent.getStringExtra("type") == "NEW_JOB_REQUEST" })
+            ?.takeIf { it.isNotBlank() && it.length <= 200 }
     }
 }
