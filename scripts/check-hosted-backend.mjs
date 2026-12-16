@@ -35,11 +35,18 @@ export async function checkBackend(url, key, fetcher = fetch) {
     return settings.external?.phone === true;
   });
   await Promise.all(['partner-profile', 'partner-jobs', 'partner-job-action', 'partner-earnings',
-    'partner-support', 'partner-admin-review', 'partner-kyc-upload', 'partner-inbox', 'partner-device-token'].map(async name => {
+    'partner-support', 'partner-support-admin', 'partner-admin-review', 'partner-kyc-upload',
+    'partner-inbox', 'partner-device-token', 'customer-job-otp'].map(async name => {
     // POST-only endpoints receive an empty, non-actionable body.
-    const method = ['partner-job-action', 'partner-kyc-upload', 'partner-device-token'].includes(name) ? 'POST' : 'GET';
+    const method = ['partner-job-action', 'partner-kyc-upload', 'partner-device-token', 'customer-job-otp'].includes(name) ? 'POST' : 'GET';
     await check(`${name} rejects anonymous access`, `/functions/v1/${name}`,
       r => r.status === 401 || r.status === 403, method);
+  }));
+  // These endpoints use server-only credentials instead of user JWTs.
+  await Promise.all(['partner-push', 'partner-push-drain', 'partner-kyc-cleanup',
+    'partner-cashfree-reconcile'].map(async name => {
+    await check(`${name} rejects unauthenticated calls`, `/functions/v1/${name}`,
+      r => r.status === 401 || r.status === 403, 'POST');
   }));
   return checks;
 }
