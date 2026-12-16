@@ -75,6 +75,24 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun logoutDoesNotWriteDebugAvailabilityToBackend() = runTest {
+        val delegate = MockPartnerRepository()
+        var calls = 0
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
+                calls++
+                return delegate.setOnline(current, online)
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.openDebugApprovedHome()
+        viewModel.logout()
+        advanceUntilIdle()
+        assertThat(calls).isEqualTo(0)
+        assertThat(viewModel.uiState.value.isLoggedIn).isFalse()
+    }
+
+    @Test
     fun logoutCancelsPendingProfileSave() = runTest {
         val delegate = MockPartnerRepository()
         val repository = object : PartnerRepository by delegate {

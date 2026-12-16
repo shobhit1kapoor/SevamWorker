@@ -416,11 +416,15 @@ class SevamAppViewModel @Inject constructor(
 
     fun logout() {
         if (_uiState.value.isLoggingOut) return
+        val current = _uiState.value
         sessionGeneration++
         viewModelScope.coroutineContext.cancelChildren()
         editorSnapshot = null
         _uiState.update { it.copy(isLoggingOut = true) }
         viewModelScope.launch {
+            if (current.isOnline && !current.isDebugSession && !current.isAdmin) {
+                withTimeoutOrNull(2_500) { repository.setOnline(current, false) }
+            }
             withTimeoutOrNull(2_500) { pushTokenRegistrar.unregisterCurrentToken() }
             authClient.signOut()
             _uiState.value = SevamPartnerUiState()
