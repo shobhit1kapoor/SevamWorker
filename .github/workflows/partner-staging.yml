@@ -1,0 +1,36 @@
+name: Partner staging deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview migrations or apply and deploy functions
+        required: true
+        type: choice
+        default: preview
+        options: [preview, apply]
+      confirm_ref:
+        description: Exact staging project ref (required for apply)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Preview or deploy staging
+        env:
+          STAGING_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          CONFIRM_STAGING_REF: ${{ inputs.confirm_ref }}
+          DEPLOY_MODE: ${{ inputs.mode }}
+        run: bash scripts/deploy-staging.sh "$DEPLOY_MODE"

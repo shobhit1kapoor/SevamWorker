@@ -187,6 +187,24 @@ project reference before each deployment. The functions with JWT gateway
 verification disabled above authenticate their own webhook or scheduler secrets;
 never disable verification for worker-facing endpoints.
 
+### Protected staging deployment
+
+The **Partner staging deployment** GitHub Actions workflow supports preview and
+apply. Create a separate Supabase staging project with the shared customer
+schema and matching migration history first. In the GitHub `staging` environment,
+set variable `SUPABASE_PROJECT_REF` and secrets `SUPABASE_ACCESS_TOKEN` and
+`SUPABASE_DB_PASSWORD`. Use a scoped token where available and require environment
+reviewers. The original project reference is explicitly rejected by the script.
+
+Run the workflow with `preview` and inspect the proposed migrations. Back up the
+staging database and resolve history mismatches before running `apply` with the
+exact staging reference. Apply previews again, pushes migrations and deploys
+functions; a partial failure requires inspecting the remote migration/function
+state before retrying. This does not configure Auth, SMS, FCM, scheduled jobs or
+Cashfree. Configure those separately with staging credentials, then run the
+hosted readiness checks and authenticated staging tests below. Never use this
+workflow for production.
+
 ## Job Push Notifications
 
 Apply `202612160032_rejected_job_accept_guard.sql` to prevent accepting a previously rejected job through direct API calls.
