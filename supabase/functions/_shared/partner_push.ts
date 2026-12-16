@@ -28,12 +28,15 @@ export function isWorkerEligibleForJob(
   jobServiceName?: unknown,
 ): boolean {
   const categories = jobCategoriesByType[String(jobType ?? "").toUpperCase()];
-  if (!categories?.includes(String(worker.primaryCategory ?? ""))) return false;
+  if (!categories) return false;
   const requestedService = normalizeService(jobServiceName);
   const preferences = asObject(worker.workPreferences);
-  const selectedSkills = Array.isArray(preferences.selectedSkills)
-    ? preferences.selectedSkills.map(normalizeService).filter(Boolean)
-    : [];
+  const extra = asObject(preferences.additionalServices);
+  const selections = categories.flatMap((category) => {
+    const skills = category === worker.primaryCategory ? preferences.selectedSkills : extra[category];
+    return Array.isArray(skills) ? skills.map(normalizeService).filter(Boolean) : [];
+  });
+  const selectedSkills = selections;
   if (!requestedService || !selectedSkills.some((skill) => containsServicePhrase(requestedService, skill))) return false;
   return matchesJobLocation(worker);
 }

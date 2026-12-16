@@ -64,7 +64,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     profile: { category: "Plumber", city: "Gurugram", area: "Sector 45" },
     skills: ["Tap repair"],
     workSetup: { experienceYears: 5, serviceArea: "Sector 45", availability: "Daytime",
-      selectedSkills: ["Tap repair"], preferredWorkTypes: ["Instant jobs"] },
+      selectedSkills: ["Tap repair"], preferredWorkTypes: ["Instant jobs"], additionalServices: { Electrician: ["Wiring"] } },
     kyc: { idType: "Aadhaar", status: "SUBMITTED" }, payout: { upiId: "ramesh@bank" },
   });
   assert(submitted.status === 200 && submitted.data?.partner?.approvalStatus === "UNDER_REVIEW",
@@ -192,8 +192,19 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(approved.status === 200, `Approval failed: ${JSON.stringify(approved.data)}`);
   const onlineApproved = await call("/functions/v1/partner-profile", anon, token, "POST", { isOnline: true });
   assert(onlineApproved.status === 200, "Approved worker could not go online");
+  const invalidExtra = await call("/functions/v1/partner-profile", anon, token, "PUT", {
+    workSetup: { additionalServices: { Electrician: ["Tap repair"] } },
+  });
+  assert(invalidExtra.status === 422, "Invalid secondary service accepted");
   const policy = await call("/rest/v1/partner_earning_policy", service, service, "POST", { singleton: true, worker_basis_points: 8000 });
   assert(policy.status === 201, "Earning policy fixture failed");
+  const extraJob = await call("/rest/v1/jobs", service, service, "POST", {
+    id: "gateway-extra", customerId, status: "PENDING", type: "ELECTRICAL", serviceName: "Wiring",
+    city: "Gurugram", area: "Sector 45", estimatedPrice: 500, createdAt: new Date().toISOString(),
+  });
+  assert(extraJob.status === 201, "Secondary job fixture failed");
+  const extraTarget = await call("/functions/v1/partner-jobs?jobId=gateway-extra", anon, token);
+  assert(extraTarget.data?.requests?.some((item: { id: string }) => item.id === "gateway-extra"), "Secondary request missing");
   const address = await call("/rest/v1/customer_addresses", service, service, "POST", {
     id: "gateway-address", userId: customerId, line1: "12 Private Road", city: "Gurugram", pincode: "122001",
   });

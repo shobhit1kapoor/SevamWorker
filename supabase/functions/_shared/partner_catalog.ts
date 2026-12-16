@@ -12,6 +12,19 @@ export const partnerCatalog: Record<string, readonly string[]> = {
 };
 
 export function validPartnerSkills(category: string, skills: string[]): boolean {
+  if (!Object.hasOwn(partnerCatalog, category)) return false;
   const allowed = partnerCatalog[category];
   return Boolean(allowed && skills.every((skill) => allowed.includes(skill)));
+}
+
+export function validAdditionalServices(value: unknown, primary: string): Record<string, string[]> | null {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) return null;
+  const result: Record<string, string[]> = {};
+  for (const [category, skills] of Object.entries(value)) {
+    if (category === primary || !Array.isArray(skills) || !skills.every((skill) => typeof skill === "string") ||
+      !validPartnerSkills(category, skills)) return null;
+    if (skills.length) result[category] = [...new Set(skills)];
+  }
+  return result;
 }

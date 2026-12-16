@@ -4,6 +4,14 @@ import { verifiedE164Phone } from "./partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 import { readJson, requestBodyError } from "./partner.ts";
 
+Deno.test("additional services match only their own category", () => {
+  const worker = { primaryCategory: "Plumber", city: "Pune", area: "Central", jobCity: "Pune", jobArea: "Central",
+    workPreferences: { selectedSkills: ["Tap repair"], additionalServices: { Electrician: ["Wiring"] } } };
+  if (!isWorkerEligibleForJob(worker, "ELECTRICAL", "Wiring")) throw new Error("Secondary service missing");
+  if (isWorkerEligibleForJob(worker, "PLUMBING", "Wiring")) throw new Error("Cross-category match");
+  if (isWorkerEligibleForJob(worker, "ELECTRICAL", "Fan install")) throw new Error("Unselected service matched");
+});
+
 Deno.test("assigned job addresses support snapshots and customer-owned references only", () => {
   const job = { customerId: "customer-1", addressId: "address-1" };
   const address = { userId: "customer-1", line1: " 12 Main Road ", city: "Pune", pincode: "411001" };

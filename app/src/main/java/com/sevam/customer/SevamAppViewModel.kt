@@ -97,6 +97,7 @@ data class KycDetails(
 
 data class WorkSetup(
     val skills: Set<String> = emptySet(),
+    val additionalServices: Map<String, Set<String>> = emptyMap(),
     val experienceYears: String = "",
     val toolsAvailable: Boolean = false,
     val serviceArea: String = "",
@@ -644,6 +645,18 @@ class SevamAppViewModel @Inject constructor(
         _uiState.update {
             val skills = if (skill in it.workSetup.skills) it.workSetup.skills - skill else it.workSetup.skills + skill
             it.copy(workSetup = it.workSetup.copy(skills = skills), authErrorMessage = null, uiMessage = null)
+        }
+    }
+
+    fun toggleAdditionalSkill(category: String, skill: String) {
+        if (category == _uiState.value.profile.category || skill !in MockPartnerRepository.skillsByCategory[category].orEmpty()) return
+        _uiState.update { state ->
+            val services = state.workSetup.additionalServices
+            val selected = services[category].orEmpty()
+            val next = if (skill in selected) selected - skill else selected + skill
+            state.copy(workSetup = state.workSetup.copy(additionalServices =
+                if (next.isEmpty()) services - category else services + (category to next)),
+                authErrorMessage = null, uiMessage = null)
         }
     }
 

@@ -831,6 +831,9 @@ class PartnerApiClient @Inject constructor(
             .put("serviceArea", state.workSetup.serviceArea)
             .put("availability", state.workSetup.availability)
             .put("preferredWorkTypes", JSONArray(state.workSetup.preferredWorkTypes.toList()))
+            .put("additionalServices", JSONObject().apply {
+                state.workSetup.additionalServices.forEach { (category, skills) -> put(category, JSONArray(skills.toList())) }
+            })
         val payout = JSONObject()
             .put("upiId", state.payout.upiId)
             .put("added", state.payout.added)
@@ -1163,6 +1166,9 @@ class PartnerProfileResponse(private val json: JSONObject) {
             ),
             workSetup = state.workSetup.copy(
                 skills = skills,
+                additionalServices = workPreferences?.optJSONObject("additionalServices")?.let { extra ->
+                    extra.keys().asSequence().associateWith { extra.optJSONArray(it).toStringSet() }
+                }.orEmpty(),
                 experienceYears = if (workPreferences?.has("experienceYears") == true && !workPreferences.isNull("experienceYears")) {
                     workPreferences.optInt("experienceYears", -1).takeIf { it in 0..80 }?.toString()
                         ?: state.workSetup.experienceYears

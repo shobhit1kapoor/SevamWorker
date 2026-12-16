@@ -1,5 +1,5 @@
 import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson, requestBodyError, verifiedE164Phone } from "../_shared/partner.ts";
-import { partnerCatalog, validPartnerSkills } from "../_shared/partner_catalog.ts";
+import { partnerCatalog, validAdditionalServices, validPartnerSkills } from "../_shared/partner_catalog.ts";
 import { encryptBank, validBankDetails } from "../_shared/partner_bank.ts";
 
 Deno.serve(async (request) => {
@@ -127,6 +127,10 @@ Deno.serve(async (request) => {
         selectedSkills,
       };
       const requestedCategory = String(profile?.category ?? body.primaryCategory ?? worker.primaryCategory ?? "").trim();
+      const additionalServices = validAdditionalServices(
+        workSetup?.additionalServices ?? existingWorkPreferences.additionalServices, requestedCategory);
+      if (!additionalServices) return error("Choose supported additional services", 422);
+      Object.assign(workPreferences, { additionalServices });
       if (requestedCategory && !Object.hasOwn(partnerCatalog, requestedCategory)) {
         return error("Choose a supported Sevam service category", 422);
       }

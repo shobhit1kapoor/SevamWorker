@@ -102,6 +102,7 @@ $$;
 \ir ../migrations/202612160036_kyc_notice_acknowledgements.sql
 \ir ../migrations/202612160037_strict_job_approval.sql
 \ir ../migrations/202612160038_partner_readiness.sql
+\ir ../migrations/202612160039_additional_partner_services.sql
 do $$
 begin
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
@@ -227,11 +228,26 @@ begin
   if not exists (select 1 from public.worker_profiles where id = worker and "approvalStatus" = 'APPROVED') then
     raise exception 'Reordered service selections revoked approval';
   end if;
+  perform public.partner_update_profile_atomic(
+    worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
+    array['PLUMBING'], 'APPROVED', null, 'Plumber', 'Gurugram', 'Sector 45',
+    'Daytime', '{"selectedSkills":["Tap repair","Pipe repair"],"serviceArea":"Sector 45","additionalServices":{"Electrician":["Wiring"]}}',
+    'VERIFIED', 'APPROVED', 'ADDED', '{}', null, now()::timestamp,
+    false, 'Aadhaar', null, false, ''
+  );
+  if not exists (select 1 from public.worker_profiles where id = worker and "approvalStatus" = 'UNDER_REVIEW' and not "isApproved") then
+    raise exception 'Additional coverage retained approval';
+  end if;
+  if not exists (select 1 from public.worker_services where "workerId" = worker
+    and "categoryName" = 'Electrician' and "skillName" = 'Wiring' and "isActive") then
+    raise exception 'Additional service not saved';
+  end if;
+  perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
   update public.worker_profiles set "isOnline" = true, "onlineUntil" = now() - interval '1 second' where id = worker;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
     array['PLUMBING'], 'APPROVED', null, 'Plumber', 'Gurugram', 'Sector 45',
-    'Daytime', '{"selectedSkills":["Pipe repair","Tap repair"],"serviceArea":"Sector 45"}',
+    'Daytime', '{"selectedSkills":["Pipe repair","Tap repair"],"serviceArea":"Sector 45","additionalServices":{"Electrician":["Wiring"]}}',
     'VERIFIED', 'APPROVED', 'ADDED', '{}', null, now()::timestamp,
     false, 'Aadhaar', null, false, ''
   );
@@ -265,6 +281,15 @@ begin
     if sqlerrm <> 'Partner earnings policy is not configured' then raise; end if;
   end;
   insert into public.partner_earning_policy (singleton, worker_basis_points) values (true, 8000);
+  begin
+    insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
+    values ('secondary-job', 'customer', 'PENDING', 'ELECTRICAL', 'Wiring', 'Gurugram', 'Sector 45', 500);
+    update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'secondary-job';
+    if not exists (select 1 from public.partner_job_earnings where "jobId" = 'secondary-job') then
+      raise exception 'Secondary service assignment failed';
+    end if;
+    raise exception 'rollback secondary fixture';
+  exception when raise_exception then if sqlerrm <> 'rollback secondary fixture' then raise; end if; end;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
   values ('rejected-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
   perform public.partner_worker_job_action(worker, 'rejected-job', 'REJECT');

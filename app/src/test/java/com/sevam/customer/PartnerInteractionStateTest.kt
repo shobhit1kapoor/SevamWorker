@@ -74,6 +74,21 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun additionalServicesStayWithinTheirCategory() = runTest {
+        val viewModel = SevamAppViewModel(MockPartnerRepository(),
+            PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        viewModel.completeDebugLogin()
+        viewModel.selectCategory("Plumber")
+        advanceUntilIdle()
+        viewModel.toggleAdditionalSkill("Electrician", "Wiring")
+        viewModel.toggleAdditionalSkill("Electrician", "Tap repair")
+        assertThat(viewModel.uiState.value.workSetup.additionalServices)
+            .containsExactly("Electrician", setOf("Wiring"))
+        viewModel.toggleAdditionalSkill("Electrician", "Wiring")
+        assertThat(viewModel.uiState.value.workSetup.additionalServices).isEmpty()
+    }
+
+    @Test
     fun storedSessionLoadsPartnerDataBeforeLeavingLoadingState() = runTest {
         val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
         var refreshes = 0

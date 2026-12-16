@@ -218,9 +218,11 @@ Deno.serve(async (request) => {
         ]);
         return {
           ...worker,
-          skills: Array.isArray(worker.workPreferences?.selectedSkills)
-            ? worker.workPreferences.selectedSkills
-            : worker.skills,
+          skills: [
+            ...(Array.isArray(worker.workPreferences?.selectedSkills) ? worker.workPreferences.selectedSkills : worker.skills ?? []),
+            ...Object.entries(worker.workPreferences?.additionalServices ?? {}).flatMap(([category, skills]) =>
+              Array.isArray(skills) ? skills.map(skill => category + ": " + String(skill)) : []),
+          ],
           user: users.get(worker.userId) ?? null,
           payout: payouts.get(worker.id) ?? null,
           kyc: docs ? {

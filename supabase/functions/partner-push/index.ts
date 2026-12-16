@@ -79,7 +79,7 @@ Deno.serve(async (request) => {
       const page = await db.from("worker_profiles")
         .select("id,userId,primaryCategory,city,area,workPreferences,notificationPreferences")
         .eq("isApproved", true).eq("approvalStatus", "APPROVED").eq("isOnline", true)
-        .gt("onlineUntil", now).in("primaryCategory", categories).order("id").range(offset, offset + size - 1);
+        .gt("onlineUntil", now).order("id").range(offset, offset + size - 1);
       if (page.error) throw page.error;
       return page.data ?? [];
     });

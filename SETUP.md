@@ -58,6 +58,11 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
+Apply `202612160039_additional_partner_services.sql` before deploying the updated
+profile, jobs, push and admin-review functions and Android app. Workers can add
+skills from other categories in Your services. Changes require admin review
+before going online again; active jobs must be completed first.
+
 The partner database migrations are ordered in `supabase/migrations/`. Migration `202606080002_partner_backend_retry.sql` is data-preserving and safe to re-run; it must not drop partner tables. The December 15 migrations add atomic job actions, private KYC storage and metadata writes, earnings and today's-job aggregates, audited admin review, persisted notification preferences, core RLS hardening, worker-owned support tickets, transactional profile saves, owner-scoped push-token storage, and category/location checks on job acceptance.
 
 If you already ran the first two partner SQL scripts manually in Supabase, review and run the `202612150001` through `202612150015` migrations in the SQL Editor before deploying the updated functions. Do not run an unreviewed `supabase db push` against a project whose migration history was maintained manually; reconcile migration history first. For a new project, apply the migration files in timestamp order.

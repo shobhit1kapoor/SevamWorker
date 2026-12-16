@@ -32,9 +32,10 @@ Deno.serve(async (request) => {
       .order("createdAt", { ascending: false })
       .order("id", { ascending: false })
       .range(requestOffset, requestOffset + 50);
+    const extra = worker.workPreferences?.additionalServices ?? {};
+    const categories = new Set([String(worker.primaryCategory ?? ""), ...Object.keys(extra)]);
     const allowedJobTypes = Object.entries(jobCategoriesByType)
-      .filter(([, categories]) => categories.includes(String(worker.primaryCategory ?? "")))
-      .map(([type]) => type);
+      .filter(([, values]) => values.some((category) => categories.has(category))).map(([type]) => type);
     if (allowedJobTypes.length) requestBuilder = requestBuilder.in("type", allowedJobTypes);
     else requestBuilder = requestBuilder.eq("id", "");
     if (requestedJobId !== null) requestBuilder = requestBuilder.eq("id", requestedJobId);

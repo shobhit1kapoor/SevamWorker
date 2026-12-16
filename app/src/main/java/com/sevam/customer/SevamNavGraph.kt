@@ -1189,6 +1189,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
             Box(Modifier.padding(horizontal = 16.dp)) {
                 HomeServicesSection(
                     category = state.profile.category,
+                    additionalCategories = state.workSetup.additionalServices.keys,
                     onAddService = { viewModel.selectProfileAction("Add service") },
                 )
             }
@@ -1840,7 +1841,15 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                     "services" -> {
                         Text("Select the services you currently provide.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
                         val services = MockPartnerRepository.skillsByCategory[state.profile.category].orEmpty()
+                        Text(state.profile.category ?: "Primary service", fontWeight = FontWeight.SemiBold)
                         FlowChips(services, state.workSetup.skills, viewModel::toggleSkill)
+                        MockPartnerRepository.serviceCategories.filter { it != state.profile.category }.forEach { category ->
+                            Text(category, fontWeight = FontWeight.SemiBold)
+                            FlowChips(MockPartnerRepository.skillsByCategory[category].orEmpty(),
+                                state.workSetup.additionalServices[category].orEmpty()) { skill ->
+                                viewModel.toggleAdditionalSkill(category, skill)
+                            }
+                        }
                     }
                     "notifications" -> {
                         Text("Choose which account events the app should notify you about.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
@@ -2337,11 +2346,11 @@ private fun HomeMetricIcon(icon: ImageVector, background: Color, foreground: Col
 }
 
 @Composable
-private fun HomeServicesSection(category: String?, onAddService: () -> Unit) {
+private fun HomeServicesSection(category: String?, additionalCategories: Set<String>, onAddService: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("YOUR SERVICES", color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            if (!category.isNullOrBlank()) Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            items(listOfNotNull(category) + additionalCategories.toList()) { category -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(shape = CircleShape, color = Color(0xFFEAF7FB), shadowElevation = 0.dp, border = BorderStroke(1.dp, Color(0xFFCFEAF2)), modifier = Modifier.size(56.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -2353,8 +2362,8 @@ private fun HomeServicesSection(category: String?, onAddService: () -> Unit) {
                     }
                 }
                 Text(if (category == "Plumber") "Plumbing" else category, color = Colors.text, style = MaterialTheme.typography.bodyMedium)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            } }
+            item { Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2371,7 +2380,7 @@ private fun HomeServicesSection(category: String?, onAddService: () -> Unit) {
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }
