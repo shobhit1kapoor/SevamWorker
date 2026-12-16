@@ -8,6 +8,7 @@ import com.sevam.customer.partner.data.PartnerEarningsResponse
 import com.sevam.customer.partner.data.PartnerJobsResponse
 import com.sevam.customer.partner.data.PartnerProfileResponse
 import com.sevam.customer.partner.data.PartnerRepository
+import com.sevam.customer.partner.data.jobActionErrorMessage
 import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,6 +31,16 @@ class PartnerInteractionStateTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun jobErrorsExplainOtpAndConflictWithoutDisplayingInternalErrors() {
+        assertThat(jobActionErrorMessage(422, "Customer start OTP is missing or expired"))
+            .isEqualTo("Customer start OTP is missing or expired")
+        assertThat(jobActionErrorMessage(409, "Internal details"))
+            .isEqualTo("This job is no longer available or has changed. Refresh and try again.")
+        assertThat(jobActionErrorMessage(500, "Internal details"))
+            .isEqualTo("Couldn't update this job. Check your connection and retry.")
+    }
 
     @Test
     fun validSessionReusesAccessTokenWithoutNetwork() = runTest {

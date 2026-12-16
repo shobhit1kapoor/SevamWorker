@@ -600,16 +600,18 @@ class RemoteFirstPartnerRepository @Inject constructor(
 
     override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.acceptJob(current, jobId)
-        if (!apiClient.updateJob(jobId, "ACCEPT")) {
-            return current.copy(authErrorMessage = "Couldn't accept this job. It may no longer be available; refresh and try again.")
+        val result = apiClient.updateJob(jobId, "ACCEPT")
+        if (!result.success) {
+            return current.copy(authErrorMessage = result.errorMessage)
         }
         return refreshState(mockRepository.acceptJob(current, jobId))
     }
 
     override suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.rejectJob(current, jobId)
-        if (!apiClient.updateJob(jobId, "REJECT")) {
-            return current.copy(authErrorMessage = "Couldn't reject this job. Check your connection and retry.")
+        val result = apiClient.updateJob(jobId, "REJECT")
+        if (!result.success) {
+            return current.copy(authErrorMessage = result.errorMessage)
         }
         return refreshState(mockRepository.rejectJob(current, jobId))
     }
@@ -624,9 +626,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
             JobStatus.STARTED -> "COMPLETE"
             else -> null
         }
-        val remoteUpdated = action?.let { apiClient.updateJob(jobId, it, otp = otp) } ?: false
-        if (!remoteUpdated) {
-            return current.copy(authErrorMessage = "Couldn't update this job. Check the customer OTP and try again.")
+        val result = action?.let { apiClient.updateJob(jobId, it, otp = otp) }
+        if (result?.success != true) {
+            return current.copy(authErrorMessage = result?.errorMessage ?: "This job cannot be updated in its current state. Refresh and try again.")
         }
         return refreshState(mockRepository.advanceJob(current, jobId, otp))
     }
@@ -755,12 +757,14 @@ class PartnerApiClient @Inject constructor(
     suspend fun getJobs(offset: Int = 0, requestOffset: Int = 0): PartnerJobsResponse? =
         getJson("partner-jobs?completedOffset=$offset&requestOffset=$requestOffset")?.let(::PartnerJobsResponse)
 
-    suspend fun updateJob(jobId: String, action: String, otp: String? = null): Boolean {
+    suspend fun updateJob(jobId: String, action: String, otp: String? = null): PartnerAuthResult {
         val body = JSONObject()
             .put("jobId", jobId)
             .put("action", action)
         if (otp != null) body.put("otp", otp)
-        return requestJson("POST", "partner-job-action", body) != null
+        val response = requestJsonResult("POST", "partner-job-action", body)
+        return if (response.body != null) PartnerAuthResult(true)
+        else PartnerAuthResult(false, jobActionErrorMessage(response.status, response.error))
     }
 
     suspend fun getInbox(): List<PartnerNotification>? =
@@ -841,9 +845,14 @@ class PartnerApiClient @Inject constructor(
 
     private suspend fun getJson(path: String): JSONObject? = requestJson("GET", path, null)
 
-    private suspend fun requestJson(method: String, path: String, body: JSONObject?): JSONObject? = withContext(ioDispatcher) {
+    private suspend fun requestJson(method: String, path: String, body: JSONObject?): JSONObject? =
+        requestJsonResult(method, path, body).body
+
+    private data class JsonResult(val body: JSONObject? = null, val status: Int = 0, val error: String? = null)
+
+    private suspend fun requestJsonResult(method: String, path: String, body: JSONObject?): JsonResult = withContext(ioDispatcher) {
         val token = authClient.validAccessToken()
-        if (baseUrl.isBlank() || token.isNullOrBlank()) return@withContext null
+        if (baseUrl.isBlank() || token.isNullOrBlank()) return@withContext JsonResult(status = 401)
 
         val connection = (URL("$baseUrl/$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -868,14 +877,18 @@ class PartnerApiClient @Inject constructor(
             }
 
             val code = connection.responseCode
-            if (code !in 200..299) return@withContext null
+            if (code !in 200..299) {
+                val message = connection.errorStream?.bufferedReader()?.use { it.readText() }
+                    ?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() }
+                return@withContext JsonResult(status = code, error = message)
+            }
 
             val text = connection.inputStream.bufferedReader().use { it.readText() }
-            if (text.isBlank()) null else JSONObject(text)
+            JsonResult(body = if (text.isBlank()) null else JSONObject(text), status = code)
         } catch (_: IOException) {
-            null
+            JsonResult()
         } catch (_: org.json.JSONException) {
-            null
+            JsonResult()
         } finally {
             connection.disconnect()
         }
@@ -887,6 +900,16 @@ class PartnerApiClient @Inject constructor(
         skill.contains("clean", ignoreCase = true) || skill.contains("dish", ignoreCase = true) -> "CLEANING"
         else -> "OTHER"
     }
+}
+
+internal fun jobActionErrorMessage(status: Int, serverMessage: String?): String = when (status) {
+    401 -> "Your session has expired. Sign in again."
+    403 -> "You are not authorized to update this job."
+    404, 409 -> "This job is no longer available or has changed. Refresh and try again."
+    422, 429 -> serverMessage?.takeIf {
+        it.contains("OTP", ignoreCase = true) && it.length <= 120
+    } ?: "This job could not be updated. Refresh and try again."
+    else -> "Couldn't update this job. Check your connection and retry."
 }
 
 private const val MAX_KYC_FILE_BYTES = 10 * 1024 * 1024
