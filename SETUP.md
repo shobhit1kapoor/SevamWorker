@@ -58,6 +58,10 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
+Apply `202612160041_unicode_location_matching.sql` to align Indian-language
+location matching in the API and database acceptance guard before deploying
+the updated jobs and push functions.
+
 Apply `202612160039_additional_partner_services.sql` before deploying the updated
 profile, jobs, push and admin-review functions and Android app. Workers can add
 skills from other categories in Your services. Changes require admin review
@@ -166,7 +170,7 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160040_multi_category_readiness.sql`, run
+After applying all migrations through `202612160041_unicode_location_matching.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

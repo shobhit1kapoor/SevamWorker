@@ -133,6 +133,13 @@ Deno.test("new-job push requires city, service-area, and enabled preference matc
   }
 });
 
+Deno.test("location matching preserves Indian-language names and rejects empty locations", () => {
+  const worker = { city: "दिल्ली", area: "करोल बाग", jobCity: "दिल्ली", jobArea: "करोल बाग" };
+  if (!wantsNewJobPush(worker)) throw new Error("Matching Hindi location was excluded");
+  if (wantsNewJobPush({ ...worker, jobCity: "मुंबई" })) throw new Error("Different city matched");
+  if (wantsNewJobPush({ city: "", jobCity: "!!!" })) throw new Error("Empty location matched");
+});
+
 Deno.test("job eligibility requires matching partner category and service area", () => {
   const worker = {
     primaryCategory: "Plumber",

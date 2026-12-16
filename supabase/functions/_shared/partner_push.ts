@@ -69,7 +69,7 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 function normalizeLocation(value: unknown): string {
-  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9\u0080-\u{10ffff}]+/gu, "");
 }
 
 function normalizeService(value: unknown): string {
@@ -82,7 +82,8 @@ function containsServicePhrase(service: string, skill: string): boolean {
 }
 
 function sameLocation(left: unknown, right: unknown): boolean {
-  return normalizeLocation(left) === normalizeLocation(right);
+  const normalized = normalizeLocation(left);
+  return Boolean(normalized) && normalized === normalizeLocation(right);
 }
 
 function areaMatches(available: unknown, requested: string): boolean {

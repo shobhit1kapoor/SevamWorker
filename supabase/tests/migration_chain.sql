@@ -104,10 +104,17 @@ $$;
 \ir ../migrations/202612160038_partner_readiness.sql
 \ir ../migrations/202612160039_additional_partner_services.sql
 \ir ../migrations/202612160040_multi_category_readiness.sql
+\ir ../migrations/202612160041_unicode_location_matching.sql
 do $$
 begin
+  if public.partner_normalize_location('करोल बाग') <> public.partner_normalize_location('करोल-बाग')
+    or public.partner_normalize_location('दिल्ली') = public.partner_normalize_location('मुंबई')
+    or public.partner_normalize_location('!!!') <> '' then
+    raise exception 'Unicode location normalization failed';
+  end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160040'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160041'
+    or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
     or (public.partner_readiness_report()->>'multiCategoryCoverage')::boolean is not true
     or (public.partner_readiness_report()->>'privateKycBucket')::boolean is not true
     or (public.partner_readiness_report()->>'assignmentApprovalGuard')::boolean is not true
