@@ -29,20 +29,24 @@ export function isWorkerEligibleForJob(
 ): boolean {
   const categories = jobCategoriesByType[String(jobType ?? "").toUpperCase()];
   if (!categories?.includes(String(worker.primaryCategory ?? ""))) return false;
-  const requestedService = normalizeLocation(jobServiceName);
+  const requestedService = normalizeService(jobServiceName);
   const preferences = asObject(worker.workPreferences);
   const selectedSkills = Array.isArray(preferences.selectedSkills)
-    ? preferences.selectedSkills.map(normalizeLocation).filter(Boolean)
+    ? preferences.selectedSkills.map(normalizeService).filter(Boolean)
     : [];
-  if (requestedService && selectedSkills.length && !selectedSkills.some((skill) =>
+  if (!requestedService || !selectedSkills.length || !selectedSkills.some((skill) =>
     skill.includes(requestedService) || requestedService.includes(skill)
   )) return false;
-  return wantsNewJobPush(worker);
+  return matchesJobLocation(worker);
 }
 
 export function wantsNewJobPush(worker: PartnerPushWorker): boolean {
   const preferences = asObject(worker.notificationPreferences);
   if (preferences.jobRequests === false) return false;
+  return matchesJobLocation(worker);
+}
+
+function matchesJobLocation(worker: PartnerPushWorker): boolean {
   const serviceArea = String(asObject(worker.workPreferences).serviceArea ?? "");
   const jobCity = String(worker.jobCity ?? "").trim();
   const jobArea = String(worker.jobArea ?? "").trim();
@@ -65,6 +69,10 @@ function asObject(value: unknown): Record<string, unknown> {
 
 function normalizeLocation(value: unknown): string {
   return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function normalizeService(value: unknown): string {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 function sameLocation(left: unknown, right: unknown): boolean {

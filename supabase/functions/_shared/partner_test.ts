@@ -83,6 +83,27 @@ Deno.test("job eligibility requires matching partner category and service area",
   }
 });
 
+Deno.test("opting out of push does not hide eligible jobs", () => {
+  const worker = {
+    primaryCategory: "Plumber",
+    city: "Gurugram",
+    area: "Sector 45",
+    jobCity: "Gurugram",
+    jobArea: "Sector 45",
+    notificationPreferences: { jobRequests: false },
+  };
+  if (!isWorkerEligibleForJob({ ...worker, workPreferences: { selectedSkills: ["Tap repair"] } }, "PLUMBING", "Tap repair")) throw new Error("Eligible job was hidden");
+  if (wantsNewJobPush(worker)) throw new Error("Opted-out worker received a push");
+});
+
+Deno.test("jobs require a named service and a selected worker skill", () => {
+  const worker = { primaryCategory: "Plumber", city: "Gurugram", jobCity: "Gurugram" };
+  if (isWorkerEligibleForJob(worker, "PLUMBING", "Tap repair")) throw new Error("Worker without skills was included");
+  if (isWorkerEligibleForJob({ ...worker, workPreferences: { selectedSkills: ["Tap repair"] } }, "PLUMBING")) {
+    throw new Error("Unnamed service was included");
+  }
+});
+
 function jobCategoriesByJobTypeForTest(type: string): string | undefined {
   return jobCategoriesByType[type]?.[0];
 }
