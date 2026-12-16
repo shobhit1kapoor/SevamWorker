@@ -141,4 +141,43 @@ begin
   end if;
 end;
 $$;
+
+-- Exercise policies as the API role rather than as the database owner.
+grant usage on schema public, auth to authenticated;
+grant execute on function auth.uid() to authenticated;
+grant select, insert, update, delete on public.users, public.worker_profiles, public.jobs,
+  public.worker_services, public.worker_payout_accounts, public.worker_kyc_documents,
+  public.booking_assignments, public.partner_inbox to authenticated;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+do $$
+declare
+  affected integer;
+begin
+  if (select count(*) from public.worker_profiles) <> 1 then
+    raise exception 'Worker profile isolation failed';
+  end if;
+  if exists (select 1 from public.users where id = '00000000-0000-0000-0000-000000000002') then
+    raise exception 'Another user is visible';
+  end if;
+  if (select count(*) from public.jobs where id = 'job') <> 1 then
+    raise exception 'Assigned worker cannot read job';
+  end if;
+  update public.worker_profiles set "isApproved" = false;
+  get diagnostics affected = row_count;
+  if affected <> 0 then raise exception 'Worker can modify approval directly'; end if;
+end;
+$$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+do $$
+begin
+  if exists (select 1 from public.jobs where id = 'job') then
+    raise exception 'Unassigned worker can read private job';
+  end if;
+  if exists (select 1 from public.worker_kyc_documents) then
+    raise exception 'Unassigned worker can read KYC documents';
+  end if;
+end;
+$$;
+reset role;
 rollback;
