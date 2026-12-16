@@ -32,8 +32,8 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(profile.data?.user?.phone === phone, "Verified phone was not normalized to E.164");
   const online = await call("/functions/v1/partner-profile", anon, token, "POST", { isOnline: true });
   assert(online.status === 403, `Unapproved worker went online (${online.status})`);
-  const admin = await call("/functions/v1/partner-admin-review", anon, token);
-  assert(admin.status === 403, `Worker accessed admin review (${admin.status})`);
+  const adminDenied = await call("/functions/v1/partner-admin-review", anon, token);
+  assert(adminDenied.status === 403, `Worker accessed admin review (${adminDenied.status})`);
   const badUpload = await fetch(`${url}/functions/v1/partner-kyc-upload`, {
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Document-Type": "id", "X-File-Content-Type": "image/png" },
@@ -77,4 +77,55 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(other.status === 200 && other.data?.access_token, "Second OTP verification failed");
   const isolated = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}`, anon, other.data.access_token);
   assert(isolated.status === 404, `Other worker accessed support ticket (${isolated.status})`);
+
+  // Only the disposable local stack supplies this key; never use a hosted project.
+  const service = Deno.env.get("LOCAL_SUPABASE_SERVICE_KEY") ?? "";
+  assert(service, "Local service key required");
+  const adminOtp = await call("/auth/v1/otp", anon, anon, "POST", { phone: "+919800000003" });
+  assert(adminOtp.status === 200, "Admin OTP request failed");
+  const admin = await call("/auth/v1/verify", anon, anon, "POST", {
+    phone: "+919800000003", token: "112233", type: "sms",
+  });
+  assert(admin.status === 200 && admin.data?.user?.id, "Admin login failed");
+  const adminId = admin.data.user.id;
+  const workerId = profile.data.partner.id;
+  const customerId = other.data.user.id;
+  const customerProfile = await call("/functions/v1/partner-profile", anon, other.data.access_token);
+  assert(customerProfile.status === 200, "Shared customer identity bootstrap failed");
+  const adminGrant = await call("/rest/v1/partner_admins", service, service, "POST", { userId: adminId, role: "SUPER_ADMIN" });
+  assert(adminGrant.status === 201, "Admin fixture failed");
+  const approved = await call("/functions/v1/partner-admin-review", anon, admin.data.access_token, "POST", {
+    workerId, decision: "APPROVED",
+  });
+  assert(approved.status === 200, `Approval failed: ${JSON.stringify(approved.data)}`);
+  const onlineApproved = await call("/functions/v1/partner-profile", anon, token, "POST", { isOnline: true });
+  assert(onlineApproved.status === 200, "Approved worker could not go online");
+  const policy = await call("/rest/v1/partner_earning_policy", service, service, "POST", { singleton: true, worker_basis_points: 8000 });
+  assert(policy.status === 201, "Earning policy fixture failed");
+  const job = await call("/rest/v1/jobs", service, service, "POST", {
+    id: "gateway-job", customerId, status: "PENDING", type: "PLUMBING", serviceName: "Tap repair",
+    city: "Gurugram", area: "Sector 45", estimatedPrice: 500, createdAt: new Date().toISOString(),
+  });
+  assert(job.status === 201, `Job fixture failed: ${JSON.stringify(job.data)}`);
+  const available = await call("/functions/v1/partner-jobs", anon, token);
+  assert(available.data?.requests?.some((item: { id: string }) => item.id === "gateway-job"), "Eligible job missing");
+  async function action(name: string, otp = "") {
+    return await call("/functions/v1/partner-job-action", anon, token, "POST", { jobId: "gateway-job", action: name, otp });
+  }
+  for (const name of ["ACCEPT", "ON_THE_WAY", "ARRIVED"]) {
+    const result = await action(name);
+    assert(result.status === 200, `${name} failed: ${JSON.stringify(result.data)}`);
+  }
+  for (const [kind, name, code] of [["START", "START", "123456"], ["COMPLETION", "COMPLETE", "654321"]]) {
+    const issue = await call("/rest/v1/rpc/partner_issue_customer_job_otp", service, service, "POST", {
+      p_customer_id: customerId, p_job_id: "gateway-job", p_otp_kind: kind, p_code: code,
+    });
+    assert(issue.status === 204 || issue.status === 200, `${kind} issuance failed`);
+    const invalid = await action(name, "000000");
+    assert(invalid.status === 422, "Invalid OTP accepted");
+    const valid = await action(name, code);
+    assert(valid.status === 200, `${name} failed: ${JSON.stringify(valid.data)}`);
+  }
+  const paid = await call("/functions/v1/partner-earnings", anon, token);
+  assert(paid.status === 200 && paid.data?.summary?.totalEarnings === 400, "Completed earnings missing");
 });

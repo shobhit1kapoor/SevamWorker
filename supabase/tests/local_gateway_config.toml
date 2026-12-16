@@ -23,6 +23,7 @@ enable_confirmations = true
 [auth.sms.test_otp]
 919800000001 = "123456"
 919800000002 = "654321"
+919800000003 = "112233"
 
 [auth.sms.twilio]
 enabled = true

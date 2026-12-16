@@ -32,5 +32,6 @@ done
 status="$(supabase status --workdir "$work" -o json 2>/dev/null)"
 export LOCAL_SUPABASE_URL="$(printf '%s' "$status" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).API_URL')"
 export LOCAL_SUPABASE_ANON_KEY="$(printf '%s' "$status" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).ANON_KEY')"
-deno test --allow-env=LOCAL_SUPABASE_URL,LOCAL_SUPABASE_ANON_KEY \
+export LOCAL_SUPABASE_SERVICE_KEY="$(printf '%s' "$status" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).SERVICE_ROLE_KEY')"
+deno test --allow-env=LOCAL_SUPABASE_URL,LOCAL_SUPABASE_ANON_KEY,LOCAL_SUPABASE_SERVICE_KEY \
   --allow-net=127.0.0.1:54321 "$root/supabase/tests/local_gateway_test.ts"
