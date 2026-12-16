@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: node --test scripts/check-hosted-backend.test.mjs
       - name: Test local Supabase gateway
         run: bash supabase/tests/run_local_gateway.sh
   android:

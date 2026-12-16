@@ -139,6 +139,11 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+After deploying to staging, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in your shell and run
+`node scripts/check-hosted-backend.mjs`. This read-only preflight checks phone auth configuration and
+anonymous rejection by deployed partner functions. It does not prove SMS delivery, migration parity,
+authenticated workflows, or payout readiness; verify those separately. Never use a service-role key.
+
 The current repository is not a production deployment. Complete and verify these items before inviting workers:
 
 - Install Deno and Supabase CLI, type-check all Edge Functions, apply migrations to a staging project, then run the RLS and job-transition tests there.
