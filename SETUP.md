@@ -149,6 +149,13 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+After applying `202612160038_partner_readiness.sql`, run
+`select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
+all boolean fields are true, including the approved earnings policy and
+super-admin provisioning. This checks selected database objects, not the full
+migration history, provider configuration, or live delivery. Compare migration
+history separately and complete the staging tests below.
+
 The signed-release workflow checks the hosted Auth provider and anonymous
 access controls before building. Configure `SUPABASE_URL` and
 `SUPABASE_ANON_KEY` in the GitHub `production` environment. This non-mutating

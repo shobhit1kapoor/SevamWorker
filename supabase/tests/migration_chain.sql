@@ -99,8 +99,22 @@ $$;
 \ir ../migrations/202612160033_partner_bank_details.sql
 \ir ../migrations/202612160034_cashfree_bank_transfers.sql
 \ir ../migrations/202612160035_settlement_queue_pagination.sql
+\ir ../migrations/202612160036_kyc_notice_acknowledgements.sql
+\ir ../migrations/202612160037_strict_job_approval.sql
+\ir ../migrations/202612160038_partner_readiness.sql
 do $$
 begin
+  if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
+    or (public.partner_readiness_report()->>'privateKycBucket')::boolean is not true
+    or (public.partner_readiness_report()->>'assignmentApprovalGuard')::boolean is not true
+    or (public.partner_readiness_report()->>'earningsPolicyConfigured')::boolean is not false then
+    raise exception 'Unexpected initial readiness report';
+  end if;
+  if has_function_privilege('anon', 'public.partner_readiness_report()', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.partner_readiness_report()', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.partner_readiness_report()', 'EXECUTE') then
+    raise exception 'Readiness report privileges are not restricted';
+  end if;
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
     or not public.partner_service_phrase_matches('South Indian non-vegetarian', 'Non-vegetarian')
     or not public.partner_service_phrase_matches('Bathroom Tap Repair', 'Tap repair') then
