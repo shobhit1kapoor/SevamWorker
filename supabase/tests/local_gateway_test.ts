@@ -123,6 +123,25 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(customerProfile.status === 200, "Shared customer identity bootstrap failed");
   const adminGrant = await call("/rest/v1/partner_admins", service, service, "POST", { userId: adminId, role: "SUPER_ADMIN" });
   assert(adminGrant.status === 201, "Admin fixture failed");
+  const bankSaved = await call("/functions/v1/partner-profile", anon, other.data.access_token, "PUT", {
+    name: "Bank Worker", profile: { category: "Plumber", city: "Gurugram", area: "Sector 45" },
+    payout: { bank: { accountNumber: "123456789012", bankName: "Example Bank", holder: "Bank Worker", ifsc: "HDFC0001234" } },
+  });
+  assert(bankSaved.status === 200 && bankSaved.data?.payout?.type === "BANK" &&
+    bankSaved.data?.payout?.last4 === "9012" && !JSON.stringify(bankSaved.data).includes("123456789012"), "Bank save or redaction failed");
+  const bankRows = await call(`/rest/v1/worker_payout_accounts?workerId=eq.${bankSaved.data.partner.id}&select=bankReference,bankCiphertext,isVerified`, service, service);
+  const bank = bankRows.data?.[0];
+  assert(bank?.bankReference && bank?.bankCiphertext && !bank.bankCiphertext.includes("123456789012") && !bank.isVerified,
+    "Bank account was not encrypted or was prematurely verified");
+  const bankRequest = { workerId: bankSaved.data.partner.id, reference: bank.bankReference, confirm: true };
+  const deniedBank = await call("/functions/v1/partner-admin-review?action=bank-details", anon, token, "POST", bankRequest);
+  assert(deniedBank.status === 403, "Worker revealed bank details");
+  const revealedBank = await call("/functions/v1/partner-admin-review?action=bank-details", anon, admin.data.access_token, "POST", bankRequest);
+  assert(revealedBank.status === 200 && revealedBank.data?.accountNumber === "123456789012", "Admin bank reveal failed");
+  const verifiedBank = await call("/functions/v1/partner-admin-review?action=verify-bank", anon, admin.data.access_token, "POST", bankRequest);
+  assert(verifiedBank.status === 200, "Admin bank verification failed");
+  const audit = await call(`/rest/v1/partner_bank_access_audit?reference=eq.${bank.bankReference}&select=id`, service, service);
+  assert(audit.data?.length === 1, "Bank access was not audited");
   const approved = await call("/functions/v1/partner-admin-review", anon, admin.data.access_token, "POST", {
     workerId, decision: "APPROVED",
   });

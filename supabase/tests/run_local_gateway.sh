@@ -28,6 +28,7 @@ sed -e "s/sevam-gateway-test/$project/" \
   -e "s/54326/$((base + 6))/" \
   "$root/supabase/tests/local_gateway_config.toml" > "$work/supabase/config.toml"
 cp -R "$root/supabase/functions" "$work/supabase/functions"
+cp "$root/supabase/tests/fixtures/edge_test.env" "$work/supabase/functions/.env"
 supabase start --workdir "$work" --exclude studio,realtime,imgproxy,logflare,vector,supavisor,postgres-meta,mailpit >/dev/null
 docker exec -i "$db" psql -U postgres -q -v ON_ERROR_STOP=1 < "$root/supabase/tests/fixtures/local_shared_schema.sql"
 for migration in "$root"/supabase/migrations/*.sql; do
