@@ -3,6 +3,7 @@ import { AuthError, error, handleOptions, jobDto, json, partnerContext, workerAs
 Deno.serve(async (request) => {
   const options = handleOptions(request);
   if (options) return options;
+  if (request.method !== "GET") return error("Method not allowed", 405);
 
   try {
     const { db, worker } = await partnerContext(request);
@@ -10,7 +11,7 @@ Deno.serve(async (request) => {
     if (summaryResult.error) throw summaryResult.error;
     const jobsResult = await db
       .from("jobs")
-      .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
+      .select("*, assignment:booking_assignments(*)")
       .eq("workerId", worker.id)
       .eq("status", "COMPLETED")
       .order("completedAt", { ascending: false })
@@ -19,7 +20,7 @@ Deno.serve(async (request) => {
 
     const jobs = (jobsResult.data ?? []).map((job) => {
       const assignment = workerAssignment(job.assignment, worker.id);
-      return jobDto(job, job.customer, assignment);
+      return jobDto(job, null, assignment);
     });
     return json({
       summary: summaryResult.data ?? { todayEarnings: 0, weeklyEarnings: 0, totalEarnings: 0 },
