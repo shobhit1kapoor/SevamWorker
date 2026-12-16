@@ -61,6 +61,10 @@ Deno.serve(async (request) => {
       .eq("workerId", worker.id).in("jobId", completedIds) : { data: [], error: null };
     if (settlements.error) throw settlements.error;
     const paid = new Set((settlements.data ?? []).map((row) => row.jobId));
+    const transfers = completedIds.length ? await db.from('partner_payout_transfers').select('jobId,status')
+      .eq('environment', 'production').eq('status', 'REVERSED').in('jobId', completedIds) : { data: [], error: null };
+    if (transfers.error) throw transfers.error;
+    const reversed = new Set((transfers.data ?? []).map(row => row.jobId));
 
     const requestRows = requestQuery.data ?? [];
     const requests = approved && online ? requestRows.slice(0, 50)
@@ -86,7 +90,7 @@ Deno.serve(async (request) => {
     for (const job of completedRows.slice(0, 50)) {
       const assignment = workerAssignment(job.assignment, worker.id);
       completed.push({ ...jobDto(job, null, assignment, false, rates(job.id, true)),
-        settlementStatus: paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" });
+        settlementStatus: reversed.has(job.id) ? "Reconciliation required" : paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" });
     }
     return json({ requests, active, upcoming: [], completed,
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,

@@ -58,6 +58,8 @@ interface PartnerRepository {
     suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
     suspend fun publishAnnouncement(title: String, body: String): Boolean = false
+    suspend fun cashfreePayout(jobId: String, operation: String): String? = null
+    suspend fun verifyPayout(workerId: String, vpa: String): Boolean = false
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean = true
     suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
     suspend fun fetchAdminThread(id: String): SupportThread?
@@ -535,6 +537,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun purgeClosure(workerId: String) = apiClient.purgeClosure(workerId)
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
     override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
+    override suspend fun cashfreePayout(jobId: String, operation: String) = apiClient.cashfreePayout(jobId, operation)
+    override suspend fun verifyPayout(workerId: String, vpa: String) = apiClient.verifyPayout(workerId, vpa)
     override suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String) =
         apiClient.recordSettlement(job, provider, reference)
     override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
@@ -865,7 +869,9 @@ class PartnerApiClient @Inject constructor(
         return buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
-                add(AdminSettlement(row.optString("jobId"), row.optString("workerId"), row.optDouble("workerAmount")))
+                val payout = row.optJSONObject("payout")
+                add(AdminSettlement(row.optString("jobId"), row.optString("workerId"), row.optDouble("workerAmount"),
+                    payout?.optString("upiId").orEmpty(), payout?.optBoolean("isVerified") == true))
             }
         }
     }
@@ -873,6 +879,14 @@ class PartnerApiClient @Inject constructor(
     suspend fun publishAnnouncement(title: String, body: String): Boolean =
         requestJson("POST", "partner-admin-review?action=announcements", JSONObject()
             .put("title", title).put("body", body).put("confirm", true))?.has("id") == true
+
+    suspend fun cashfreePayout(jobId: String, operation: String): String? =
+        requestJson("POST", "partner-admin-review?action=cashfree", JSONObject()
+            .put("jobId", jobId).put("operation", operation).put("confirm", true))?.optString("status")
+
+    suspend fun verifyPayout(workerId: String, vpa: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=verify-payout", JSONObject()
+            .put("workerId", workerId).put("vpa", vpa).put("confirm", true))?.optBoolean("ok") == true
 
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean =
         requestJson("POST", "partner-admin-review?action=settlements", JSONObject().put("jobId", job.jobId)

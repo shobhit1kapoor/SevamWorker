@@ -135,7 +135,7 @@ data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
-data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double)
+data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false)
 
 data class PartnerJob(
     val id: String,
@@ -911,6 +911,31 @@ class SevamAppViewModel @Inject constructor(
                 authErrorMessage = if (saved) null else "Couldn't publish. Super admin access is required.",
                 uiMessage = if (saved) "Announcement published to opted-in partners." else null) }
             if (saved && _uiState.value.isAdmin) onPublished()
+        }
+    }
+
+    fun cashfreePayout(jobId: String, operation: String, onResult: (Boolean) -> Unit) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val status = repository.cashfreePayout(jobId, operation)
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                authErrorMessage = if (status == null) "Payout unconfirmed or unavailable. Reconcile before retrying." else null,
+                uiMessage = status?.let { value -> "Cashfree transfer: $value" }) }
+            if (_uiState.value.isAdmin && status != null) loadAdminSettlements()
+            if (_uiState.value.isAdmin) onResult(status != null)
+        }
+    }
+
+    fun verifyPayout(row: AdminSettlement, onResult: (Boolean) -> Unit) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || row.vpa.isBlank()) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.verifyPayout(row.workerId, row.vpa)
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                authErrorMessage = if (saved) null else "Payout verification failed. Refresh the queue.",
+                uiMessage = if (saved) "Payout destination verified." else null) }
+            if (saved && _uiState.value.isAdmin) { loadAdminSettlements(); onResult(true) }
         }
     }
 

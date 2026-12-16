@@ -85,6 +85,7 @@ $$;
 \ir ../migrations/202612160019_partner_settlement_inbox.sql
 \ir ../migrations/202612160020_partner_support_inbox.sql
 \ir ../migrations/202612160021_partner_announcements.sql
+\ir ../migrations/202612160022_partner_cashfree_payouts.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -202,6 +203,44 @@ begin
   if (select "basisPoints" from public.partner_job_earnings where "jobId" = 'job') <> 8000 then
     raise exception 'Accepted job rate changed';
   end if;
+  update public.partner_admins set role = 'SUPER_ADMIN' where "userId" = '00000000-0000-0000-0000-000000000003';
+  insert into public.jobs (id, "customerId", "workerId", status) values ('payout-job', 'customer', worker, 'COMPLETED');
+  insert into public.partner_job_earnings ("jobId", "workerId", "basisPoints", "workerAmount", "completedAt")
+    values ('payout-job', worker, 8000, 200, now());
+  begin
+    perform public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'sandbox', true);
+    raise exception 'Unverified destination accepted';
+  exception when raise_exception then if sqlerrm <> 'UPI unavailable' then raise; end if; end;
+  perform public.partner_verify_payout('00000000-0000-0000-0000-000000000003', worker, 'ramesh@bank');
+  update public.worker_payout_accounts set "upiId" = 'other@bank' where "workerId" = worker;
+  if exists (select 1 from public.worker_payout_accounts where "workerId" = worker and "isVerified") then
+    raise exception 'Changed destination remained verified';
+  end if;
+  update public.worker_payout_accounts set "upiId" = 'ramesh@bank' where "workerId" = worker;
+  perform public.partner_verify_payout('00000000-0000-0000-0000-000000000003', worker, 'ramesh@bank');
+  result := public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'sandbox', true);
+  if result->>'created' <> 'true' then raise exception 'Reservation failed'; end if;
+  if (public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'sandbox', true)->>'created') <> 'false' then
+    raise exception 'Duplicate reservation';
+  end if;
+  begin
+    perform public.partner_apply_cashfree_status(result->>'transferId', 'SUCCESS', 201, result->>'vpa');
+    raise exception 'Mismatched amount accepted';
+  exception when raise_exception then if sqlerrm <> 'Transfer mismatch' then raise; end if; end;
+  perform public.partner_apply_cashfree_status(result->>'transferId', 'SUCCESS', 200, result->>'vpa');
+  if exists (select 1 from public.partner_settlements where "jobId" = 'payout-job') then raise exception 'Sandbox booked real settlement'; end if;
+  result := public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'production', true);
+  begin
+    perform public.partner_record_settlement('payout-job', 'manual', 'ref2', 200);
+    raise exception 'Manual settlement bypassed reservation';
+  exception when raise_exception then if sqlerrm <> 'Provider transfer exists; reconcile through provider' then raise; end if; end;
+  perform public.partner_apply_cashfree_status(result->>'transferId', 'SUCCESS', 200, result->>'vpa');
+  if not exists (select 1 from public.partner_settlements where "jobId" = 'payout-job') then raise exception 'Production settlement missing'; end if;
+  -- Remove the isolated sandbox fixture before the later closure test.
+  delete from public.partner_payout_transfers where "jobId" = 'payout-job';
+  delete from public.partner_settlements where "jobId" = 'payout-job';
+  delete from public.partner_job_earnings where "jobId" = 'payout-job';
+  delete from public.jobs where id = 'payout-job';
   begin
     perform public.partner_record_settlement('job', 'test', 'ref', 399);
     raise exception 'Incorrect settlement amount accepted';
@@ -257,6 +296,7 @@ begin
   perform public.partner_purge_closed_worker('00000000-0000-0000-0000-000000000003', worker, true);
   if exists (select 1 from public.worker_kyc_documents where "workerId" = worker)
     or exists (select 1 from public.worker_payout_accounts where "workerId" = worker)
+    or exists (select 1 from public.partner_payout_verifications where "workerId" = worker)
     or not exists (select 1 from public.users where id = '00000000-0000-0000-0000-000000000001')
     or not exists (select 1 from public.partner_settlements where "jobId" = 'job') then
     raise exception 'Purge failed to preserve identity or financial records';
@@ -264,7 +304,7 @@ begin
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';
   end if;
-  if (select count(*) from public.partner_inbox where "workerId" = worker and "eventKey" like 'settlement:%') <> 1 then
+  if (select count(*) from public.partner_inbox where "workerId" = worker and "eventKey" like 'settlement:%') <> 2 then
     raise exception 'Settlement inbox event missing or duplicated';
   end if;
   insert into public.partner_support_tickets ("workerId", category, subject, description)
@@ -280,6 +320,10 @@ begin
   if (select count(*) from public.partner_inbox where "eventKey" like 'announcement:%') <> 1 then
     raise exception 'Announcement opt-in targeting failed';
   end if;
+  begin
+    perform public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000001', 'job', 'sandbox', true);
+    raise exception 'Non-admin reserved a payout';
+  exception when raise_exception then if sqlerrm <> 'Super admin required' then raise; end if; end;
   begin
     perform public.partner_publish_announcement('00000000-0000-0000-0000-000000000001', 'Bad news', 'Unauthorized');
     raise exception 'Non-admin published announcement';

@@ -385,6 +385,12 @@ deno_version = 2
 [functions.partner-push]
 verify_jwt = false
 
+[functions.partner-cashfree-webhook]
+verify_jwt = false
+
+[functions.partner-cashfree-reconcile]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

@@ -389,6 +389,7 @@ private fun PartnerAdminReviewScreen(
     var provider by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf("") }
     var verified by remember { mutableStateOf(false) }
+    var payoutOperation by remember { mutableStateOf("initiate") }
     var announcementOpen by remember { mutableStateOf(false) }
     var announcementTitle by remember { mutableStateOf("") }
     var announcementBody by remember { mutableStateOf("") }
@@ -440,7 +441,7 @@ private fun PartnerAdminReviewScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminSettlements, key = { it.jobId }) { row ->
                     OutlinedButton(onClick = {
-                        settlement = row; provider = ""; reference = ""; verified = false
+                        settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = "initiate"
                     }) { Text("${row.jobId} · ₹${row.amount}") }
                 }
             }
@@ -502,17 +503,33 @@ private fun PartnerAdminReviewScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Job ${row.jobId}: ₹${row.amount}")
+                    Text("UPI: ${row.vpa.ifBlank { "Unavailable" }}")
+                    if (!row.payoutVerified && row.vpa.isNotBlank()) {
+                        TextButton(enabled = verified && !state.isProfileSaving, onClick = {
+                            viewModel.verifyPayout(row) { settlement = null; verified = false }
+                        }) { Text("Mark independently verified") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { payoutOperation = "initiate"; verified = false }) { Text(if (payoutOperation == "initiate") "Cashfree: initiate" else "Initiate") }
+                        TextButton(onClick = { payoutOperation = "reconcile"; verified = false }) { Text(if (payoutOperation == "reconcile") "Cashfree: reconcile" else "Reconcile") }
+                        TextButton(onClick = { payoutOperation = "manual"; verified = false }) { Text(if (payoutOperation == "manual") "Manual selected" else "Manual") }
+                    }
+                    if (payoutOperation == "manual") {
                     OutlinedTextField(provider, { provider = it.take(80) }, label = { Text("Provider") })
                     OutlinedTextField(reference, { reference = it.take(200) }, label = { Text("Transfer reference") })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(verified, { verified = it })
-                        Text("I verified the successful transfer and amount.")
+                        Text(if (!row.payoutVerified) "I independently verified the beneficiary and UPI ownership." else if (payoutOperation == "manual") "I verified the successful transfer and amount." else "I confirm this ${payoutOperation} operation for this job.")
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.recordSettlement(row, provider, reference); settlement = null },
-                    enabled = verified && provider.isNotBlank() && reference.isNotBlank() && !state.isProfileSaving) { Text("Record") }
+                TextButton(onClick = {
+                    if (payoutOperation == "manual") { viewModel.recordSettlement(row, provider, reference); settlement = null }
+                    else viewModel.cashfreePayout(row.jobId, payoutOperation) { saved -> if (saved) settlement = null }
+                }, enabled = row.payoutVerified && verified && (payoutOperation != "manual" || (provider.isNotBlank() && reference.isNotBlank())) &&
+                    !state.isProfileSaving) { Text(if (payoutOperation == "manual") "Record" else "Confirm") }
             },
             dismissButton = { TextButton(onClick = { settlement = null }) { Text("Cancel") } },
         )

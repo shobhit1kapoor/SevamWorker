@@ -24,10 +24,14 @@ Deno.serve(async (request) => {
       .eq("workerId", worker.id).in("jobId", ids) : { data: [], error: null };
     if (settlements.error) throw settlements.error;
     const paid = new Set((settlements.data ?? []).map((row) => row.jobId));
+    const transfers = ids.length ? await db.from('partner_payout_transfers').select('jobId,status')
+      .eq('environment', 'production').eq('status', 'REVERSED').in('jobId', ids) : { data: [], error: null };
+    if (transfers.error) throw transfers.error;
+    const reversed = new Set((transfers.data ?? []).map(row => row.jobId));
     const jobs = (jobsResult.data ?? []).map((job) => {
       const assignment = workerAssignment(job.assignment, worker.id);
       return { ...jobDto(job, null, assignment, false, rates(job.id, true)),
-        settlementStatus: paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" };
+        settlementStatus: reversed.has(job.id) ? "Reconciliation required" : paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" };
     });
     return json({
       summary: summaryResult.data ?? { todayEarnings: 0, weeklyEarnings: 0, totalEarnings: 0 },

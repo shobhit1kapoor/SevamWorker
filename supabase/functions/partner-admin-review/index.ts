@@ -1,4 +1,5 @@
 import { AuthError, error, handleOptions, json, readJson, requireUser, serviceClient } from "../_shared/partner.ts";
+import { cashfreeRequest, TransferNotFound, type CashfreeEnvironment } from "../_shared/cashfree.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -13,6 +14,56 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === 'verify-payout') {
+      if (admin.data.role !== 'SUPER_ADMIN') return error('Super admin required', 403);
+      if (request.method !== 'POST') return error('Method not allowed', 405);
+      const body = await readJson(request);
+      if (body.confirm !== true || !body.workerId || !body.vpa) return error('Verification required', 422);
+      const result = await db.rpc('partner_verify_payout', { p_admin: user.id, p_worker: String(body.workerId), p_vpa: String(body.vpa) });
+      if (result.error) return error('Destination changed or verification failed', 409);
+      return json({ ok: true });
+    }
+    if (action === "cashfree") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method !== "POST") return error("Method not allowed", 405);
+      const body = await readJson(request);
+      const environment = Deno.env.get("CASHFREE_ENVIRONMENT");
+      const clientId = Deno.env.get("CASHFREE_PAYOUT_CLIENT_ID");
+      const secret = Deno.env.get("CASHFREE_PAYOUT_CLIENT_SECRET");
+      if (!['sandbox', 'production'].includes(environment ?? '') || !clientId || !secret ||
+        Deno.env.get("CASHFREE_PAYOUT_ENABLED") !== "true") return error("Cashfree payouts are not configured", 503);
+      if (environment === 'production' && Deno.env.get('CASHFREE_PRODUCTION_CONFIRMED') !== 'true') {
+        return error("Production payouts are not enabled", 503);
+      }
+      if (body.confirm !== true || !['initiate', 'reconcile'].includes(String(body.operation))) return error("Confirmation required", 422);
+      const reserved = await db.rpc('partner_reserve_cashfree', { p_admin: user.id, p_job: String(body.jobId ?? ''), p_environment: environment, p_create: body.operation === 'initiate' });
+      if (reserved.error || !reserved.data) return error("Could not reserve payout", 409);
+      const transfer = reserved.data;
+      if (transfer.status === 'SUCCESS' || transfer.status === 'FAILED' || transfer.status === 'REVERSED') {
+        if (body.operation === 'initiate') return json({ status: transfer.status });
+      }
+      const worker = await db.from('worker_profiles').select('userId').eq('id', transfer.workerId).single();
+      if (worker.error) throw worker.error;
+      const person = await db.from('users').select('name').eq('id', worker.data.userId).single();
+      if (person.error || !person.data?.name) return error('Beneficiary name required', 422);
+      const details = { transferId: String(transfer.transferId), amount: Number(transfer.amount), vpa: String(transfer.vpa), name: String(person.data.name) };
+      try {
+        // A retry first queries the existing ID; a pending or ambiguous transfer is never recreated.
+        let status;
+        try {
+          status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret, details, transfer.created === true);
+        } catch (cause) {
+          if (!(cause instanceof TransferNotFound) || body.operation !== 'initiate' || transfer.status !== 'RESERVED') throw cause;
+          status = await cashfreeRequest(environment as CashfreeEnvironment, clientId, secret, details, true);
+        }
+        const applied = await db.rpc('partner_apply_cashfree_status', { p_transfer: details.transferId,
+          p_status: status, p_amount: details.amount, p_vpa: details.vpa });
+        if (applied.error) throw applied.error;
+        return json({ status });
+      } catch {
+        return error('Transfer outcome unconfirmed. Reconcile the existing transfer before retrying.', 502);
+      }
+    }
     if (action === "announcements") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {
@@ -45,7 +96,12 @@ Deno.serve(async (request) => {
       if (request.method === "GET") {
         const pending = await db.rpc("partner_pending_settlements");
         if (pending.error) throw pending.error;
-        return json({ earnings: pending.data ?? [] });
+        const ids = [...new Set((pending.data ?? []).map((row: { workerId: string }) => row.workerId))];
+        const accounts = ids.length ? await db.from('worker_payout_accounts').select('workerId,upiId,isVerified')
+          .in('workerId', ids).eq('type', 'UPI') : { data: [], error: null };
+        if (accounts.error) throw accounts.error;
+        return json({ earnings: (pending.data ?? []).map((row: { workerId: string }) => ({ ...row,
+          payout: accounts.data?.find(account => account.workerId === row.workerId) ?? null })) });
       }
       const body = await readJson(request);
       if (body.verified !== true || typeof body.amount !== "number" || !Number.isFinite(body.amount)) {
