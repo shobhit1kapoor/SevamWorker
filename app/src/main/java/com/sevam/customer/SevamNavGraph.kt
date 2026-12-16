@@ -1057,6 +1057,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 HomeServicesSection(
+                    category = state.profile.category,
                     onAddService = { viewModel.selectProfileAction("Add service") },
                 )
             }
@@ -2207,22 +2208,22 @@ private fun HomeMetricIcon(icon: ImageVector, background: Color, foreground: Col
 }
 
 @Composable
-private fun HomeServicesSection(onAddService: () -> Unit) {
+private fun HomeServicesSection(category: String?, onAddService: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("YOUR SERVICES", color = Colors.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!category.isNullOrBlank()) Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(shape = CircleShape, color = Color(0xFFEAF7FB), shadowElevation = 0.dp, border = BorderStroke(1.dp, Color(0xFFCFEAF2)), modifier = Modifier.size(56.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            categoryIcon("Plumber"),
+                            categoryIcon(category),
                             contentDescription = null,
                             tint = Color(0xFF197E91),
                             modifier = Modifier.size(28.dp),
                         )
                     }
                 }
-                Text("Plumbing", color = Colors.text, style = MaterialTheme.typography.bodyMedium)
+                Text(if (category == "Plumber") "Plumbing" else category, color = Colors.text, style = MaterialTheme.typography.bodyMedium)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(

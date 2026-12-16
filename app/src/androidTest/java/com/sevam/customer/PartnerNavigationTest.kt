@@ -70,6 +70,8 @@ class PartnerNavigationTest {
     @Test
     fun homeViewJobOpensActiveJobs() {
         scrollToLoginAction("Home")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Plumbing"))
+        compose.onNodeWithText("Plumbing").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("View Job"))
         compose.onNodeWithText("View Job").performClick()
         compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
