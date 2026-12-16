@@ -54,6 +54,15 @@ class PartnerNavigationTest {
     }
 
     @Test
+    fun notificationSettingsShowsDeviceStatus() {
+        scrollToLoginAction("Home")
+        compose.onNodeWithText("Profile").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Notification Settings"))
+        compose.onNodeWithText("Notification Settings").performClick()
+        compose.onNodeWithText("Device notifications").assertIsDisplayed()
+    }
+
+    @Test
     fun notificationOpensRequestsInExistingSession() {
         scrollToLoginAction("Home")
         compose.onNodeWithText("Earnings").performClick()

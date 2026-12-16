@@ -2,9 +2,11 @@
 
 import android.Manifest
 import android.content.Intent
+import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -121,6 +123,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -128,6 +131,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.NavHost
@@ -160,6 +164,47 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     else -> null
 }
 
+@Composable
+private fun DeviceNotificationSettings() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun notificationState(): Pair<Boolean, Boolean> {
+        val appEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val channelEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.getNotificationChannel(com.sevam.customer.notifications.PartnerFcmMessagingService.CHANNEL_ID)
+                ?.importance != NotificationManager.IMPORTANCE_NONE
+        } else true
+        return appEnabled to channelEnabled
+    }
+    var status by remember(context) { mutableStateOf(notificationState()) }
+    DisposableEffect(lifecycle, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                status = notificationState()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    CompactInfoRow("Device notifications", if (status.first && status.second) "Enabled" else "Disabled")
+    if (!status.first || !status.second) {
+        TextButton(onClick = {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && status.first && !status.second) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, com.sevam.customer.notifications.PartnerFcmMessagingService.CHANNEL_ID)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+            }
+            runCatching { context.startActivity(intent) }
+        }) { Text("Open device notification settings") }
+    }
+}
+
 private data class PartnerBottomItem(
     val route: String,
     val label: String,
@@ -177,6 +222,9 @@ fun SevamNavGraph(
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val permissionHistory = remember(context) {
+        context.getSharedPreferences("notification_permission", android.content.Context.MODE_PRIVATE)
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
@@ -232,8 +280,10 @@ fun SevamNavGraph(
 
     LaunchedEffect(state.isOnline) {
         if (state.isOnline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !permissionHistory.getBoolean("requested", false)
         ) {
+            permissionHistory.edit().putBoolean("requested", true).apply()
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -1785,6 +1835,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                     }
                     "notifications" -> {
                         Text("Choose which account events the app should notify you about.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        DeviceNotificationSettings()
                         ToggleCard("New job requests", state.notificationPreferences.jobRequests) {
                             viewModel.setNotificationPreference("jobRequests", !state.notificationPreferences.jobRequests)
                         }
