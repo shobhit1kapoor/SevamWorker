@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  customer-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Apply and type-check customer integration
+        run: |
+          git clone https://github.com/kris70lesgo/sevam-web.git "$RUNNER_TEMP/sevam-web"
+          git -C "$RUNNER_TEMP/sevam-web" checkout --detach fa3dd930beb7aa8d33a6ff2dcfb8914d84ba5fbf
+          git -C "$RUNNER_TEMP/sevam-web" apply --check "$GITHUB_WORKSPACE/docs/integrations/sevam-web-customer-integration.patch"
+          git -C "$RUNNER_TEMP/sevam-web" apply "$GITHUB_WORKSPACE/docs/integrations/sevam-web-customer-integration.patch"
+          cd "$RUNNER_TEMP/sevam-web"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run prisma:generate
+          npx tsc --noEmit --incremental false
   credential-check:
     runs-on: ubuntu-latest
     steps:
