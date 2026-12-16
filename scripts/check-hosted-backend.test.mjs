@@ -20,7 +20,7 @@ test('checks auth and uses the correct methods without a user token', async () =
   });
   assert.ok(checks.every(check => check.ok));
   assert.equal(calls.find(call => call.url.endsWith('/partner-job-action')).options.method, 'POST');
-  for (const name of ['partner-support-admin', 'customer-job-otp', 'partner-push-drain', 'partner-kyc-cleanup', 'partner-cashfree-reconcile']) {
+  for (const name of ['partner-support-admin', 'customer-job-otp', 'partner-push-drain', 'partner-kyc-cleanup', 'partner-cashfree-reconcile', 'partner-cashfree-webhook']) {
     assert.ok(calls.some(call => call.url.endsWith(`/${name}`)), `Missing preflight for ${name}`);
   }
   assert.equal(calls.find(call => call.url.endsWith('/customer-job-otp')).options.method, 'POST');
@@ -31,8 +31,9 @@ test('fails when an endpoint is missing or permits anonymous access', async () =
   const checks = await checkBackend('https://example.supabase.co', 'public', async url => {
     if (url.endsWith('/settings')) return Response.json({ external: { phone: true } });
     if (url.endsWith('/partner-push-drain')) return new Response(null, { status: 404 });
+    if (url.endsWith('/partner-cashfree-webhook')) return new Response(null, { status: 503 });
     if (url.endsWith('/partner-support-admin')) return new Response(null, { status: 200 });
     return new Response(null, { status: 401 });
   });
-  assert.equal(checks.filter(check => !check.ok).length, 2);
+  assert.equal(checks.filter(check => !check.ok).length, 3);
 });

@@ -43,6 +43,10 @@ export async function checkBackend(url, key, fetcher = fetch) {
     await check(`${name} rejects anonymous access`, `/functions/v1/${name}`,
       r => r.status === 401 || r.status === 403, method);
   }));
+  // An unsigned webhook must be rejected before any transfer is processed.
+  // A 503 indicates the webhook is not configured, which is also a failed gate.
+  await check('Cashfree webhook rejects unsigned events', '/functions/v1/partner-cashfree-webhook',
+    r => r.status === 401 || r.status === 403, 'POST');
   // These endpoints use server-only credentials instead of user JWTs.
   await Promise.all(['partner-push', 'partner-push-drain', 'partner-kyc-cleanup',
     'partner-cashfree-reconcile'].map(async name => {
