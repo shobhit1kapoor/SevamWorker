@@ -36,7 +36,7 @@ class PartnerFcmMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         // A server registration may outlive an offline logout. Never display it without a local session.
-        if (tokenProvider.refreshToken().isNullOrBlank()) return
+        if (!pushMatchesSession(tokenProvider.accessToken(), tokenProvider.refreshToken(), message.data["userId"])) return
         showNotification(
             title = message.data["title"] ?: message.notification?.title ?: "New Sevam job",
             body = message.data["body"] ?: message.notification?.body ?: "A service request is available near you.",

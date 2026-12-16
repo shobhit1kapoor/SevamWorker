@@ -151,7 +151,10 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 Deploy the updated Android app and `partner-push` together for data-only FCM
 delivery. The app checks for a local session before displaying alerts and clears
-its notifications on logout. Android may delay or suppress background delivery;
+its notifications on logout. Pushes also carry the intended Auth user ID;
+the app suppresses alerts for a different signed-in account. Deploy the app
+and function together: older pushes without a recipient are suppressed.
+Android may delay or suppress background delivery;
 the authenticated inbox remains the source of truth. Older app versions may
 display data-only messages with their fallback text.
 

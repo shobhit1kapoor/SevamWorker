@@ -32,7 +32,7 @@ Deno.serve(async (request) => {
       if (inbox.error) throw inbox.error;
       if (!inbox.data) return json({ sent: 0, skipped: true });
       const workerId = inbox.data.workerId;
-      const worker = await db.from("worker_profiles").select("notificationPreferences")
+      const worker = await db.from("worker_profiles").select("userId,notificationPreferences")
         .eq("id", workerId).maybeSingle();
       if (worker.error) throw worker.error;
       if (!worker.data || !wantsInboxPush(inbox.data.eventKey, worker.data.notificationPreferences)) {
@@ -46,7 +46,7 @@ Deno.serve(async (request) => {
       });
       if (!devices.length) return json({ sent: 0 });
       // Keep lock-screen content generic; the authenticated inbox holds the details.
-      const delivery = await sendNotifications(db, devices.map((row) => row.token), {
+      const delivery = await sendNotifications(db, devices.map((row) => ({ token: row.token, userId: worker.data!.userId })), {
         title: "Sevam update", body: "Open Sevam Partner to view your latest update.",
         data: { type: "PARTNER_INBOX", inboxId: inbox.data.id },
       });
@@ -77,7 +77,7 @@ Deno.serve(async (request) => {
     const rejectedWorkers = new Set(rejections.map((row) => row.workerId));
     const workers = await collectPages(async (offset, size) => {
       const page = await db.from("worker_profiles")
-        .select("id,primaryCategory,city,area,workPreferences,notificationPreferences")
+        .select("id,userId,primaryCategory,city,area,workPreferences,notificationPreferences")
         .eq("isApproved", true).eq("approvalStatus", "APPROVED").eq("isOnline", true)
         .gt("onlineUntil", now).in("primaryCategory", categories).order("id").range(offset, offset + size - 1);
       if (page.error) throw page.error;
@@ -92,19 +92,24 @@ Deno.serve(async (request) => {
     if (!eligibleWorkers.length) return json({ sent: 0 });
 
     const workerIds = eligibleWorkers.map((worker) => worker.id);
-    const devices: { token: string }[] = [];
+    const devices: { token: string; userId: string }[] = [];
+    const usersByWorker = new Map(eligibleWorkers.map(worker => [worker.id, worker.userId]));
     for (let i = 0; i < workerIds.length; i += 100) {
       const ids = workerIds.slice(i, i + 100);
-      devices.push(...await collectPages(async (offset, size) => {
-        const page = await db.from("partner_device_tokens").select("token").in("workerId", ids)
+      const pageDevices = await collectPages(async (offset, size) => {
+        const page = await db.from("partner_device_tokens").select("token,workerId").in("workerId", ids)
           .order("token").range(offset, offset + size - 1);
         if (page.error) throw page.error;
         return page.data ?? [];
-      }));
+      });
+      for (const device of pageDevices) {
+        const userId = usersByWorker.get(device.workerId);
+        if (userId) devices.push({ token: device.token, userId });
+      }
     }
     if (!devices.length) return json({ sent: 0 });
 
-    const delivery = await sendNotifications(db, devices.map((row) => row.token), {
+    const delivery = await sendNotifications(db, devices, {
       title: "New job request", body: "A service request is available near you. Open Sevam Partner to review it.",
       data: { type: "NEW_JOB_REQUEST", jobId: String(job.id) },
     });
@@ -118,12 +123,13 @@ Deno.serve(async (request) => {
 });
 
 async function sendNotifications(
-  db: ReturnType<typeof serviceClient>, tokens: string[],
+  db: ReturnType<typeof serviceClient>, devices: { token: string; userId: string }[],
   message: { title: string; body: string; data: Record<string, string> },
 ) {
   const projectId = env("FCM_PROJECT_ID");
   const oauthToken = await createFcmAccessToken();
-  const result = await mapConcurrent([...new Set(tokens)], 20, async (token: string) => {
+  const uniqueDevices = [...new Map(devices.map(device => [device.token, device])).values()];
+  const result = await mapConcurrent(uniqueDevices, 20, async ({ token, userId }) => {
     try {
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
         method: "POST",
@@ -133,7 +139,7 @@ async function sendNotifications(
           Authorization: `Bearer ${oauthToken}`,
           "Content-Type": "application/json; charset=utf-8",
         },
-        body: JSON.stringify(fcmDataMessage(token, message)),
+        body: JSON.stringify(fcmDataMessage(token, { ...message, data: { ...message.data, userId } })),
       });
       if (response.ok) return { sent: true, stale: false, token: "" };
       const body = await response.text();
