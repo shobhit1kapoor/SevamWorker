@@ -90,6 +90,7 @@ $$;
 \ir ../migrations/202612160024_partner_material_change_review.sql
 \ir ../migrations/202612160025_partner_push_outbox.sql
 \ir ../migrations/202612160026_payout_lock_order.sql
+\ir ../migrations/202612160027_normalize_review_services.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -155,11 +156,17 @@ begin
     raise exception 'Review-sensitive update changed the user';
   end if;
   perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
+  update public.worker_profiles set "workPreferences" = '{"selectedSkills":["Tap repair","Pipe repair"],"serviceArea":"Sector 45"}' where id = worker;
+  perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
+  update public.worker_profiles set "workPreferences" = '{"selectedSkills":["Pipe repair","Tap repair","Tap repair"],"serviceArea":"Sector 45"}' where id = worker;
+  if not exists (select 1 from public.worker_profiles where id = worker and "approvalStatus" = 'APPROVED') then
+    raise exception 'Reordered service selections revoked approval';
+  end if;
   update public.worker_profiles set "isOnline" = true, "onlineUntil" = now() - interval '1 second' where id = worker;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
     array['PLUMBING'], 'APPROVED', null, 'Plumber', 'Gurugram', 'Sector 45',
-    'Daytime', '{"selectedSkills":["Tap repair"],"serviceArea":"Sector 45"}',
+    'Daytime', '{"selectedSkills":["Pipe repair","Tap repair"],"serviceArea":"Sector 45"}',
     'VERIFIED', 'APPROVED', 'ADDED', '{}', null, now()::timestamp,
     false, 'Aadhaar', null, false, ''
   );
