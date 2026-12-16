@@ -2349,6 +2349,7 @@ private fun EarningHistoryCard(job: PartnerJob) {
                 Text(job.serviceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 InfoRow(Icons.Outlined.CalendarMonth, job.completedAt.ifBlank { job.scheduledTime }.asEarningDateTimeLabel())
                 InfoRow(Icons.Outlined.LocationOn, job.customerArea)
+                Text(job.settlementStatus ?: "Payment status unavailable", color = Colors.muted, style = MaterialTheme.typography.bodySmall)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(rupees(job.estimatedEarning), color = Colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

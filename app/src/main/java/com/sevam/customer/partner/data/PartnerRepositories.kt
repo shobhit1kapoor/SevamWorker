@@ -1051,7 +1051,16 @@ class PartnerJobsResponse(private val json: JSONObject) {
 class PartnerEarningsResponse(private val json: JSONObject) {
     fun mergeInto(state: SevamPartnerUiState): SevamPartnerUiState {
         val summary = json.optJSONObject("summary") ?: return state
+        val rows = json.optJSONArray("jobs")
+        val statuses = buildMap {
+            if (rows != null) for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val status = row.optString("settlementStatus").takeIf { it in settlementStatuses } ?: continue
+                put(row.optString("id"), status)
+            }
+        }
         return state.copy(
+            jobs = state.jobs.map { job -> job.copy(settlementStatus = statuses[job.id] ?: job.settlementStatus) },
             earnings = EarningsSummary(
                 today = summary.optInt("todayEarnings"),
                 weekly = summary.optInt("weeklyEarnings"),
@@ -1134,6 +1143,8 @@ private fun JSONArray?.toPartnerSupportTicketList(): List<PartnerSupportTicket>?
     }
 }
 
+private val settlementStatuses = setOf("Recorded paid", "Not settled", "Reconciliation required")
+
 private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
     if (this == null) return emptyList()
     return buildList {
@@ -1154,6 +1165,7 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
                     sevamFee = item.optInt("sevamFee"),
                     status = item.optString("status").toPartnerStatus(defaultStatus),
                     completedAt = item.optString("completedAt"),
+                    settlementStatus = item.optString("settlementStatus").takeIf { it in settlementStatuses },
                 ),
             )
         }

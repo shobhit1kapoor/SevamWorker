@@ -76,6 +76,7 @@ $$;
 \ir ../migrations/202612160010_kyc_identity_type_binding.sql
 \ir ../migrations/202612160011_partner_availability_lease.sql
 \ir ../migrations/202612160012_partner_earnings_ledger.sql
+\ir ../migrations/202612160013_partner_settlement_reconciliation.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -180,6 +181,22 @@ begin
   if (select "basisPoints" from public.partner_job_earnings where "jobId" = 'job') <> 8000 then
     raise exception 'Accepted job rate changed';
   end if;
+  begin
+    perform public.partner_record_settlement('job', 'test', 'ref', 399);
+    raise exception 'Incorrect settlement amount accepted';
+  exception when others then
+    if sqlerrm <> 'Invalid settlement details' then raise; end if;
+  end;
+  if public.partner_record_settlement('job', 'test', 'ref', 400) is distinct from
+    public.partner_record_settlement('job', 'test', 'ref', 400) then
+    raise exception 'Settlement is not idempotent';
+  end if;
+  begin
+    perform public.partner_record_settlement('job', 'test', 'other-ref', 400);
+    raise exception 'Duplicate settlement accepted';
+  exception when others then
+    if sqlerrm <> 'Job already settled' then raise; end if;
+  end;
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
     raise exception 'Completion inbox event missing';
   end if;

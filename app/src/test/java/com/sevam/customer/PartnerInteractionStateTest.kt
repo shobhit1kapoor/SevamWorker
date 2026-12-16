@@ -556,6 +556,18 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun earningsUpdatesOnlyMatchingSettlementStatuses() {
+        val jobs = PartnerJobsResponse(JSONObject().put("completed", JSONArray()
+            .put(JSONObject().put("id", "one"))
+            .put(JSONObject().put("id", "two")))).mergeInto(SevamPartnerUiState())
+        val updated = PartnerEarningsResponse(JSONObject().put("summary", JSONObject())
+            .put("jobs", JSONArray().put(JSONObject().put("id", "one").put("settlementStatus", "Recorded paid"))))
+            .mergeInto(jobs)
+        assertThat(updated.jobs.first { it.id == "one" }.settlementStatus).isEqualTo("Recorded paid")
+        assertThat(updated.jobs.first { it.id == "two" }.settlementStatus).isNull()
+    }
+
+    @Test
     fun activeJobResponseMapsCustomerPhoneWithoutChangingRequestMapping() {
         val state = PartnerJobsResponse(
             JSONObject()

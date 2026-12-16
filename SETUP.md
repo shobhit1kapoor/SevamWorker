@@ -90,6 +90,8 @@ Apply `202612160011_partner_availability_lease.sql` before deploying the updated
 
 Apply `202612160012_partner_earnings_ledger.sql` before deploying the updated jobs, earnings and job-action functions. No default split is installed. After business approval, insert the agreed worker share in basis points into `partner_earning_policy` as a server administrator. Acceptance is blocked until configured. Existing assigned jobs require an explicitly reconciled `partner_job_earnings` row with their agreed rate before completion; historical completed jobs are not automatically booked. Reconcile history and refunds separately before using these totals for settlement. The ledger records earned amounts, not disbursed funds.
 
+Apply `202612160013_partner_settlement_reconciliation.sql` before deploying `partner-earnings`. After independently verifying a successful provider transfer, a trusted server can call `partner_record_settlement(job_id, provider, reference, amount)`. This records an idempotent full settlement; it does not initiate a transfer. Partial payments, reversals and provider webhook verification require a provider-specific integration before production disbursements.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

@@ -149,6 +149,7 @@ data class PartnerJob(
     val sevamFee: Int,
     val status: JobStatus,
     val completedAt: String = "",
+    val settlementStatus: String? = null,
 )
 
 data class EarningsSummary(

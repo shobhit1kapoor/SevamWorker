@@ -19,9 +19,15 @@ Deno.serve(async (request) => {
     if (jobsResult.error) throw jobsResult.error;
 
     const rates = await earningRates(db, (jobsResult.data ?? []).map((job) => job.id));
+    const ids = (jobsResult.data ?? []).map((job) => job.id);
+    const settlements = ids.length ? await db.from("partner_settlements").select("jobId,recordedAt")
+      .eq("workerId", worker.id).in("jobId", ids) : { data: [], error: null };
+    if (settlements.error) throw settlements.error;
+    const paid = new Set((settlements.data ?? []).map((row) => row.jobId));
     const jobs = (jobsResult.data ?? []).map((job) => {
       const assignment = workerAssignment(job.assignment, worker.id);
-      return jobDto(job, null, assignment, false, rates(job.id, true));
+      return { ...jobDto(job, null, assignment, false, rates(job.id, true)),
+        settlementStatus: paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" };
     });
     return json({
       summary: summaryResult.data ?? { todayEarnings: 0, weeklyEarnings: 0, totalEarnings: 0 },

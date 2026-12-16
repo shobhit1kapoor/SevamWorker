@@ -56,6 +56,11 @@ Deno.serve(async (request) => {
     if (completedQuery.error) throw completedQuery.error;
 
     const rates = await earningRates(db, [...(assignedQuery.data ?? []), ...(completedQuery.data ?? [])].map((job) => job.id));
+    const completedIds = (completedQuery.data ?? []).map((job) => job.id);
+    const settlements = completedIds.length ? await db.from("partner_settlements").select("jobId")
+      .eq("workerId", worker.id).in("jobId", completedIds) : { data: [], error: null };
+    if (settlements.error) throw settlements.error;
+    const paid = new Set((settlements.data ?? []).map((row) => row.jobId));
 
     const requestRows = requestQuery.data ?? [];
     const requests = approved && online ? requestRows.slice(0, 50)
@@ -80,7 +85,8 @@ Deno.serve(async (request) => {
     const completedRows = completedQuery.data ?? [];
     for (const job of completedRows.slice(0, 50)) {
       const assignment = workerAssignment(job.assignment, worker.id);
-      completed.push(jobDto(job, null, assignment, false, rates(job.id, true)));
+      completed.push({ ...jobDto(job, null, assignment, false, rates(job.id, true)),
+        settlementStatus: paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" });
     }
     return json({ requests, active, upcoming: [], completed,
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
