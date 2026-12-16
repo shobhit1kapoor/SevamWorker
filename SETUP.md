@@ -205,6 +205,12 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+Migration `202612160050_partner_transition_guard.sql` blocks legacy direct
+acceptance for partner workers and direct start/completion for partner ledger
+jobs. Deploy with the updated functions; customer and legacy worker routes must
+use the partner APIs for these transitions. The database session flag is an
+internal coordination mechanism, not a substitute for database access controls.
+
 The CI migration check generates SQL from the pinned customer Prisma schema
 and applies the full partner migration chain to a disposable PostgreSQL
 container. The shared schedule migration adds nullable `jobs.scheduledAt`;
@@ -217,7 +223,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160049_unscheduled_job_counts.sql`, run
+After applying all migrations through `202612160050_partner_transition_guard.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

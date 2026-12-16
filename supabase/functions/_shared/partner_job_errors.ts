@@ -1,4 +1,5 @@
 export function jobActionFailure(message: string): { message: string; status: number } | null {
+  if (message.includes("requires customer OTP verification")) return { message: "Customer OTP verification is required.", status: 409 };
   if (message.includes("Job quote changed")) return { message: "The job quote changed. Refresh and review it before accepting.", status: 409 };
   if (message.includes("not approved")) return { message: "Admin approval is required before taking a job", status: 403 };
   if (message.includes("Worker account unavailable")) return { message: "This account is unavailable. Contact support.", status: 403 };

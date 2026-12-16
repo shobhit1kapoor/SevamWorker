@@ -117,6 +117,7 @@ $$;
 \ir ../migrations/202612160047_accepted_price_integrity.sql
 \ir ../migrations/202612160048_accept_quote.sql
 \ir ../migrations/202612160049_unscheduled_job_counts.sql
+\ir ../migrations/202612160050_partner_transition_guard.sql
 
 do $$
 begin
@@ -171,7 +172,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160049'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160050'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -342,11 +343,11 @@ begin
     update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'job';
     raise exception 'Expired availability allowed acceptance';
   exception when others then
-    if sqlerrm <> 'Worker is offline' then raise; end if;
+    if sqlerrm <> 'Partner job requires quoted acceptance' then raise; end if;
   end;
   update public.worker_profiles set "onlineUntil" = now() + interval '1 hour' where id = worker;
   begin
-    perform public.partner_worker_job_action(worker, 'job', 'ACCEPT');
+    perform public.partner_accept_quoted_job(worker, 'job', 500, 8000);
     raise exception 'Unconfigured earnings policy allowed acceptance';
   exception when others then
     if sqlerrm <> 'Partner earnings policy is not configured' then raise; end if;
@@ -355,14 +356,14 @@ begin
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
   values ('invalid-price-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 0);
   begin
-    update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'invalid-price-job';
+    perform public.partner_accept_quoted_job(worker, 'invalid-price-job', 0, 8000);
     raise exception 'Zero-price job accepted';
   exception when raise_exception then if sqlerrm <> 'A valid unchanged job price is required for acceptance' then raise; end if; end;
   delete from public.jobs where id = 'invalid-price-job';
   begin
     insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice")
     values ('secondary-job', 'customer', 'PENDING', 'ELECTRICAL', 'Wiring', 'Gurugram', 'Sector 45', 500);
-    update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'secondary-job';
+    perform public.partner_accept_quoted_job(worker, 'secondary-job', 500, 8000);
     if not exists (select 1 from public.partner_job_earnings where "jobId" = 'secondary-job') then
       raise exception 'Secondary service assignment failed';
     end if;
@@ -372,7 +373,7 @@ begin
   values ('rejected-job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
   perform public.partner_worker_job_action(worker, 'rejected-job', 'REJECT');
   begin
-    perform public.partner_worker_job_action(worker, 'rejected-job', 'ACCEPT');
+    perform public.partner_accept_quoted_job(worker, 'rejected-job', 500, 8000);
     raise exception 'Rejected job was accepted';
   exception when raise_exception then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
   begin
@@ -385,6 +386,10 @@ begin
   exception when raise_exception then if sqlerrm <> 'Job quote changed' then raise; end if; end;
   result := public.partner_accept_quoted_job(worker, 'job', 500, 8000);
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  begin
+    update public.jobs set status = 'IN_PROGRESS' where id = 'job';
+    raise exception 'Direct start bypassed OTP';
+  exception when raise_exception then if sqlerrm <> 'Partner job requires customer OTP verification' then raise; end if; end;
   update public.jobs set "scheduledAt" = null, "createdAt" = now() at time zone 'UTC' where id = 'job';
   if (public.partner_worker_earnings(worker)->>'todayJobs')::integer <> 1 then
     raise exception 'Unscheduled booking missing from today count';
@@ -405,15 +410,19 @@ begin
     if sqlerrm <> 'Complete active jobs before requesting closure' then raise; end if;
   end;
   update public.partner_earning_policy set worker_basis_points = 6500;
-  perform public.partner_worker_job_action(worker, 'job', 'ON_THE_WAY');
-  perform public.partner_worker_job_action(worker, 'job', 'ARRIVED');
+  perform public.partner_nonaccept_job_action(worker, 'job', 'ON_THE_WAY', '');
+  perform public.partner_nonaccept_job_action(worker, 'job', 'ARRIVED', '');
   perform public.partner_issue_customer_job_otp('customer', 'job', 'START', '123456');
-  result := public.partner_worker_job_action(worker, 'job', 'START', '000000');
+  result := public.partner_nonaccept_job_action(worker, 'job', 'START', '000000');
   if result->>'error' is null then raise exception 'Invalid OTP accepted'; end if;
-  result := public.partner_worker_job_action(worker, 'job', 'START', '123456');
+  result := public.partner_nonaccept_job_action(worker, 'job', 'START', '123456');
   if result->>'status' <> 'STARTED' then raise exception 'Start failed'; end if;
+  begin
+    update public.jobs set status = 'COMPLETED' where id = 'job';
+    raise exception 'Direct completion bypassed OTP';
+  exception when raise_exception then if sqlerrm <> 'Partner job requires customer OTP verification' then raise; end if; end;
   perform public.partner_issue_customer_job_otp('customer', 'job', 'COMPLETION', '654321');
-  result := public.partner_worker_job_action(worker, 'job', 'COMPLETE', '654321');
+  result := public.partner_nonaccept_job_action(worker, 'job', 'COMPLETE', '654321');
   if result->>'status' <> 'COMPLETED' then raise exception 'Completion failed'; end if;
   if (public.partner_worker_earnings(worker)->>'totalEarnings')::numeric <> 400 then
     raise exception 'Earnings not reflected';
