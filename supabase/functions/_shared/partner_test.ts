@@ -12,6 +12,13 @@ Deno.test("additional services match only their own category", () => {
   if (isWorkerEligibleForJob(worker, "ELECTRICAL", "Fan install")) throw new Error("Unselected service matched");
 });
 
+Deno.test("customer AC_REPAIR enum maps to appliance services", () => {
+  const worker = { primaryCategory: "Appliance Repair", city: "Pune", jobCity: "Pune",
+    workPreferences: { selectedSkills: ["AC service"] } };
+  if (!isWorkerEligibleForJob(worker, "AC_REPAIR", "AC Service & Repair")) throw new Error("AC job not matched");
+  if (isWorkerEligibleForJob(worker, "AC_REPAIR", "RO repair")) throw new Error("Wrong skill matched");
+});
+
 Deno.test("assigned job addresses support snapshots and customer-owned references only", () => {
   const job = { customerId: "customer-1", addressId: "address-1" };
   const address = { userId: "customer-1", line1: " 12 Main Road ", city: "Pune", pincode: "411001" };

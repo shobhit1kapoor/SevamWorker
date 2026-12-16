@@ -7,6 +7,7 @@ export const jobCategoriesByType: Record<string, string[]> = {
   CARPENTRY: ["Carpentry"],
   GROOMING: ["Haircut/Grooming"],
   APPLIANCE_REPAIR: ["Appliance Repair"],
+  AC_REPAIR: ["Appliance Repair"],
   PEST_CONTROL: ["Pest Control"],
   OTHER: ["Miscellaneous"],
   MISCELLANEOUS: ["Miscellaneous"],

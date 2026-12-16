@@ -1,5 +1,5 @@
 import { AuthError, earningRates, error, handleOptions, jobAddressId, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
-import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
+import { isWorkerEligibleForJob } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -32,12 +32,8 @@ Deno.serve(async (request) => {
       .order("createdAt", { ascending: false })
       .order("id", { ascending: false })
       .range(requestOffset, requestOffset + 50);
-    const extra = worker.workPreferences?.additionalServices ?? {};
-    const categories = new Set([String(worker.primaryCategory ?? ""), ...Object.keys(extra)]);
-    const allowedJobTypes = Object.entries(jobCategoriesByType)
-      .filter(([, values]) => values.some((category) => categories.has(category))).map(([type]) => type);
-    if (allowedJobTypes.length) requestBuilder = requestBuilder.in("type", allowedJobTypes);
-    else requestBuilder = requestBuilder.eq("id", "");
+    // The shared JobType enum may contain only a subset of partner catalog types.
+    // Passing unknown enum literals to PostgREST fails the whole query.
     if (requestedJobId !== null) requestBuilder = requestBuilder.eq("id", requestedJobId);
     const requestQuery = await requestBuilder;
 

@@ -58,6 +58,27 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
+The customer booking writer must populate `jobs.serviceName` with the exact
+selected partner catalog skill and `jobs.city` and `jobs.area` with structured
+locality values on creation. Migration `202612160042_shared_job_metadata.sql`
+adds nullable columns and rejects partially populated metadata. Keep the existing
+address and description; do not derive service or locality from free text.
+It also supplies missing database ID defaults for partner-created worker profiles
+and booking assignments when Prisma has been generating those IDs client-side.
+Legacy jobs without metadata remain ineligible for partner matching. The current
+customer writer in `sevam-web` does not yet supply these fields. Coordinate its
+deployment and catalog mapping before accepting live bookings.
+
+The referenced `sevam-web` repository uses its own cookie JWT sessions and
+Prisma user IDs, not Supabase Auth sessions. Sharing its database alone does
+not establish a shared identity. Before rollout, implement and test a trusted
+identity bridge or migrate customer authentication and reconcile existing IDs
+and phone uniqueness. Do not treat a phone number supplied by a client as proof
+of ownership. Customer job OTP issuance also requires a verified Supabase user
+mapped to the job's customer ID. The customer writer must choose a supported
+`JobType` and exact catalog skill; some partner categories have no equivalent
+in the current customer enum and require a coordinated schema/product change.
+
 Apply `202612160041_unicode_location_matching.sql` to align Indian-language
 location matching in the API and database acceptance guard before deploying
 the updated jobs and push functions.
@@ -170,7 +191,7 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160041_unicode_location_matching.sql`, run
+After applying all migrations through `202612160042_shared_job_metadata.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

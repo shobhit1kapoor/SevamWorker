@@ -21,19 +21,22 @@ create table public.users (
   id text primary key, name text, phone text, "userType" public."UserType", "updatedAt" timestamp
 );
 create table public.worker_profiles (
-  id text primary key default gen_random_uuid()::text, "userId" text references public.users(id),
+  id text primary key, "userId" text references public.users(id),
   skills text[], "isOnline" boolean, "isApproved" boolean, rating numeric, "totalJobs" integer,
   "totalEarnings" numeric, "lastLocUpdateMs" bigint, "updatedAt" timestamp
 );
 create table public.service_categories (id text primary key);
 create table public.services (id text primary key);
+create type public."JobType" as enum ('PLUMBING', 'ELECTRICAL', 'PAINTING', 'CARPENTRY', 'CLEANING', 'AC_REPAIR', 'APPLIANCE_REPAIR', 'OTHER');
+create type public."JobStatus" as enum ('PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'DISPUTED');
 create table public.jobs (
   id text primary key, "customerId" text references public.users(id), "workerId" text references public.worker_profiles(id),
-  status text, type text, "serviceName" text, city text, area text, "scheduledAt" timestamp,
+  status public."JobStatus", type public."JobType", description text, address text, lat double precision, lng double precision, "scheduledAt" timestamp,
   "createdAt" timestamp, "acceptedAt" timestamp, "startedAt" timestamp, "completedAt" timestamp,
   "updatedAt" timestamp, "estimatedPrice" numeric, "finalPrice" numeric
 );
 create table public.booking_assignments (
+  id text primary key,
   "jobId" text references public.jobs(id), "workerId" text references public.worker_profiles(id),
   "assignedAt" timestamp, "acceptedAt" timestamp, "startedAt" timestamp,
   "completedAt" timestamp, "updatedAt" timestamp
@@ -105,15 +108,26 @@ $$;
 \ir ../migrations/202612160039_additional_partner_services.sql
 \ir ../migrations/202612160040_multi_category_readiness.sql
 \ir ../migrations/202612160041_unicode_location_matching.sql
+\ir ../migrations/202612160042_shared_job_metadata.sql
 do $$
 begin
+  insert into public.jobs (id, status, type) values ('metadata-legacy', 'PENDING', 'PLUMBING');
+  begin
+    update public.jobs set "serviceName" = 'Tap repair' where id = 'metadata-legacy';
+    raise exception 'Partial metadata accepted';
+  exception when others then
+    if sqlerrm <> 'Service name, city and area must be supplied together' then raise; end if;
+  end;
+  update public.jobs set "serviceName" = 'Tap repair', city = 'Delhi', area = 'Karol Bagh' where id = 'metadata-legacy';
+  delete from public.jobs where id = 'metadata-legacy';
   if public.partner_normalize_location('करोल बाग') <> public.partner_normalize_location('करोल-बाग')
     or public.partner_normalize_location('दिल्ली') = public.partner_normalize_location('मुंबई')
     or public.partner_normalize_location('!!!') <> '' then
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160041'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160042'
+    or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
     or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
     or (public.partner_readiness_report()->>'multiCategoryCoverage')::boolean is not true
     or (public.partner_readiness_report()->>'privateKycBucket')::boolean is not true
