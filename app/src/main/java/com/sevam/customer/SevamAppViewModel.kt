@@ -686,6 +686,18 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun renewAvailability() {
+        val current = _uiState.value
+        if (!current.isLoggedIn || current.isDebugSession || current.isAdmin || !current.isOnline || current.availabilitySaving) return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            val renewed = repository.renewAvailability()
+            if (!renewed && generation == sessionGeneration && _uiState.value.isOnline) {
+                refreshPartnerData()
+            }
+        }
+    }
+
     fun selectJobTab(tab: String) {
         _uiState.update { it.copy(selectedJobTab = tab, authErrorMessage = null, activeJobErrorId = null, uiMessage = null) }
     }

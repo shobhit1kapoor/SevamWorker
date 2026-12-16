@@ -74,6 +74,7 @@ $$;
 \ir ../migrations/202612160008_failed_otp_delivery.sql
 \ir ../migrations/202612160009_lock_profile_during_review.sql
 \ir ../migrations/202612160010_kyc_identity_type_binding.sql
+\ir ../migrations/202612160011_partner_availability_lease.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -132,7 +133,7 @@ begin
     raise exception 'Review-sensitive update changed the user';
   end if;
   perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
-  update public.worker_profiles set "isOnline" = true where id = worker;
+  update public.worker_profiles set "isOnline" = true, "onlineUntil" = now() - interval '1 second' where id = worker;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
     array['PLUMBING'], 'APPROVED', null, 'Plumber', 'Gurugram', 'Sector 45',
@@ -145,6 +146,13 @@ begin
   end if;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
   values ('job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
+  begin
+    update public.jobs set status = 'ACCEPTED', "workerId" = worker where id = 'job';
+    raise exception 'Expired availability allowed acceptance';
+  exception when others then
+    if sqlerrm <> 'Worker is offline' then raise; end if;
+  end;
+  update public.worker_profiles set "onlineUntil" = now() + interval '1 hour' where id = worker;
   result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
   perform public.partner_worker_job_action(worker, 'job', 'ON_THE_WAY');

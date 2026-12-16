@@ -23,12 +23,27 @@ Deno.serve(async (request) => {
         if (saved.error) throw saved.error;
         return json({ notificationPreferences: saved.data.notificationPreferences });
       }
+      if (body.renewAvailability === true) {
+        const now = new Date();
+        const sessionEnd = Date.parse(String(worker.onlineSessionEndsAt ?? ""));
+        if (!Number.isFinite(sessionEnd) || sessionEnd <= now.getTime()) return error("Availability expired. Go online again.", 409);
+        const renewed = await db.from("worker_profiles").update({
+          onlineUntil: new Date(Math.min(now.getTime() + 60 * 60_000, sessionEnd)).toISOString(),
+        }).eq("id", worker.id).eq("isOnline", true).eq("isApproved", true)
+          .eq("approvalStatus", "APPROVED").gt("onlineUntil", now.toISOString())
+          .select("id").maybeSingle();
+        if (renewed.error) throw renewed.error;
+        if (!renewed.data) return error("Availability expired. Go online again.", 409);
+        return json({ renewed: true });
+      }
       if (typeof body.isOnline !== "boolean") return error("A boolean availability is required", 422);
       if (body.isOnline && (worker.isApproved !== true || worker.approvalStatus !== "APPROVED")) {
         return error("Admin approval is required before going online", 403);
       }
       let query = db.from("worker_profiles").update({
         isOnline: body.isOnline,
+        onlineUntil: body.isOnline ? new Date(Date.now() + 60 * 60_000).toISOString() : null,
+        onlineSessionEndsAt: body.isOnline ? new Date(Date.now() + 8 * 60 * 60_000).toISOString() : null,
         updatedAt: new Date().toISOString(),
       }).eq("id", worker.id);
       // Recheck approval at the write boundary in case review changed concurrently.
@@ -196,7 +211,8 @@ Deno.serve(async (request) => {
     if (payoutResult.error) throw payoutResult.error;
     return json({
       user: latest.sevamUser,
-      partner: latest.worker,
+      partner: { ...latest.worker, isOnline: latest.worker.isOnline === true &&
+        Date.parse(String(latest.worker.onlineUntil ?? "")) > Date.now() },
       kycDocuments: kycDocuments ? {
         idType: kycDocuments.idType,
         governmentIdUploaded: Boolean(kycDocuments.governmentIdUrl),

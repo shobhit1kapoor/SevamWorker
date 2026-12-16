@@ -38,6 +38,7 @@ Deno.serve(async (request) => {
       .eq("isApproved", true)
       .eq("approvalStatus", "APPROVED")
       .eq("isOnline", true)
+      .gt("onlineUntil", new Date().toISOString())
       .in("primaryCategory", categories)
       .limit(500);
     if (workersResult.error) throw workersResult.error;

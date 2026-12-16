@@ -86,6 +86,8 @@ Apply `202612160009_lock_profile_during_review.sql` before deploying `partner-pr
 
 Apply `202612160010_kyc_identity_type_binding.sql` before deploying KYC and profile functions. Only uploading an identity document can change the stored identity type.
 
+Apply `202612160011_partner_availability_lease.sql` before deploying the updated profile, jobs, and push functions and Android app together. Going online grants a one-hour availability lease, renewable for at most eight hours per opt-in. The foreground app renews it every ten minutes and Android WorkManager attempts renewal every fifteen minutes in the background. Existing online flags without a lease are reset to offline. Android may defer background work; after expiry, workers must opt in again, and assigned jobs remain accessible.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

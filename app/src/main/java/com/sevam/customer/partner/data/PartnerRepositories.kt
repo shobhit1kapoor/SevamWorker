@@ -42,6 +42,7 @@ interface PartnerRepository {
     suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean
     suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
+    suspend fun renewAvailability(): Boolean = true
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
@@ -521,6 +522,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
     override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
     override suspend fun fetchAdminThread(id: String) = apiClient.getAdminThread(id)
     override suspend fun sendAdminReply(id: String, reply: String, status: String) = apiClient.sendAdminReply(id, reply, status)
@@ -685,6 +687,9 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun setOnline(online: Boolean): Boolean =
         requestJson("POST", "partner-profile", JSONObject().put("isOnline", online))?.has("isOnline") == true
+
+    suspend fun renewAvailability(): Boolean =
+        requestJson("POST", "partner-profile", JSONObject().put("renewAvailability", true))?.optBoolean("renewed") == true
 
     suspend fun saveNotificationPreferences(preferences: NotificationPreferences): Boolean {
         val values = JSONObject()

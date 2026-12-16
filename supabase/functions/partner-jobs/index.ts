@@ -15,7 +15,7 @@ Deno.serve(async (request) => {
     const requestOffset = Number(rawRequestOffset);
     const { db, worker } = await partnerContext(request);
     const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
-    const online = worker.isOnline === true;
+    const online = worker.isOnline === true && Date.parse(String(worker.onlineUntil ?? "")) > Date.now();
 
     const rejections = await db.from("worker_job_rejections").select("jobId").eq("workerId", worker.id);
     if (rejections.error) throw rejections.error;

@@ -170,6 +170,25 @@ fun SevamNavGraph(
     val shellRoutes = setOf(HOME_ROUTE, JOBS_ROUTE, EARNINGS_ROUTE, PROFILE_ROUTE)
     val shouldShowShell = currentRoute in shellRoutes
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(context, state.isOnline, state.isDebugSession) {
+        if (state.isOnline && !state.isDebugSession) {
+            com.sevam.customer.notifications.AvailabilityRenewalWorker.schedule(context.applicationContext)
+        } else {
+            com.sevam.customer.notifications.AvailabilityRenewalWorker.cancel(context.applicationContext)
+        }
+    }
+    LaunchedEffect(lifecycleOwner, state.isOnline, state.isDebugSession) {
+        if (state.isOnline && !state.isDebugSession) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    viewModel.renewAvailability()
+                    kotlinx.coroutines.delay(10 * 60_000L)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(pendingJobId, currentRoute, state.isLoggedIn, state.onboardingStep) {
         if (pendingJobId != null && state.isLoggedIn && state.onboardingStep == OnboardingStep.APPROVED && shouldShowShell) {
             viewModel.selectJobTab("Requests")
