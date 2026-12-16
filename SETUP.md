@@ -205,6 +205,15 @@ Cashfree. Configure those separately with staging credentials, then run the
 hosted readiness checks and authenticated staging tests below. Never use this
 workflow for production.
 
+Run **Partner staging authenticated smoke** after deployment. In the protected
+`staging` environment set `SUPABASE_ANON_KEY`, `STAGING_USER_A_TOKEN` and
+`STAGING_USER_B_TOKEN` as secrets, and `STAGING_USER_B_TICKET_ID` as a variable.
+Use two distinct, verified staging phone accounts and a support ticket owned by
+account B. Tokens are short-lived; obtain them through normal staging sign-in,
+never paste them into chat or commit them. Profile reads may bootstrap worker
+profiles. The test checks profile identity, jobs, earnings, inbox, support and
+cross-account denial. It does not test job mutations, SMS delivery or payouts.
+
 ## Job Push Notifications
 
 Apply `202612160032_rejected_job_accept_guard.sql` to prevent accepting a previously rejected job through direct API calls.

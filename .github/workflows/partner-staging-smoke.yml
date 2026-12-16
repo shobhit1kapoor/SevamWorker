@@ -1,0 +1,25 @@
+name: Partner staging authenticated smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify two staging accounts
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          STAGING_USER_A_TOKEN: ${{ secrets.STAGING_USER_A_TOKEN }}
+          STAGING_USER_B_TOKEN: ${{ secrets.STAGING_USER_B_TOKEN }}
+          STAGING_USER_B_TICKET_ID: ${{ vars.STAGING_USER_B_TICKET_ID }}
+        run: node scripts/check-staging-sessions.mjs
