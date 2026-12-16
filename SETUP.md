@@ -72,6 +72,7 @@ supabase functions deploy partner-support
 supabase functions deploy customer-job-otp
 supabase functions deploy partner-admin-review
 supabase functions deploy partner-device-token
+supabase functions deploy partner-inbox
 supabase functions deploy partner-push --no-verify-jwt
 ```
 

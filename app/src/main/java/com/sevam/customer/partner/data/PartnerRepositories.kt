@@ -13,6 +13,7 @@ import com.sevam.customer.NotificationPreferences
 import com.sevam.customer.PartnerJob
 import com.sevam.customer.PartnerProfile
 import com.sevam.customer.PartnerSupportTicket
+import com.sevam.customer.PartnerNotification
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -40,6 +41,8 @@ interface PartnerRepository {
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
     suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
+    suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
+    suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>?
     suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
     suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean
 }
@@ -249,6 +252,12 @@ class PartnerAuthClient @Inject constructor(
 }
 
 class MockPartnerRepository @Inject constructor() : PartnerRepository {
+    private var demoInbox = listOf(PartnerNotification("demo", "Profile approved", "You can now go online to receive jobs.", ""))
+    override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification> = demoInbox
+    override suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification> {
+        demoInbox = demoInbox.map { if (it.id == id) it.copy(readAt = "read") else it }
+        return demoInbox
+    }
     override fun initialState(): SevamPartnerUiState = SevamPartnerUiState(
         profile = PartnerProfile(city = "Gurugram", area = "Sector 45", rating = 4.8, completedJobs = 128),
         jobRequests = initialJobRequests,
@@ -466,6 +475,11 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>? =
+        if (current.isDebugSession) mockRepository.fetchInbox(current) else apiClient.getInbox()
+
+    override suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>? =
+        if (current.isDebugSession) mockRepository.readNotification(current, id) else apiClient.readNotification(id)
     override fun initialState(): SevamPartnerUiState = SevamPartnerUiState()
 
     override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
@@ -690,6 +704,13 @@ class PartnerApiClient @Inject constructor(
         return requestJson("POST", "partner-job-action", body) != null
     }
 
+    suspend fun getInbox(): List<PartnerNotification>? =
+        getJson("partner-inbox")?.optJSONArray("notifications").toPartnerNotifications()
+
+    suspend fun readNotification(id: String): List<PartnerNotification>? =
+        requestJson("POST", "partner-inbox", JSONObject().put("id", id))
+            ?.optJSONArray("notifications").toPartnerNotifications()
+
     suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner-earnings")?.let(::PartnerEarningsResponse)
 
     suspend fun getAdminReviews(): List<AdminWorkerReview>? =
@@ -906,6 +927,22 @@ private fun JSONArray?.toAdminReviewList(): List<AdminWorkerReview>? {
                     addressProofUrl = kyc?.optString("addressProofUrl")?.takeIf(String::isNotBlank),
                 ),
             )
+        }
+    }
+}
+
+private fun JSONArray?.toPartnerNotifications(): List<PartnerNotification>? {
+    if (this == null) return null
+    return buildList {
+        for (index in 0 until length()) {
+            val item = optJSONObject(index) ?: continue
+            add(PartnerNotification(
+                id = item.optString("id"),
+                title = item.optString("title"),
+                body = item.optString("body"),
+                createdAt = item.optString("createdAt"),
+                readAt = if (item.isNull("readAt")) null else item.optString("readAt"),
+            ))
         }
     }
 }

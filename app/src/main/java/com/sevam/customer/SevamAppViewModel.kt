@@ -122,6 +122,14 @@ data class PartnerSupportTicket(
     val createdAt: String,
 )
 
+data class PartnerNotification(
+    val id: String,
+    val title: String,
+    val body: String,
+    val createdAt: String,
+    val readAt: String? = null,
+)
+
 data class PartnerJob(
     val id: String,
     val serviceName: String,
@@ -178,6 +186,9 @@ data class SevamPartnerUiState(
     val workSetup: WorkSetup = WorkSetup(),
     val payout: PayoutDetails = PayoutDetails(),
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
+    val notifications: List<PartnerNotification> = emptyList(),
+    val inboxLoading: Boolean = false,
+    val inboxError: String? = null,
     val approvalStatus: ApprovalStatus = ApprovalStatus.NOT_SUBMITTED,
     val isOnline: Boolean = false,
     val selectedJobTab: String = "Requests",
@@ -735,7 +746,8 @@ class SevamAppViewModel @Inject constructor(
             "Edit profile", "Personal information" -> "profile"
             "Your services", "Add service" -> "services"
             "Bank account details", "Bank information" -> "payout"
-            "Notification settings", "Notifications" -> "notifications"
+            "Notification settings" -> "notifications"
+            "Notifications" -> "inbox"
             "KYC information", "Documents" -> "kyc"
             else -> null
         }
@@ -746,6 +758,31 @@ class SevamAppViewModel @Inject constructor(
                 profileEditor = editor,
                 uiMessage = null,
             )
+        }
+        if (editor == "inbox") refreshInbox()
+    }
+
+    fun refreshInbox() {
+        if (_uiState.value.inboxLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(inboxLoading = true, inboxError = null) }
+            val items = repository.fetchInbox(_uiState.value)
+            _uiState.update {
+                if (!it.isLoggedIn) it
+                else if (items == null) it.copy(inboxLoading = false, inboxError = "Couldn't load notifications. Please retry.")
+                else it.copy(notifications = items, inboxLoading = false)
+            }
+        }
+    }
+
+    fun readNotification(id: String) {
+        viewModelScope.launch {
+            val items = repository.readNotification(_uiState.value, id)
+            _uiState.update {
+                if (!it.isLoggedIn) it
+                else if (items == null) it.copy(inboxError = "Couldn't mark this notification as read. Please retry.")
+                else it.copy(notifications = items, inboxError = null)
+            }
         }
     }
 
@@ -830,6 +867,7 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update { it.copy(isRefreshingPartnerData = true) }
             val updated = repository.refreshState(_uiState.value)
             _uiState.value = updated.copy(isRefreshingPartnerData = false)
+            if (updated.isLoggedIn && !updated.isAdmin) refreshInbox()
         }
     }
 

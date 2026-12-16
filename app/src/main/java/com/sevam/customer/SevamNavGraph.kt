@@ -877,7 +877,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) {
                     Text(if (state.isRefreshingPartnerData) "Refreshing..." else "Refresh")
                 }
-                NotificationButton(onClick = { viewModel.selectProfileAction("Notifications") })
+                NotificationButton(onClick = { viewModel.selectProfileAction("Notifications") }, count = state.notifications.count { it.readAt == null })
             }
         }
         item {
@@ -1179,7 +1179,7 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
             ScreenHeader(
                 title = "Earnings",
                 subtitle = "Track your income and payouts",
-                notificationCount = null,
+                notificationCount = state.notifications.count { it.readAt == null },
                 onNotifications = { viewModel.selectProfileAction("Notifications") },
             )
         }
@@ -1319,6 +1319,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
         "profile" -> "Edit profile"
         "services" -> "Your services"
         "notifications" -> "Notification settings"
+        "inbox" -> "Notifications"
         "kyc" -> "Identity documents"
         "support" -> "Contact support"
         else -> "Payout details"
@@ -1332,6 +1333,29 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (mode) {
+                    "inbox" -> {
+                        when {
+                            state.inboxLoading -> Text("Loading notifications...")
+                            state.inboxError != null -> {
+                                ErrorText(state.inboxError)
+                                TextButton(onClick = viewModel::refreshInbox) { Text("Retry") }
+                            }
+                            state.notifications.isEmpty() -> Text("No notifications yet.")
+                            else -> state.notifications.forEach { notification ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable(enabled = notification.readAt == null) { viewModel.readNotification(notification.id) }
+                                        .padding(vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(notification.title, fontWeight = if (notification.readAt == null) FontWeight.Bold else FontWeight.Medium)
+                                    Text(notification.body, color = Colors.muted)
+                                    if (notification.readAt == null) Text("Unread", color = Colors.blue, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { viewModel.selectProfileAction("Notification settings") }) { Text("Notification settings") }
+                    }
                     "profile" -> {
                         OutlinedTextField(state.profile.name, viewModel::updateProfileName, label = { Text("Full name") }, singleLine = true)
                         OutlinedTextField(state.profile.city, viewModel::updateProfileCity, label = { Text("City") }, singleLine = true)
@@ -1431,7 +1455,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
             }
         },
         confirmButton = {
-            if (mode == "kyc") {
+            if (mode == "kyc" || mode == "inbox") {
                 TextButton(onClick = viewModel::closeProfileEditor) { Text("Close") }
             } else if (mode == "support") {
                 TextButton(onClick = viewModel::submitSupportTicket, enabled = !state.isSupportSubmitting) {
@@ -1442,7 +1466,7 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
             }
         },
         dismissButton = {
-            if (mode != "kyc") TextButton(onClick = viewModel::closeProfileEditor) { Text("Cancel") }
+            if (mode != "kyc" && mode != "inbox") TextButton(onClick = viewModel::closeProfileEditor) { Text("Cancel") }
         },
     )
 }
@@ -1740,6 +1764,9 @@ private fun HomePartnerHeader(state: SevamPartnerUiState, viewModel: SevamAppVie
                     Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
                         Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Color.White, modifier = Modifier.padding(12.dp).size(24.dp))
                     }
+                    if (state.notifications.any { it.readAt == null }) {
+                        Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(12.dp)) {}
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -1776,7 +1803,7 @@ private fun NotificationButton(onClick: () -> Unit = {}, count: Int? = null) {
         Surface(shape = CircleShape, color = Color.White, shadowElevation = 0.dp) {
             Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = Colors.text, modifier = Modifier.padding(12.dp).size(24.dp))
         }
-        if (count != null) Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(22.dp)) {
+        if (count != null && count > 0) Surface(shape = CircleShape, color = Color(0xFFFF3B4F), modifier = Modifier.align(Alignment.TopEnd).size(22.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }

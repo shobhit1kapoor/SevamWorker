@@ -32,6 +32,25 @@ class PartnerInteractionStateTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun notificationInboxLoadsAndMarksItemsRead() = runTest {
+        val viewModel = createViewModel()
+        viewModel.openDebugApprovedHome()
+        viewModel.selectProfileAction("Notifications")
+        advanceUntilIdle()
+
+        val item = viewModel.uiState.value.notifications.single()
+        assertThat(viewModel.uiState.value.profileEditor).isEqualTo("inbox")
+        assertThat(item.readAt).isNull()
+
+        viewModel.readNotification(item.id)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.notifications.single().readAt).isNotNull()
+
+        viewModel.selectProfileAction("Notification settings")
+        assertThat(viewModel.uiState.value.profileEditor).isEqualTo("notifications")
+    }
+
+    @Test
     fun debugLoginStartsOnboardingWithoutApprovalShortcut() {
         val viewModel = createViewModel()
 
