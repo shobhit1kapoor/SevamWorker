@@ -217,6 +217,30 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun availabilityFailuresReleaseControlsAndRefreshOnRenewal() = runTest {
+        var refreshes = 0
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, isOnline = true, isDebugSession = false)
+            override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState = error("network")
+            override suspend fun renewAvailability(): Boolean = error("network")
+            override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
+                refreshes++
+                return current.copy(isOnline = false)
+            }
+        }
+        val tokens = InMemoryPartnerAuthTokenProvider().apply { saveSession("access", "refresh", 3600) }
+        val viewModel = SevamAppViewModel(repository, PartnerAuthClient(tokens, mainDispatcherRule.dispatcher), NoOpPushTokenRegistrar)
+        viewModel.toggleOnline()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.availabilitySaving).isFalse()
+        assertThat(viewModel.uiState.value.authErrorMessage).isNotNull()
+        viewModel.renewAvailability()
+        advanceUntilIdle()
+        assertThat(refreshes).isEqualTo(1)
+        assertThat(viewModel.uiState.value.isOnline).isFalse()
+    }
+
+    @Test
     fun dashboardRefreshFailurePreservesStateAndAllowsRetry() = runTest {
         var fail = true
         val repository = object : PartnerRepository by MockPartnerRepository() {

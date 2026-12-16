@@ -746,7 +746,13 @@ class SevamAppViewModel @Inject constructor(
         viewModelScope.launch {
             val current = _uiState.value
             val nextOnline = !current.isOnline
-            val updated = repository.setOnline(current, nextOnline)
+            val updated = try {
+                repository.setOnline(current, nextOnline)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                current.copy(authErrorMessage = "Couldn't update your availability. Refresh and retry.")
+            }
             if (generation != sessionGeneration) return@launch
             _uiState.value = updated.copy(availabilitySaving = false,
                 uiMessage = if (updated.authErrorMessage == null) {
@@ -763,7 +769,11 @@ class SevamAppViewModel @Inject constructor(
         if (!current.isLoggedIn || current.isDebugSession || current.isAdmin || !current.isOnline || current.availabilitySaving) return
         val generation = sessionGeneration
         viewModelScope.launch {
-            val renewed = repository.renewAvailability()
+            val renewed = try {
+                repository.renewAvailability()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { false }
             if (!renewed && generation == sessionGeneration && _uiState.value.isOnline) {
                 refreshPartnerData()
             }
