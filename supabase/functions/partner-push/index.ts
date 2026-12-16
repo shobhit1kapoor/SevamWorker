@@ -1,5 +1,6 @@
 import { env, error, handleOptions, json, readJson, requestBodyError, serviceClient } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "../_shared/partner_push.ts";
+import { collectPages, mapConcurrent } from "../_shared/push_delivery.ts";
 
 const encoder = new TextEncoder();
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -29,60 +30,76 @@ Deno.serve(async (request) => {
         .eq("id", String(record.id ?? "")).maybeSingle();
       if (inbox.error) throw inbox.error;
       if (!inbox.data) return json({ sent: 0, skipped: true });
+      const workerId = inbox.data.workerId;
       const worker = await db.from("worker_profiles").select("notificationPreferences")
-        .eq("id", inbox.data.workerId).maybeSingle();
+        .eq("id", workerId).maybeSingle();
       if (worker.error) throw worker.error;
       if (!worker.data || !wantsInboxPush(inbox.data.eventKey, worker.data.notificationPreferences)) {
         return json({ sent: 0, skipped: true });
       }
-      const devices = await db.from("partner_device_tokens").select("token").eq("workerId", inbox.data.workerId);
-      if (devices.error) throw devices.error;
-      if (!devices.data?.length) return json({ sent: 0 });
+      const devices = await collectPages(async (offset, size) => {
+        const page = await db.from("partner_device_tokens").select("token").eq("workerId", workerId)
+          .order("token").range(offset, offset + size - 1);
+        if (page.error) throw page.error;
+        return page.data ?? [];
+      });
+      if (!devices.length) return json({ sent: 0 });
       // Keep lock-screen content generic; the authenticated inbox holds the details.
-      return json(await sendNotifications(db, devices.data.map((row) => row.token), {
+      const delivery = await sendNotifications(db, devices.map((row) => row.token), {
         title: "Sevam update", body: "Open Sevam Partner to view your latest update.",
         data: { type: "PARTNER_INBOX", inboxId: inbox.data.id },
-      }));
+      });
+      return json(delivery, delivery.failed ? 502 : 200);
     }
     if (event.table !== "jobs") return json({ sent: 0, skipped: true });
-    if (String(record.status ?? "").toUpperCase() !== "PENDING" || record.workerId) {
+    const db = serviceClient();
+    const storedJob = await db.from("jobs").select("id,status,workerId,type,city,area,serviceName")
+      .eq("id", String(record.id ?? "")).maybeSingle();
+    if (storedJob.error) throw storedJob.error;
+    const job = storedJob.data;
+    if (!job || String(job.status).toUpperCase() !== "PENDING" || job.workerId) {
       return json({ sent: 0, skipped: true });
     }
 
-    const categories = jobCategoriesByType[String(record.type ?? "").toUpperCase()];
-    const city = String(record.city ?? "").trim();
-    const jobArea = String(record.area ?? "").trim();
+    const categories = jobCategoriesByType[String(job.type ?? "").toUpperCase()];
+    const city = String(job.city ?? "").trim();
+    const jobArea = String(job.area ?? "").trim();
     if (!categories || (!city && !jobArea)) return json({ sent: 0, skipped: true });
 
-    const db = serviceClient();
-    const workersResult = await db.from("worker_profiles")
-      .select("id,primaryCategory,city,area,workPreferences,notificationPreferences")
-      .eq("isApproved", true)
-      .eq("approvalStatus", "APPROVED")
-      .eq("isOnline", true)
-      .gt("onlineUntil", new Date().toISOString())
-      .in("primaryCategory", categories)
-      .limit(500);
-    if (workersResult.error) throw workersResult.error;
+    const now = new Date().toISOString();
+    const workers = await collectPages(async (offset, size) => {
+      const page = await db.from("worker_profiles")
+        .select("id,primaryCategory,city,area,workPreferences,notificationPreferences")
+        .eq("isApproved", true).eq("approvalStatus", "APPROVED").eq("isOnline", true)
+        .gt("onlineUntil", now).in("primaryCategory", categories).order("id").range(offset, offset + size - 1);
+      if (page.error) throw page.error;
+      return page.data ?? [];
+    });
 
-    const eligibleWorkers = (workersResult.data ?? []).filter((worker) =>
-      isWorkerEligibleForJob({ ...worker, jobCity: city, jobArea }, record.type, record.serviceName) &&
+    const eligibleWorkers = workers.filter((worker) =>
+      isWorkerEligibleForJob({ ...worker, jobCity: city, jobArea }, job.type, job.serviceName) &&
       wantsNewJobPush({ ...worker, jobCity: city, jobArea })
     );
     if (!eligibleWorkers.length) return json({ sent: 0 });
 
     const workerIds = eligibleWorkers.map((worker) => worker.id);
-    const devices = await db.from("partner_device_tokens")
-      .select("token")
-      .in("workerId", workerIds)
-      .limit(1000);
-    if (devices.error) throw devices.error;
-    if (!devices.data?.length) return json({ sent: 0 });
+    const devices: { token: string }[] = [];
+    for (let i = 0; i < workerIds.length; i += 100) {
+      const ids = workerIds.slice(i, i + 100);
+      devices.push(...await collectPages(async (offset, size) => {
+        const page = await db.from("partner_device_tokens").select("token").in("workerId", ids)
+          .order("token").range(offset, offset + size - 1);
+        if (page.error) throw page.error;
+        return page.data ?? [];
+      }));
+    }
+    if (!devices.length) return json({ sent: 0 });
 
-    return json(await sendNotifications(db, devices.data.map((row) => row.token), {
+    const delivery = await sendNotifications(db, devices.map((row) => row.token), {
       title: "New job request", body: "A service request is available near you. Open Sevam Partner to review it.",
-      data: { type: "NEW_JOB_REQUEST", jobId: String(record.id ?? "") },
-    }));
+      data: { type: "NEW_JOB_REQUEST", jobId: String(job.id) },
+    });
+    return json(delivery, delivery.failed ? 502 : 200);
   } catch (cause) {
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
@@ -95,11 +112,14 @@ async function sendNotifications(
   db: ReturnType<typeof serviceClient>, tokens: string[],
   message: { title: string; body: string; data: Record<string, string> },
 ) {
-    const projectId = env("FCM_PROJECT_ID");
-    const oauthToken = await createFcmAccessToken();
-    const result = await Promise.all(tokens.map(async (token: string) => {
+  const projectId = env("FCM_PROJECT_ID");
+  const oauthToken = await createFcmAccessToken();
+  const result = await mapConcurrent([...new Set(tokens)], 20, async (token: string) => {
+    try {
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
         method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
         headers: {
           Authorization: `Bearer ${oauthToken}`,
           "Content-Type": "application/json; charset=utf-8",
@@ -121,14 +141,19 @@ async function sendNotifications(
       const stale = body.includes("UNREGISTERED") || body.includes("registration-token-not-registered");
       if (!stale) console.error("FCM delivery failed", response.status);
       return { sent: false, stale, token };
-    }));
-
-    const staleTokens = result.filter((item) => !item.sent && item.stale).map((item) => item.token).filter(Boolean);
-    if (staleTokens.length) {
-      const removed = await db.from("partner_device_tokens").delete().in("token", staleTokens);
-      if (removed.error) throw removed.error;
+    } catch {
+      console.error("FCM delivery request failed");
+      return { sent: false, stale: false, token };
     }
-    return { sent: result.filter((item) => item.sent).length, removed: staleTokens.length };
+  });
+
+  const staleTokens = result.filter((item) => !item.sent && item.stale).map((item) => item.token).filter(Boolean);
+  for (let i = 0; i < staleTokens.length; i += 100) {
+    const removed = await db.from("partner_device_tokens").delete().in("token", staleTokens.slice(i, i + 100));
+    if (removed.error) throw removed.error;
+  }
+  return { sent: result.filter((item) => item.sent).length, removed: staleTokens.length,
+    failed: result.filter((item) => !item.sent && !item.stale).length };
 }
 
 async function createFcmAccessToken(): Promise<string> {
@@ -157,6 +182,8 @@ async function createFcmAccessToken(): Promise<string> {
   });
   const response = await fetch(FCM_AUDIENCE, {
     method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
