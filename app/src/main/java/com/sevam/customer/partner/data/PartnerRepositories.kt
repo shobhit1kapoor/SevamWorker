@@ -52,6 +52,7 @@ interface PartnerRepository {
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
     suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
     suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread?
+    suspend fun fetchSupportHistory(id: String, offset: Int, admin: Boolean): SupportThread? = null
     suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread?
     suspend fun fetchAdminTickets(): List<AdminSupportTicket>?
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
@@ -561,6 +562,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun sendAdminReply(id: String, reply: String, status: String) = apiClient.sendAdminReply(id, reply, status)
     override suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String): SupportThread? =
         if (current.isDebugSession) mockRepository.fetchSupportThread(current, id) else apiClient.getSupportThread(id)
+    override suspend fun fetchSupportHistory(id: String, offset: Int, admin: Boolean): SupportThread? =
+        if (admin) apiClient.getAdminThread(id, offset) else apiClient.getSupportThread(id, offset)
 
     override suspend fun sendSupportReply(current: SevamPartnerUiState, id: String, reply: String): SupportThread? =
         if (current.isDebugSession) mockRepository.sendSupportReply(current, id, reply) else apiClient.sendSupportReply(id, reply)
@@ -877,9 +880,9 @@ class PartnerApiClient @Inject constructor(
     suspend fun getSupportTickets(): List<PartnerSupportTicket>? =
         getJson("partner-support")?.optJSONArray("tickets").toPartnerSupportTicketList()
 
-    suspend fun getSupportThread(id: String): SupportThread? {
+    suspend fun getSupportThread(id: String, offset: Int = 0): SupportThread? {
         if (!id.matches(Regex("^[0-9a-fA-F-]{36}$"))) return null
-        val json = getJson("partner-support?ticketId=$id") ?: return null
+        val json = getJson("partner-support?ticketId=$id&offset=$offset") ?: return null
         val ticket = json.optJSONObject("ticket") ?: return null
         val messages = json.optJSONArray("messages") ?: return null
         return SupportThread(ticket.optString("description"), ticket.optString("status"), buildList {
@@ -887,7 +890,7 @@ class PartnerApiClient @Inject constructor(
                 val item = messages.optJSONObject(index) ?: continue
                 add(SupportMessage(item.optString("id"), item.optString("sender"), item.optString("body")))
             }
-        })
+        }, if (json.isNull("nextOffset")) null else json.optInt("nextOffset").takeIf { it > offset })
     }
 
     suspend fun sendSupportReply(id: String, reply: String): SupportThread? {
@@ -952,9 +955,9 @@ class PartnerApiClient @Inject constructor(
         }
     }
 
-    suspend fun getAdminThread(id: String): SupportThread? {
+    suspend fun getAdminThread(id: String, offset: Int = 0): SupportThread? {
         if (!id.matches(Regex("^[0-9a-fA-F-]{36}$"))) return null
-        val json = getJson("partner-support-admin?ticketId=$id") ?: return null
+        val json = getJson("partner-support-admin?ticketId=$id&offset=$offset") ?: return null
         val ticket = json.optJSONObject("ticket") ?: return null
         val messages = json.optJSONArray("messages") ?: return null
         return SupportThread(ticket.optString("description"), ticket.optString("status"), buildList {
@@ -962,7 +965,7 @@ class PartnerApiClient @Inject constructor(
                 val row = messages.optJSONObject(index) ?: continue
                 add(SupportMessage(row.optString("id"), row.optString("sender"), row.optString("body")))
             }
-        })
+        }, if (json.isNull("nextOffset")) null else json.optInt("nextOffset").takeIf { it > offset })
     }
 
     suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread? {

@@ -81,6 +81,17 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   // Only the disposable local stack supplies this key; never use a hosted project.
   const service = Deno.env.get("LOCAL_SUPABASE_SERVICE_KEY") ?? "";
   assert(service, "Local service key required");
+  const messages = Array.from({ length: 201 }, (_, index) => ({
+    ticketId: ticket.data.ticket.id, sender: "WORKER", body: `Message ${index}`,
+  }));
+  const messageInsert = await call("/rest/v1/partner_support_messages", service, service, "POST", messages);
+  assert(messageInsert.status === 201, "Message fixture failed");
+  const thread = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}`, anon, token);
+  const olderThread = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}&offset=200`, anon, token);
+  assert(thread.data?.messages?.length === 200 && thread.data?.nextOffset === 200 &&
+    olderThread.data?.messages?.length === 1 && olderThread.data?.nextOffset === null, "Support pagination failed");
+  const invalidThread = await call(`/functions/v1/partner-support?ticketId=${ticket.data.ticket.id}&offset=-1`, anon, token);
+  assert(invalidThread.status === 422, "Invalid message offset accepted");
   const adminOtp = await call("/auth/v1/otp", anon, anon, "POST", { phone: "+919800000003" });
   assert(adminOtp.status === 200, "Admin OTP request failed");
   const admin = await call("/auth/v1/verify", anon, anon, "POST", {

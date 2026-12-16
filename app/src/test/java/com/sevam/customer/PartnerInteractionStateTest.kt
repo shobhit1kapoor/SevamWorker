@@ -372,6 +372,27 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun olderSupportMessagesPrependWithoutReplacingRecentReplies() = runTest {
+        val recent = SupportMessage("recent", "SUPPORT", "Recent reply")
+        val older = SupportMessage("older", "WORKER", "Earlier message")
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, hasLoadedPartnerData = true)
+            override suspend fun fetchSupportThread(current: SevamPartnerUiState, id: String) =
+                SupportThread("Description", "OPEN", listOf(recent), 200)
+            override suspend fun fetchSupportHistory(id: String, offset: Int, admin: Boolean) =
+                SupportThread("Description", "OPEN", listOf(older), null)
+        }
+        val viewModel = createViewModel(repository = repository)
+        advanceUntilIdle()
+        viewModel.openSupportThread("ticket")
+        advanceUntilIdle()
+        viewModel.loadOlderSupportMessages()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.supportThread?.messages).containsExactly(older, recent).inOrder()
+        assertThat(viewModel.uiState.value.supportThread?.nextOffset).isNull()
+    }
+
+    @Test
     fun olderInboxItemsRemainWhenMarkedRead() = runTest {
         val first = PartnerNotification("first", "First", "Body", "2026-12-16")
         val older = PartnerNotification("older", "Older", "Body", "2026-12-15")

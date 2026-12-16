@@ -11,15 +11,20 @@ Deno.serve(async (request) => {
     if (request.method === "GET") {
       const ticketId = new URL(request.url).searchParams.get("ticketId");
       if (ticketId) {
+        const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+        if (!/^\d{1,8}$/.test(rawOffset)) return error("Invalid message offset", 422);
+        const offset = Number(rawOffset);
         if (!/^[0-9a-f-]{36}$/i.test(ticketId)) return error("Invalid ticket ID", 422);
         const owned = await db.from("partner_support_tickets").select("id,description,status")
           .eq("id", ticketId).eq("workerId", worker.id).maybeSingle();
         if (owned.error) throw owned.error;
         if (!owned.data) return error("Ticket not found", 404);
         const messages = await db.from("partner_support_messages").select("id,sender,body,createdAt")
-          .eq("ticketId", ticketId).order("createdAt").order("id").limit(200);
+          .eq("ticketId", ticketId).order("createdAt", { ascending: false }).order("id", { ascending: false })
+          .range(offset, offset + 199);
         if (messages.error) throw messages.error;
-        return json({ ticket: owned.data, messages: messages.data ?? [] });
+        return json({ ticket: owned.data, messages: (messages.data ?? []).reverse(),
+          nextOffset: messages.data?.length === 200 ? offset + 200 : null });
       }
       const tickets = await db.from("partner_support_tickets")
         .select("id,category,subject,description,status,createdAt,updatedAt")

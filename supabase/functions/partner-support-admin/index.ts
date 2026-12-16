@@ -22,13 +22,19 @@ Deno.serve(async (request) => {
     }
     const ticketId = new URL(request.url).searchParams.get("ticketId");
     if (ticketId) {
+      if (!/^[0-9a-f-]{36}$/i.test(ticketId)) return error("Invalid ticket ID", 422);
+      const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+      if (!/^\d{1,8}$/.test(rawOffset)) return error("Invalid message offset", 422);
+      const offset = Number(rawOffset);
       const ticket = await db.from("partner_support_tickets").select("*").eq("id", ticketId).maybeSingle();
       if (ticket.error) throw ticket.error;
       if (!ticket.data) return error("Ticket not found", 404);
       const messages = await db.from("partner_support_messages").select("id,sender,body,createdAt")
-        .eq("ticketId", ticketId).order("createdAt").order("id").limit(200);
+        .eq("ticketId", ticketId).order("createdAt", { ascending: false }).order("id", { ascending: false })
+        .range(offset, offset + 199);
       if (messages.error) throw messages.error;
-      return json({ ticket: ticket.data, messages: messages.data ?? [] });
+      return json({ ticket: ticket.data, messages: (messages.data ?? []).reverse(),
+        nextOffset: messages.data?.length === 200 ? offset + 200 : null });
     }
     const tickets = await db.from("partner_support_tickets").select("*").order("updatedAt", { ascending: false }).limit(100);
     if (tickets.error) throw tickets.error;

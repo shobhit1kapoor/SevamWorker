@@ -132,7 +132,7 @@ data class PartnerNotification(
 )
 
 data class SupportMessage(val id: String, val sender: String, val body: String)
-data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>)
+data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>, val nextOffset: Int? = null)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
 data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false)
@@ -234,6 +234,7 @@ data class SevamPartnerUiState(
     val supportThread: SupportThread? = null,
     val supportReply: String = "",
     val supportThreadLoading: Boolean = false,
+    val supportHistoryLoading: Boolean = false,
     val adminTickets: List<AdminSupportTicket> = emptyList(),
     val adminClosures: List<AdminClosureRequest> = emptyList(),
     val adminSettlements: List<AdminSettlement> = emptyList(),
@@ -886,6 +887,28 @@ class SevamAppViewModel @Inject constructor(
 
     fun updateSupportReply(value: String) {
         _uiState.update { it.copy(supportReply = value.take(4000), authErrorMessage = null) }
+    }
+
+    fun loadOlderSupportMessages() {
+        val current = _uiState.value
+        val offset = current.supportThread?.nextOffset ?: return
+        val id = if (current.profileEditor == "adminThread") current.adminTicketId else current.supportThreadId
+        if (id == null || current.supportHistoryLoading || current.supportThreadLoading) return
+        val admin = current.profileEditor == "adminThread"
+        val generation = sessionGeneration
+        _uiState.update { it.copy(supportHistoryLoading = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val page = repository.fetchSupportHistory(id, offset, admin)
+            if (generation != sessionGeneration) return@launch
+            _uiState.update { state ->
+                val thread = state.supportThread
+                val currentId = if (admin) state.adminTicketId else state.supportThreadId
+                if (currentId != id || thread == null || thread.nextOffset != offset) state.copy(supportHistoryLoading = false)
+                else if (page == null) state.copy(supportHistoryLoading = false, authErrorMessage = "Couldn't load earlier messages. Please retry.")
+                else state.copy(supportHistoryLoading = false, supportThread = thread.copy(
+                    messages = (page.messages + thread.messages).distinctBy { it.id }, nextOffset = page.nextOffset))
+            }
+        }
     }
 
     fun sendSupportReply() {

@@ -599,6 +599,8 @@ private fun PartnerAdminReviewScreen(
                     if (state.supportThreadLoading) Text("Loading...")
                     state.supportThread?.let { thread ->
                         Text(thread.description)
+                        if (thread.nextOffset != null) TextButton(onClick = viewModel::loadOlderSupportMessages,
+                            enabled = !state.supportHistoryLoading) { Text("Load earlier messages") }
                         thread.messages.forEach { Text("${it.sender}: ${it.body}") }
                         OutlinedTextField(state.supportReply, viewModel::updateSupportReply, label = { Text("Reply") })
                         FlowChips(listOf("IN_PROGRESS", "RESOLVED", "CLOSED"), setOf(status), { status = it })
@@ -1651,6 +1653,8 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                         if (state.supportThreadLoading) Text("Loading conversation...")
                         state.supportThread?.let { thread ->
                             Text(thread.description, color = Colors.text)
+                            if (thread.nextOffset != null) TextButton(onClick = viewModel::loadOlderSupportMessages,
+                                enabled = !state.supportHistoryLoading) { Text("Load earlier messages") }
                             thread.messages.forEach { message ->
                                 Text(if (message.sender == "SUPPORT") "Sevam support" else "You", fontWeight = FontWeight.SemiBold)
                                 Text(message.body, color = Colors.muted)
