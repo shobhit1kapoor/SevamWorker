@@ -167,7 +167,8 @@ fun SevamNavGraph(
         }
     }
 
-    LaunchedEffect(state.isLoggedIn, state.isAdmin, state.onboardingStep, state.isDebugSession, state.hasLoadedPartnerData) {
+    LaunchedEffect(currentRoute, state.isLoggedIn, state.isAdmin, state.onboardingStep, state.isDebugSession, state.hasLoadedPartnerData) {
+        if (currentRoute == null) return@LaunchedEffect
         if (!state.isLoggedIn && currentRoute != LOGIN_ROUTE && currentRoute != OTP_ROUTE) {
             navController.navigate(LOGIN_ROUTE) {
                 popUpTo(0)

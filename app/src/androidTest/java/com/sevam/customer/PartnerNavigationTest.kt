@@ -1,0 +1,54 @@
+package com.sevam.customer
+
+import android.Manifest
+import android.os.Build
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import androidx.test.rule.GrantPermissionRule
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.rules.RuleChain
+
+class PartnerNavigationTest {
+    private val permission: TestRule = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+        TestRule { base, _ -> base }
+    }
+
+    private val compose = createAndroidComposeRule<SevamActivity>()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(permission).around(compose)
+
+    private fun scrollToLoginAction(label: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
+        compose.onNodeWithText(label).performClick()
+    }
+
+    @Test
+    fun debugOnboardingOpensBasicProfile() {
+        scrollToLoginAction("Onboarding")
+        compose.onNodeWithText("Set up your partner profile").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Basic profile"))
+        compose.onNodeWithText("Basic profile").assertIsDisplayed()
+    }
+
+    @Test
+    fun debugDashboardNavigatesBetweenSections() {
+        scrollToLoginAction("Home")
+        compose.onNodeWithText("Ramesh Kumar").assertIsDisplayed()
+        compose.onNodeWithText("Jobs").performClick()
+        compose.onNodeWithText("New Job Requests").assertIsDisplayed()
+        compose.onNodeWithText("Earnings").performClick()
+        compose.onNodeWithText("Recent Earnings").assertIsDisplayed()
+        compose.onNodeWithText("Profile").performClick()
+        compose.onNodeWithText("Ramesh Kumar").assertIsDisplayed()
+    }
+}
