@@ -36,6 +36,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and build debug
         run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+      - name: Verify unsigned minified release with synthetic configuration
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_ANON_KEY: sb_publishable_ci_fixture_only
+          SEVAM_REQUIRE_RELEASE_SIGNING: "false"
+        run: |
+          node scripts/prepare-release-ci.mjs
+          bash gradlew :app:assembleRelease --console=plain
   edge:
     runs-on: ubuntu-latest
     steps:
