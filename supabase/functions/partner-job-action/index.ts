@@ -1,4 +1,5 @@
 import { partnerAccessError, error, handleOptions, json, partnerContext, readJson, requestBodyError } from "../_shared/partner.ts";
+import { jobActionFailure } from "../_shared/partner_job_errors.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -20,18 +21,8 @@ Deno.serve(async (request) => {
       p_otp: otp,
     });
     if (result.error) {
-      const message = result.error.message;
-      if (message.includes("not approved")) return error("Admin approval is required before taking jobs", 403);
-      if (message.includes("Worker account unavailable")) return error("This account is unavailable. Contact support.", 403);
-      if (message.includes("offline")) return error("Go online before accepting a job", 409);
-      if (message.includes("earnings policy") || message.includes("earnings agreement")) return error("Earnings are not configured for this job. Contact support.", 409);
-      if (message.includes("not found")) return error("Job not found", 404);
-      if (message.includes("not assigned")) return error("Job is not assigned to this worker", 403);
-      if (message.includes("already rejected")) return error("You already rejected this job", 409);
-      if (message.includes("OTP")) return error(message, 422);
-      if (message.includes("outside the worker service") || message.includes("location is unavailable")) return error(message, 409);
-      if (message.includes("already assigned") || message.includes("Invalid job transition")) return error(message, 409);
-      if (message.includes("Unsupported action")) return error(message, 400);
+      const failure = jobActionFailure(result.error.message);
+      if (failure) return error(failure.message, failure.status);
       throw result.error;
     }
 

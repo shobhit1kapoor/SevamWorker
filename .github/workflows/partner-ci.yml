@@ -118,6 +118,7 @@ jobs:
             deno check "$entry"
           done
       - run: deno test supabase/functions/_shared/partner_test.ts
+      - run: deno test supabase/functions/_shared/partner_job_errors_test.ts
       - run: deno test supabase/functions/_shared/customer_bridge_test.ts
       - run: deno test supabase/functions/_shared/customer_sms_test.ts
       - run: deno test supabase/functions/_shared/cashfree_test.ts
