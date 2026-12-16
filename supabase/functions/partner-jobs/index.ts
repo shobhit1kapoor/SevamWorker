@@ -9,11 +9,15 @@ Deno.serve(async (request) => {
     const rawOffset = new URL(request.url).searchParams.get("completedOffset") ?? "0";
     if (!/^\d{1,8}$/.test(rawOffset)) return error("Invalid completed history offset", 422);
     const completedOffset = Number(rawOffset);
+    const rawRequestOffset = new URL(request.url).searchParams.get("requestOffset") ?? "0";
+    if (!/^\d{1,8}$/.test(rawRequestOffset)) return error("Invalid request offset", 422);
+    const requestOffset = Number(rawRequestOffset);
     const { db, worker } = await partnerContext(request);
     const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
     const online = worker.isOnline === true;
 
     const rejections = await db.from("worker_job_rejections").select("jobId").eq("workerId", worker.id);
+    if (rejections.error) throw rejections.error;
     const rejectedIds = new Set((rejections.data ?? []).map((item) => item.jobId));
 
     let requestBuilder = db
@@ -22,12 +26,13 @@ Deno.serve(async (request) => {
       .is("workerId", null)
       .eq("status", "PENDING")
       .order("createdAt", { ascending: false })
-      .limit(50);
+      .order("id", { ascending: false })
+      .range(requestOffset, requestOffset + 50);
     const allowedJobTypes = Object.entries(jobCategoriesByType)
       .filter(([, categories]) => categories.includes(String(worker.primaryCategory ?? "")))
       .map(([type]) => type);
     if (allowedJobTypes.length) requestBuilder = requestBuilder.in("type", allowedJobTypes);
-    else requestBuilder = requestBuilder.limit(0);
+    else requestBuilder = requestBuilder.eq("id", "");
     const requestQuery = await requestBuilder;
 
     const assignedQuery = await db
@@ -49,7 +54,8 @@ Deno.serve(async (request) => {
     if (assignedQuery.error) throw assignedQuery.error;
     if (completedQuery.error) throw completedQuery.error;
 
-    const requests = approved && online ? (requestQuery.data ?? [])
+    const requestRows = requestQuery.data ?? [];
+    const requests = approved && online ? requestRows.slice(0, 50)
       .filter((job) => !rejectedIds.has(job.id))
       .filter((job) => isWorkerEligibleForJob({
         ...worker,
@@ -74,6 +80,7 @@ Deno.serve(async (request) => {
       completed.push(jobDto(job, job.customer, assignment));
     }
     return json({ requests, active, upcoming: [], completed,
+      nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
       nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);

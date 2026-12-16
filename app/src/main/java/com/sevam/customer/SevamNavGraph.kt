@@ -822,7 +822,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         }
         item {
             Box(Modifier.padding(horizontal = 16.dp)) {
-                HomeSectionHeader("New Job Requests", if (state.jobRequests.isEmpty()) null else "View all") {
+                HomeSectionHeader("New Job Requests", if (state.jobRequests.isEmpty() && state.nextRequestOffset == null) null else "View all") {
                     viewModel.selectJobTab("Requests")
                 }
             }
@@ -830,7 +830,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         if (state.jobRequests.isEmpty()) {
             item {
                 Box(Modifier.padding(horizontal = 16.dp)) {
-                    EmptyCard("No new requests right now. Stay online to receive nearby jobs.")
+                    EmptyCard(if (state.nextRequestOffset != null) "More requests are available to search in Jobs." else "No new requests right now. Stay online to receive nearby jobs.")
                 }
             }
         } else {
@@ -917,6 +917,11 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                             onAccept = { viewModel.acceptJob(job.id) },
                             onReject = { viewModel.rejectJob(job.id) },
                         )
+                    }
+                }
+                if (state.nextRequestOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreRequests, enabled = !state.requestsLoading) {
+                        Text(if (state.requestsLoading) "Loading..." else "Search more requests")
                     }
                 }
             }

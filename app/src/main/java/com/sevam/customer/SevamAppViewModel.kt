@@ -200,6 +200,8 @@ data class SevamPartnerUiState(
     val jobRequests: List<PartnerJob> = emptyList(),
     val jobs: List<PartnerJob> = emptyList(),
     val nextCompletedOffset: Int? = null,
+    val nextRequestOffset: Int? = null,
+    val requestsLoading: Boolean = false,
     val historyLoading: Boolean = false,
     val earnings: EarningsSummary = EarningsSummary(),
     val supportCategory: String? = null,
@@ -888,6 +890,26 @@ class SevamAppViewModel @Inject constructor(
                     jobs = (state.jobs + page.first).distinctBy { it.id },
                     nextCompletedOffset = page.second,
                     historyLoading = false,
+                    authErrorMessage = null,
+                )
+            }
+        }
+    }
+
+    fun loadMoreRequests() {
+        val current = _uiState.value
+        val offset = current.nextRequestOffset ?: return
+        if (current.requestsLoading) return
+        _uiState.update { it.copy(requestsLoading = true) }
+        viewModelScope.launch {
+            val page = repository.fetchRequestPage(current, offset)
+            _uiState.update { state ->
+                if (!state.isLoggedIn) state
+                else if (page == null) state.copy(requestsLoading = false, authErrorMessage = "Couldn't load more requests. Please retry.")
+                else state.copy(
+                    jobRequests = (state.jobRequests + page.first).distinctBy { it.id },
+                    nextRequestOffset = page.second,
+                    requestsLoading = false,
                     authErrorMessage = null,
                 )
             }
