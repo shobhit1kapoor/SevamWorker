@@ -392,6 +392,7 @@ private fun PartnerAdminReviewScreen(
     var reference by remember { mutableStateOf("") }
     var verified by remember { mutableStateOf(false) }
     var payoutOperation by remember { mutableStateOf("initiate") }
+    var revealedBank by remember(settlement?.bankReference) { mutableStateOf<String?>(null) }
     var announcementOpen by remember { mutableStateOf(false) }
     var announcementTitle by remember { mutableStateOf("") }
     var announcementBody by remember { mutableStateOf("") }
@@ -443,7 +444,7 @@ private fun PartnerAdminReviewScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminSettlements, key = { it.jobId }) { row ->
                     OutlinedButton(onClick = {
-                        settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = "initiate"
+                        settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = if (row.bankReference.isNotBlank()) "manual" else "initiate"
                     }) { Text("${row.jobId} · ₹${row.amount}") }
                 }
             }
@@ -480,7 +481,7 @@ private fun PartnerAdminReviewScreen(
                         Text("${review.phone}  |  ${review.category}", color = Colors.muted)
                         Text("${review.area}, ${review.city}", color = Colors.muted)
                         Text("Services: ${review.skills.joinToString().ifBlank { "Not listed" }}")
-                        Text("Payout UPI: ${review.upiId.ifBlank { "Missing" }}")
+                        Text("Payout: ${review.bankLabel.ifBlank { review.upiId.takeUnless { it == "null" || it.isBlank() } ?: "Missing" }}")
                         Text("Identity: ${review.idType.ifBlank { "Document" }} (${review.kycStatus.ifBlank { "unknown" }})", color = Colors.muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Government ID" to review.governmentIdUrl, "Selfie" to review.selfieUrl, "Address proof" to review.addressProofUrl)
@@ -505,15 +506,21 @@ private fun PartnerAdminReviewScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Job ${row.jobId}: ₹${row.amount}")
-                    Text("UPI: ${row.vpa.ifBlank { "Unavailable" }}")
-                    if (!row.payoutVerified && row.vpa.isNotBlank()) {
-                        TextButton(enabled = verified && !state.isProfileSaving, onClick = {
+                    Text(if (row.bankReference.isNotBlank()) row.bankLabel else "UPI: ${row.vpa.ifBlank { "Unavailable" }}")
+                    if (!row.payoutVerified && (row.vpa.isNotBlank() || row.bankReference.isNotBlank())) {
+                        if (row.bankReference.isNotBlank()) {
+                            TextButton(onClick = { viewModel.revealBank(row) { revealedBank = it } }) { Text("Review bank details") }
+                            revealedBank?.let { Text(it) }
+                        }
+                        TextButton(enabled = verified && !state.isProfileSaving && (row.bankReference.isBlank() || revealedBank != null), onClick = {
                             viewModel.verifyPayout(row) { settlement = null; verified = false }
                         }) { Text("Mark independently verified") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { payoutOperation = "initiate"; verified = false }) { Text(if (payoutOperation == "initiate") "Cashfree: initiate" else "Initiate") }
-                        TextButton(onClick = { payoutOperation = "reconcile"; verified = false }) { Text(if (payoutOperation == "reconcile") "Cashfree: reconcile" else "Reconcile") }
+                        if (row.bankReference.isBlank()) {
+                            TextButton(onClick = { payoutOperation = "initiate"; verified = false }) { Text(if (payoutOperation == "initiate") "Cashfree: initiate" else "Initiate") }
+                            TextButton(onClick = { payoutOperation = "reconcile"; verified = false }) { Text(if (payoutOperation == "reconcile") "Cashfree: reconcile" else "Reconcile") }
+                        }
                         TextButton(onClick = { payoutOperation = "manual"; verified = false }) { Text(if (payoutOperation == "manual") "Manual selected" else "Manual") }
                     }
                     if (payoutOperation == "manual") {
@@ -522,7 +529,7 @@ private fun PartnerAdminReviewScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(verified, { verified = it })
-                        Text(if (!row.payoutVerified) "I independently verified the beneficiary and UPI ownership." else if (payoutOperation == "manual") "I verified the successful transfer and amount." else "I confirm this ${payoutOperation} operation for this job.")
+                        Text(if (!row.payoutVerified) "I independently verified the beneficiary and account ownership." else if (payoutOperation == "manual") "I verified the successful transfer and amount." else "I confirm this ${payoutOperation} operation for this job.")
                     }
                 }
             },
@@ -985,10 +992,31 @@ private fun WorkSetupStep(state: SevamPartnerUiState, viewModel: SevamAppViewMod
 private fun PayoutStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     PartnerCard {
         Text("Payout details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Enter your UPI ID for verification before payouts can be sent.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(state.payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
+        PayoutFields(state.payout, viewModel)
         state.authErrorMessage?.let { ErrorText(it) }
         PrimaryAction("Submit for admin review", onClick = viewModel::submitPayout)
+    }
+}
+
+@Composable
+private fun PayoutFields(payout: PayoutDetails, viewModel: SevamAppViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("UPI", "BANK").forEach { type ->
+            FilterChip(selected = payout.type == type, onClick = {
+                if (payout.type != type) viewModel.updatePayout(PayoutDetails(type = type))
+            }, label = { Text(if (type == "BANK") "Bank account" else "UPI") })
+        }
+    }
+    if (payout.type == "BANK") {
+        OutlinedTextField(payout.holder, { viewModel.updatePayout(payout.copy(holder = it.take(120), added = false)) }, label = { Text("Account holder") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(payout.bankName, { viewModel.updatePayout(payout.copy(bankName = it.take(120), added = false)) }, label = { Text("Bank name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(payout.ifsc, { viewModel.updatePayout(payout.copy(ifsc = it.uppercase().take(11), added = false)) }, label = { Text("IFSC") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(payout.accountNumber, { viewModel.updatePayout(payout.copy(accountNumber = it.filter(Char::isDigit).take(18), added = false)) },
+            label = { Text("Account number") }, placeholder = { Text(if (payout.last4.isNotEmpty()) "Ending in ${payout.last4}" else "Enter account number") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+    } else {
+        OutlinedTextField(payout.upiId, viewModel::updateUpi, label = { Text("UPI ID") }, placeholder = { Text("name@upi") }, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -1783,14 +1811,8 @@ private fun ProfileEditorDialog(state: SevamPartnerUiState, viewModel: SevamAppV
                         }
                     }
                     else -> {
-                        Text("Your UPI ID must be verified before payouts can be sent. Changing it requires new verification.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedTextField(
-                            value = state.payout.upiId,
-                            onValueChange = viewModel::updateUpi,
-                            label = { Text("UPI ID") },
-                            placeholder = { Text("name@bank") },
-                            singleLine = true,
-                        )
+                        Text("Payout details must be verified before payment. Changes require verification.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                        PayoutFields(state.payout, viewModel)
                     }
                 }
                 state.authErrorMessage?.let { ErrorText(it) }

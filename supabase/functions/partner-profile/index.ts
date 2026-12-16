@@ -1,5 +1,6 @@
 import { AuthError, error, handleOptions, json, normaliseStringArray, partnerContext, readJson, requestBodyError, verifiedE164Phone } from "../_shared/partner.ts";
 import { partnerCatalog, validPartnerSkills } from "../_shared/partner_catalog.ts";
+import { encryptBank, validBankDetails } from "../_shared/partner_bank.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -145,7 +146,21 @@ Deno.serve(async (request) => {
       const currentKycStatus = String(worker.kycStatus ?? "NOT_STARTED");
       const requestedKycStatus = String(kyc?.status ?? currentKycStatus);
       const upiId = String(payout?.upiId ?? "").trim();
-      const payoutAdded = /^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/.test(upiId);
+      const bank = payout?.bank as Record<string, unknown> | undefined;
+      let encryptedBank: Record<string, string> | null = null;
+      if (bank) {
+        if (!validBankDetails(bank)) return error("Enter valid bank details and IFSC", 422);
+        const key = Deno.env.get("PARTNER_BANK_ENCRYPTION_KEY");
+        if (!key) return error("Bank details are temporarily unavailable", 503);
+        encryptedBank = { ciphertext: await encryptBank(String(bank.accountNumber), key),
+          last4: String(bank.accountNumber).slice(-4), ifsc: String(bank.ifsc),
+          holder: String(bank.holder).trim(), name: String(bank.bankName).trim() };
+      }
+      const existingPayout = await db.from("worker_payout_accounts").select("type,upiId,bankReference")
+        .eq("workerId", worker.id).maybeSingle();
+      if (existingPayout.error) throw existingPayout.error;
+      const validUpi = /^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/.test(upiId);
+      const payoutAdded = Boolean(encryptedBank || validUpi || (!upiId && existingPayout.data?.type === "BANK" && existingPayout.data.bankReference));
       let submittedKycDocuments: Record<string, unknown> | null = null;
       if (requestedApprovalStatus === "UNDER_REVIEW" || requestedKycStatus === "SUBMITTED") {
         const documentsResult = await db.from("worker_kyc_documents")
@@ -169,7 +184,7 @@ Deno.serve(async (request) => {
           : String(rawExperience).trim() !== "";
         const hasWorkSetup = Boolean(hasExperience && serviceArea && availability && preferredWorkTypes.length && selectedSkills.length);
         if (requestedApprovalStatus === "UNDER_REVIEW" && (!hasProfile || !hasCategory || !skills.length || !payoutAdded || !hasWorkSetup)) {
-          return error("Complete your profile, work preferences, KYC documents, services, and UPI payout details before submitting for review", 422);
+          return error("Complete your profile, work preferences, KYC documents, services, and payout details before submitting for review", 422);
         }
       }
       const beginsReview = requestedApprovalStatus === "UNDER_REVIEW";
@@ -207,8 +222,9 @@ Deno.serve(async (request) => {
         p_update_kyc: Boolean(kyc),
         p_kyc_id_type: String(kyc?.idType ?? "Aadhaar"),
         p_kyc_submitted_at: kycStatus === "SUBMITTED" || kycStatus === "UNDER_REVIEW" ? now : null,
-        p_update_payout: Boolean(payout && payoutAdded),
+        p_update_payout: validUpi && existingPayout.data?.upiId !== upiId,
         p_upi_id: upiId,
+        p_bank: encryptedBank,
       });
       if (profileSave.error) {
         if (profileSave.error.message?.includes("Complete active jobs before changing service coverage")) {
@@ -231,7 +247,7 @@ Deno.serve(async (request) => {
     if (kycResult.error) throw kycResult.error;
     const kycDocuments = kycResult.data;
     const payoutResult = await latest.db.from("worker_payout_accounts")
-      .select("type,upiId")
+      .select("type,upiId,bankName,accountHolderName,accountLast4,ifsc,isVerified")
       .eq("workerId", latest.worker.id)
       .maybeSingle();
     if (payoutResult.error) throw payoutResult.error;
@@ -249,7 +265,9 @@ Deno.serve(async (request) => {
       payout: payoutResult.data ? {
         type: payoutResult.data.type,
         upiId: payoutResult.data.upiId,
-        added: Boolean(payoutResult.data.upiId),
+        bankName: payoutResult.data.bankName, holder: payoutResult.data.accountHolderName,
+        last4: payoutResult.data.accountLast4, ifsc: payoutResult.data.ifsc, verified: payoutResult.data.isVerified,
+        added: Boolean(payoutResult.data.upiId || payoutResult.data.type === "BANK" && payoutResult.data.accountLast4),
       } : null,
     });
   } catch (cause) {

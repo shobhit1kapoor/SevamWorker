@@ -107,7 +107,18 @@ data class WorkSetup(
 data class PayoutDetails(
     val upiId: String = "",
     val added: Boolean = false,
+    val type: String = "UPI",
+    val bankName: String = "",
+    val holder: String = "",
+    val accountNumber: String = "",
+    val last4: String = "",
+    val ifsc: String = "",
 )
+
+internal fun PayoutDetails.isValid(): Boolean = if (type == "BANK") {
+    (accountNumber.matches(Regex("[0-9]{9,18}")) || (added && accountNumber.isEmpty() && last4.matches(Regex("[0-9]{4}")))) &&
+        ifsc.matches(Regex("[A-Z]{4}0[A-Z0-9]{6}")) && bankName.trim().length in 2..120 && holder.trim().length in 2..120
+} else upiId.matches(Regex("[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}"))
 
 data class NotificationPreferences(
     val jobRequests: Boolean = true,
@@ -137,7 +148,8 @@ data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>, val nextOffset: Int? = null)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
-data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false)
+data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false,
+    val bankReference: String = "", val bankLabel: String = "")
 
 data class PartnerJob(
     val id: String,
@@ -177,6 +189,7 @@ data class AdminWorkerReview(
     val governmentIdUrl: String?,
     val selfieUrl: String?,
     val addressProofUrl: String?,
+    val bankLabel: String = "",
 )
 
 data class SevamPartnerUiState(
@@ -652,11 +665,15 @@ class SevamAppViewModel @Inject constructor(
         _uiState.update { it.copy(payout = it.payout.copy(upiId = value), authErrorMessage = null, uiMessage = null) }
     }
 
+    fun updatePayout(value: PayoutDetails) {
+        _uiState.update { it.copy(payout = value, authErrorMessage = null, uiMessage = null) }
+    }
+
     fun submitPayout() {
         if (_uiState.value.onboardingSaving) return
         val payout = _uiState.value.payout
-        if (!payout.upiId.matches(Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$"))) {
-            _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID to continue. Bank transfer setup is not available yet.") }
+        if (!payout.isValid()) {
+            _uiState.update { it.copy(authErrorMessage = "Enter valid payout details to continue.") }
             return
         }
         _uiState.update {
@@ -992,12 +1009,16 @@ class SevamAppViewModel @Inject constructor(
         if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || row.vpa.isBlank()) return
         _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
         viewModelScope.launch {
-            val saved = repository.verifyPayout(row.workerId, row.vpa)
+            val saved = repository.verifyPayout(row.workerId, if (row.bankReference.isNotBlank()) "BANK:${row.bankReference}" else row.vpa)
             _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
                 authErrorMessage = if (saved) null else "Payout verification failed. Refresh the queue.",
                 uiMessage = if (saved) "Payout destination verified." else null) }
             if (saved && _uiState.value.isAdmin) { loadAdminSettlements(); onResult(true) }
         }
+    }
+
+    fun revealBank(row: AdminSettlement, onResult: (String?) -> Unit) {
+        viewModelScope.launch { onResult(repository.bankDetails(row.workerId, row.bankReference)) }
     }
 
     fun recordSettlement(job: AdminSettlement, provider: String, reference: String) {
@@ -1250,8 +1271,8 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update { it.copy(authErrorMessage = "Select at least one service.") }
             return
         }
-        if (current.profileEditor == "payout" && !current.payout.upiId.matches(Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$"))) {
-            _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID. Bank transfer setup is not available yet.") }
+        if (current.profileEditor == "payout" && !current.payout.isValid()) {
+            _uiState.update { it.copy(authErrorMessage = "Enter valid payout details.") }
             return
         }
         _uiState.update { it.copy(isProfileSaving = true) }

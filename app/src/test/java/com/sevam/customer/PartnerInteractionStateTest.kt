@@ -518,11 +518,13 @@ class PartnerInteractionStateTest {
     fun bankAccountLastFourAloneCannotPassPayoutOnboarding() = runTest {
         val viewModel = createViewModel(mainDispatcherRule.dispatcher)
         viewModel.completeDebugLogin()
+        viewModel.updatePayout(PayoutDetails(type = "BANK", bankName = "Example Bank", holder = "Ramesh Kumar",
+            ifsc = "HDFC0001234", last4 = "1234"))
         viewModel.submitPayout()
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.onboardingStep).isEqualTo(OnboardingStep.BASIC_PROFILE)
-        assertThat(viewModel.uiState.value.authErrorMessage).contains("valid UPI ID")
+        assertThat(viewModel.uiState.value.authErrorMessage).contains("valid payout details")
     }
 
     @Test

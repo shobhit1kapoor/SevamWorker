@@ -96,6 +96,7 @@ $$;
 \ir ../migrations/202612160030_kyc_upload_cleanup.sql
 \ir ../migrations/202612160031_push_rejection_lookup.sql
 \ir ../migrations/202612160032_rejected_job_accept_guard.sql
+\ir ../migrations/202612160033_partner_bank_details.sql
 do $$
 begin
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
@@ -127,6 +128,38 @@ begin
   worker := result->'worker'->>'id';
   result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000002', '+919000000002');
   other_worker := result->'worker'->>'id';
+  update public.partner_admins set role = 'SUPER_ADMIN' where "userId" = '00000000-0000-0000-0000-000000000003';
+  perform public.partner_update_profile_atomic(
+    other_worker, '00000000-0000-0000-0000-000000000002', 'Bank Worker', '+919000000002',
+    array['PLUMBING'], 'PAYOUT', false, 'Plumber', 'Gurugram', 'Sector 45',
+    'Daytime', '{"selectedSkills":["Tap repair"]}', 'NOT_STARTED', 'NOT_SUBMITTED', 'ADDED', '{}',
+    null, now()::timestamp, false, null, null, false, '',
+    '{"ciphertext":"encrypted-fixture","last4":"9012","ifsc":"HDFC0001234","holder":"Bank Worker","name":"Example Bank"}'
+  );
+  declare
+    ref uuid;
+  begin
+    select "bankReference" into ref from public.worker_payout_accounts where "workerId" = other_worker and type = 'BANK';
+    if ref is null then raise exception 'Bank destination not saved'; end if;
+    perform public.partner_verify_bank_payout('00000000-0000-0000-0000-000000000003', other_worker, ref);
+    if not exists (select 1 from public.worker_payout_accounts where "workerId" = other_worker and "isVerified") then
+      raise exception 'Bank verification failed';
+    end if;
+    perform public.partner_update_profile_atomic(
+      other_worker, '00000000-0000-0000-0000-000000000002', 'Bank Worker', '+919000000002',
+      array['PLUMBING'], 'PAYOUT', false, 'Plumber', 'Gurugram', 'Sector 45',
+      'Daytime', '{"selectedSkills":["Tap repair"]}', 'NOT_STARTED', 'NOT_SUBMITTED', 'ADDED', '{}',
+      null, now()::timestamp, false, null, null, false, '',
+      '{"ciphertext":"new-encrypted-fixture","last4":"3456","ifsc":"HDFC0001234","holder":"Bank Worker","name":"Example Bank"}'
+    );
+    if exists (select 1 from public.worker_payout_accounts where "workerId" = other_worker and "isVerified") then
+      raise exception 'Changed bank destination retained verification';
+    end if;
+    begin
+      perform public.partner_verify_bank_payout('00000000-0000-0000-0000-000000000003', other_worker, ref);
+      raise exception 'Stale bank reference accepted';
+    exception when others then if sqlerrm <> 'Destination changed' then raise; end if; end;
+  end;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
     array['PLUMBING'], 'PAYOUT', false, 'Plumber', 'Gurugram', 'Sector 45',

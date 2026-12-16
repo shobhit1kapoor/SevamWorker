@@ -61,6 +61,7 @@ interface PartnerRepository {
     suspend fun publishAnnouncement(title: String, body: String): Boolean = false
     suspend fun cashfreePayout(jobId: String, operation: String): String? = null
     suspend fun verifyPayout(workerId: String, vpa: String): Boolean = false
+    suspend fun bankDetails(workerId: String, reference: String): String? = null
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean = true
     suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
     suspend fun fetchAdminThread(id: String): SupportThread?
@@ -553,6 +554,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
     override suspend fun cashfreePayout(jobId: String, operation: String) = apiClient.cashfreePayout(jobId, operation)
     override suspend fun verifyPayout(workerId: String, vpa: String) = apiClient.verifyPayout(workerId, vpa)
+    override suspend fun bankDetails(workerId: String, reference: String) = apiClient.bankDetails(workerId, reference)
     override suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String) =
         apiClient.recordSettlement(job, provider, reference)
     override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
@@ -815,6 +817,12 @@ class PartnerApiClient @Inject constructor(
         val payout = JSONObject()
             .put("upiId", state.payout.upiId)
             .put("added", state.payout.added)
+        if (state.payout.type == "BANK") {
+            payout.put("upiId", "")
+            if (state.payout.accountNumber.isNotEmpty()) payout.put("bank", JSONObject()
+                .put("accountNumber", state.payout.accountNumber).put("ifsc", state.payout.ifsc)
+                .put("bankName", state.payout.bankName).put("holder", state.payout.holder))
+        }
         val notificationPreferences = JSONObject()
             .put("jobRequests", state.notificationPreferences.jobRequests)
             .put("jobUpdates", state.notificationPreferences.jobUpdates)
@@ -915,7 +923,9 @@ class PartnerApiClient @Inject constructor(
                 val row = rows.optJSONObject(index) ?: continue
                 val payout = row.optJSONObject("payout")
                 add(AdminSettlement(row.optString("jobId"), row.optString("workerId"), row.optDouble("workerAmount"),
-                    payout?.optString("upiId").orEmpty(), payout?.optBoolean("isVerified") == true))
+                    payout?.optString("upiId").orEmpty().takeUnless { it == "null" }.orEmpty(), payout?.optBoolean("isVerified") == true,
+                    payout?.optString("bankReference").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                    if (payout?.optString("type") == "BANK") "${payout.optString("bankName")} • ${payout.optString("accountLast4")} • ${payout.optString("ifsc")}" else ""))
             }
         }
     }
@@ -928,9 +938,18 @@ class PartnerApiClient @Inject constructor(
         requestJson("POST", "partner-admin-review?action=cashfree", JSONObject()
             .put("jobId", jobId).put("operation", operation).put("confirm", true))?.optString("status")
 
-    suspend fun verifyPayout(workerId: String, vpa: String): Boolean =
-        requestJson("POST", "partner-admin-review?action=verify-payout", JSONObject()
-            .put("workerId", workerId).put("vpa", vpa).put("confirm", true))?.optBoolean("ok") == true
+    suspend fun verifyPayout(workerId: String, vpa: String): Boolean {
+        val bank = vpa.startsWith("BANK:")
+        return requestJson("POST", "partner-admin-review?action=${if (bank) "verify-bank" else "verify-payout"}", JSONObject()
+            .put("workerId", workerId).put(if (bank) "reference" else "vpa", if (bank) vpa.removePrefix("BANK:") else vpa)
+            .put("confirm", true))?.optBoolean("ok") == true
+    }
+
+    suspend fun bankDetails(workerId: String, reference: String): String? {
+        val result = requestJson("POST", "partner-admin-review?action=bank-details", JSONObject()
+            .put("workerId", workerId).put("reference", reference).put("confirm", true)) ?: return null
+        return "${result.optString("holder")} | ${result.optString("bankName")} | ${result.optString("accountNumber")} | ${result.optString("ifsc")}"
+    }
 
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean =
         requestJson("POST", "partner-admin-review?action=settlements", JSONObject().put("jobId", job.jobId)
@@ -1133,7 +1152,13 @@ class PartnerProfileResponse(private val json: JSONObject) {
                 status = partner?.optString("kycStatus").toKycStatus(state.kyc.status),
             ),
             payout = state.payout.copy(
-                upiId = payout?.optString("upiId").orEmpty().ifBlank { state.payout.upiId },
+                type = payout?.optString("type").orEmpty().ifBlank { state.payout.type },
+                upiId = payout?.optString("upiId").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                bankName = payout?.optString("bankName").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                holder = payout?.optString("holder").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                last4 = payout?.optString("last4").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                ifsc = payout?.optString("ifsc").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                accountNumber = "",
                 added = payout?.optBoolean("added", state.payout.added) ?: state.payout.added,
             ),
             notificationPreferences = NotificationPreferences(
@@ -1226,6 +1251,7 @@ private fun JSONArray?.toAdminReviewList(): List<AdminWorkerReview>? {
                     governmentIdUrl = kyc?.optString("governmentIdUrl")?.takeIf(String::isNotBlank),
                     selfieUrl = kyc?.optString("selfieUrl")?.takeIf(String::isNotBlank),
                     addressProofUrl = kyc?.optString("addressProofUrl")?.takeIf(String::isNotBlank),
+                    bankLabel = if (payout?.optString("type") == "BANK") "${payout.optString("bankName")} ending ${payout.optString("accountLast4")}" else "",
                 ),
             )
         }

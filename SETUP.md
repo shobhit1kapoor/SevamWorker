@@ -149,6 +149,20 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+### Bank payout details
+
+Apply `202612160033_partner_bank_details.sql` before deploying `partner-profile` and
+`partner-admin-review`. Configure a server-only `PARTNER_BANK_ENCRYPTION_KEY` Edge
+secret containing 32 cryptographically random bytes encoded as base64. Back it up
+in a secret manager; losing it makes stored account numbers unreadable. Plan a
+versioned re-encryption before rotating it. Never put it in Android or Git.
+
+Bank account numbers are encrypted with AES-GCM; only super admins can reveal
+them, with an access audit. Independently verify ownership before marking a
+destination verified. Bank transfers currently require an external manual
+payment and recording its reference in the settlement dialog. Cashfree automation
+supports UPI only; do not treat a manual record as a provider transfer.
+
 After deploying to staging, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in your shell and run
 `node scripts/check-hosted-backend.mjs`. This read-only preflight checks phone auth configuration and
 anonymous rejection by deployed partner functions. It does not prove SMS delivery, migration parity,

@@ -1,5 +1,6 @@
 import { AuthError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient } from "../_shared/partner.ts";
 import { cashfreeRequest, TransferNotFound, type CashfreeEnvironment } from "../_shared/cashfree.ts";
+import { decryptBank } from "../_shared/partner_bank.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -14,6 +15,36 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "bank-details") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method !== "POST") return error("Method not allowed", 405);
+      const body = await readJson(request);
+      if (body.confirm !== true || !body.workerId || !body.reference) return error("Confirmation required", 422);
+      const account = await db.from("worker_payout_accounts")
+        .select("bankCiphertext,bankReference,bankName,accountHolderName,ifsc")
+        .eq("workerId", String(body.workerId)).eq("type", "BANK").eq("bankReference", String(body.reference)).maybeSingle();
+      if (account.error) throw account.error;
+      if (!account.data?.bankCiphertext) return error("Destination changed", 409);
+      const key = Deno.env.get("PARTNER_BANK_ENCRYPTION_KEY");
+      if (!key) return error("Bank details unavailable", 503);
+      const number = await decryptBank(account.data.bankCiphertext, key);
+      const audit = await db.from("partner_bank_access_audit").insert({
+        workerId: String(body.workerId), reference: String(body.reference), accessedBy: user.id,
+      });
+      if (audit.error) throw audit.error;
+      return json({ accountNumber: number, bankName: account.data.bankName, holder: account.data.accountHolderName, ifsc: account.data.ifsc });
+    }
+    if (action === "verify-bank") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method !== "POST") return error("Method not allowed", 405);
+      const body = await readJson(request);
+      if (body.confirm !== true || !body.workerId || !body.reference) return error("Verification required", 422);
+      const result = await db.rpc("partner_verify_bank_payout", {
+        p_admin: user.id, p_worker: String(body.workerId), p_reference: String(body.reference),
+      });
+      if (result.error) return error("Destination changed or verification failed", 409);
+      return json({ ok: true });
+    }
     if (action === 'verify-payout') {
       if (admin.data.role !== 'SUPER_ADMIN') return error('Super admin required', 403);
       if (request.method !== 'POST') return error('Method not allowed', 405);
@@ -97,8 +128,8 @@ Deno.serve(async (request) => {
         const pending = await db.rpc("partner_pending_settlements");
         if (pending.error) throw pending.error;
         const ids = [...new Set((pending.data ?? []).map((row: { workerId: string }) => row.workerId))];
-        const accounts = ids.length ? await db.from('worker_payout_accounts').select('workerId,upiId,isVerified')
-          .in('workerId', ids).eq('type', 'UPI') : { data: [], error: null };
+        const accounts = ids.length ? await db.from('worker_payout_accounts').select('workerId,type,upiId,isVerified,bankReference,bankName,accountLast4,ifsc')
+          .in('workerId', ids) : { data: [], error: null };
         if (accounts.error) throw accounts.error;
         return json({ earnings: (pending.data ?? []).map((row: { workerId: string }) => ({ ...row,
           payout: accounts.data?.find(account => account.workerId === row.workerId) ?? null })) });
@@ -153,7 +184,7 @@ Deno.serve(async (request) => {
       const [usersResult, documentsResult, payoutResult] = await Promise.all([
         db.from("users").select("id,name,phone").in("id", userIds),
         db.from("worker_kyc_documents").select("workerId,idType,governmentIdUrl,selfieUrl,addressProofUrl,status").in("workerId", workerIds),
-        db.from("worker_payout_accounts").select("workerId,type,upiId").in("workerId", workerIds),
+        db.from("worker_payout_accounts").select("workerId,type,upiId,bankName,accountLast4,ifsc").in("workerId", workerIds),
       ]);
       if (usersResult.error) throw usersResult.error;
       if (documentsResult.error) throw documentsResult.error;
