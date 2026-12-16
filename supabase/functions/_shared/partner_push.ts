@@ -85,3 +85,15 @@ function areaMatches(available: unknown, requested: string): boolean {
   if (!availableArea || !requestedArea) return false;
   return availableArea.includes(requestedArea) || requestedArea.includes(availableArea);
 }
+export function wantsInboxPush(eventKey: string, preferences: unknown): boolean {
+  const prefs = asObject(preferences);
+  const key = eventKey.split(":", 1)[0];
+  const preference: Record<string, string> = {
+    review: "accountUpdates", support: "accountUpdates", progress: "jobUpdates",
+    completed: "earnings", settlement: "earnings", announcement: "promotions",
+  };
+  const setting = preference[key];
+  if (!setting) return false;
+  return typeof prefs[setting] === "boolean" ? prefs[setting] as boolean : setting !== "promotions";
+}
+

@@ -1,5 +1,5 @@
 import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
-import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
+import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "./partner_push.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 
 Deno.test("bounded uploads reject declared and streamed oversized bodies", async () => {
@@ -147,3 +147,9 @@ Deno.test("jobs require a named service and a selected worker skill", () => {
 function jobCategoriesByJobTypeForTest(type: string): string | undefined {
   return jobCategoriesByType[type]?.[0];
 }
+Deno.test("inbox push respects current preferences and defaults to no promotions", () => {
+  if (!wantsInboxPush("review:1", {}) || wantsInboxPush("announcement:1", {})) throw new Error("Incorrect defaults");
+  if (wantsInboxPush("settlement:1", { earnings: false })) throw new Error("Earnings opt-out ignored");
+  if (!wantsInboxPush("announcement:1", { promotions: true })) throw new Error("Promotion opt-in ignored");
+  if (wantsInboxPush("unknown:1", { accountUpdates: true })) throw new Error("Unknown event allowed");
+});

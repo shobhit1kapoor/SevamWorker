@@ -1,5 +1,5 @@
 import { env, error, handleOptions, json, readJson, serviceClient } from "../_shared/partner.ts";
-import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "../_shared/partner_push.ts";
+import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "../_shared/partner_push.ts";
 
 const encoder = new TextEncoder();
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -25,10 +25,16 @@ Deno.serve(async (request) => {
     }
     if (event.table === "partner_inbox") {
       const db = serviceClient();
-      const inbox = await db.from("partner_inbox").select("id,workerId,title,body")
+      const inbox = await db.from("partner_inbox").select("id,workerId,eventKey")
         .eq("id", String(record.id ?? "")).maybeSingle();
       if (inbox.error) throw inbox.error;
       if (!inbox.data) return json({ sent: 0, skipped: true });
+      const worker = await db.from("worker_profiles").select("notificationPreferences")
+        .eq("id", inbox.data.workerId).maybeSingle();
+      if (worker.error) throw worker.error;
+      if (!worker.data || !wantsInboxPush(inbox.data.eventKey, worker.data.notificationPreferences)) {
+        return json({ sent: 0, skipped: true });
+      }
       const devices = await db.from("partner_device_tokens").select("token").eq("workerId", inbox.data.workerId);
       if (devices.error) throw devices.error;
       if (!devices.data?.length) return json({ sent: 0 });
