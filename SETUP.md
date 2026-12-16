@@ -74,6 +74,8 @@ Apply `202612160005_preserve_role_on_profile_save.sql` to prevent partner profil
 
 Apply `202612160006_otp_extension_search_path.sql` so OTP hashing resolves pgcrypto when installed in Supabase's `extensions` schema. The disposable `supabase/tests/otp_extensions.sql` exercises issuance, invalid codes, start and completion with pgcrypto installed there.
 
+Apply `202612160007_admin_category_identifier.sql` to repair approval on existing deployments. The CI test `supabase/tests/migration_chain.sql` runs the full migration sequence against a synthetic shared schema and exercises onboarding, approval, job OTPs, earnings and inbox events. It is not a substitute for testing against the actual customer schema in staging.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

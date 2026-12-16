@@ -63,7 +63,7 @@ begin
     if v_documents."governmentIdUrl" is null or v_documents."selfieUrl" is null
       or v_documents."addressProofUrl" is null or v_service_count = 0
       or coalesce(v_payout."upiId", '') !~ '^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$'
-      or coalesce(v_worker.primaryCategory, '') not in (
+      or coalesce(v_worker."primaryCategory", '') not in (
         'Electrician', 'Plumber', 'House Help', 'House Cooking', 'Haircut/Grooming',
         'Labour', 'Carpentry', 'Miscellaneous', 'Appliance Repair', 'Pest Control'
       ) or coalesce(v_worker.city, '') = ''

@@ -1,0 +1,144 @@
+\set ON_ERROR_STOP on
+-- Disposable fixture for the shared customer schema, not a production schema dump.
+begin;
+create role anon;
+create role authenticated;
+create role service_role;
+create schema auth;
+create table auth.users (id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create schema storage;
+create table storage.buckets (
+  id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+);
+create schema extensions;
+create extension pgcrypto with schema extensions;
+set search_path = public, extensions, pg_temp;
+create type public."UserType" as enum ('CUSTOMER', 'WORKER');
+create table public.users (
+  id text primary key, name text, phone text, "userType" public."UserType", "updatedAt" timestamp
+);
+create table public.worker_profiles (
+  id text primary key default gen_random_uuid()::text, "userId" text references public.users(id),
+  skills text[], "isOnline" boolean, "isApproved" boolean, rating numeric, "totalJobs" integer,
+  "totalEarnings" numeric, "lastLocUpdateMs" bigint, "updatedAt" timestamp
+);
+create table public.service_categories (id text primary key);
+create table public.services (id text primary key);
+create table public.jobs (
+  id text primary key, "customerId" text references public.users(id), "workerId" text references public.worker_profiles(id),
+  status text, type text, "serviceName" text, city text, area text, "scheduledAt" timestamp,
+  "createdAt" timestamp, "acceptedAt" timestamp, "startedAt" timestamp, "completedAt" timestamp,
+  "updatedAt" timestamp, "estimatedPrice" numeric, "finalPrice" numeric
+);
+create table public.booking_assignments (
+  "jobId" text references public.jobs(id), "workerId" text references public.worker_profiles(id),
+  "assignedAt" timestamp, "acceptedAt" timestamp, "startedAt" timestamp,
+  "completedAt" timestamp, "updatedAt" timestamp
+);
+\ir ../migrations/202606080001_partner_backend.sql
+\ir ../migrations/202606080002_partner_backend_retry.sql
+\ir ../migrations/202612150001_partner_job_action_atomic.sql
+\ir ../migrations/202612150002_partner_kyc_storage.sql
+\ir ../migrations/202612150003_partner_kyc_upsert.sql
+\ir ../migrations/202612150004_partner_earnings_summary.sql
+\ir ../migrations/202612150005_secure_customer_job_otps.sql
+\ir ../migrations/202612150006_partner_admin_review.sql
+\ir ../migrations/202612150007_partner_dashboard_jobs.sql
+\ir ../migrations/202612150008_partner_notification_preferences.sql
+\ir ../migrations/202612150009_core_rls_hardening.sql
+\ir ../migrations/202612150010_online_accept_guard.sql
+\ir ../migrations/202612150011_partner_support_tickets.sql
+\ir ../migrations/202612150012_atomic_partner_profile_save.sql
+\ir ../migrations/202612150013_partner_push_tokens.sql
+\ir ../migrations/202612150014_job_accept_eligibility.sql
+\ir ../migrations/202612150015_require_selected_job_service.sql
+\ir ../migrations/202612150016_partner_inbox.sql
+\ir ../migrations/202612160001_lock_reviewed_kyc.sql
+\ir ../migrations/202612160002_preserve_account_role.sql
+\ir ../migrations/202612160003_atomic_partner_bootstrap.sql
+\ir ../migrations/202612160004_partner_support_threads.sql
+\ir ../migrations/202612160005_preserve_role_on_profile_save.sql
+\ir ../migrations/202612160006_otp_extension_search_path.sql
+-- Simulate an older deployed function with the unquoted field.
+do $$
+declare definition text;
+begin
+  select pg_get_functiondef('public.partner_admin_review_worker(uuid,text,text,text)'::regprocedure) into definition;
+  execute replace(definition, 'v_worker."primaryCategory"', 'v_worker.primaryCategory');
+end;
+$$;
+\ir ../migrations/202612160007_admin_category_identifier.sql
+do $$
+begin
+  if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
+    raise exception 'Private KYC bucket missing';
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'partner_job_accept_eligibility_guard') then
+    raise exception 'Job eligibility trigger missing';
+  end if;
+end;
+$$;
+
+-- Exercise the composed functions and triggers, not just DDL creation.
+do $$
+declare
+  worker text;
+  other_worker text;
+  result jsonb;
+begin
+  insert into auth.users values ('00000000-0000-0000-0000-000000000003');
+  insert into public.partner_admins ("userId") values ('00000000-0000-0000-0000-000000000003');
+  insert into public.users (id, name, "userType") values ('customer', 'Customer', 'CUSTOMER');
+  result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000001', '+919000000001');
+  worker := result->'worker'->>'id';
+  result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000002', '+919000000002');
+  other_worker := result->'worker'->>'id';
+  perform public.partner_update_profile_atomic(
+    worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
+    array['PLUMBING'], 'PAYOUT', false, 'Plumber', 'Gurugram', 'Sector 45',
+    'Daytime', '{"selectedSkills":["Tap repair"],"serviceArea":"Sector 45"}',
+    'NOT_STARTED', 'NOT_SUBMITTED', 'ADDED', '{}', null, now()::timestamp,
+    true, 'Aadhaar', now()::timestamp, true, 'ramesh@bank'
+  );
+  -- Fixture object paths stand in for private storage uploads.
+  perform public.partner_save_kyc(worker, null, null, 'id', 'private/id', null);
+  perform public.partner_save_kyc(worker, null, null, 'selfie', 'private/selfie', null);
+  perform public.partner_save_kyc(worker, null, null, 'address', 'private/address', null);
+  perform public.partner_update_profile_atomic(
+    worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
+    array['PLUMBING'], 'ADMIN_REVIEW', false, 'Plumber', 'Gurugram', 'Sector 45',
+    'Daytime', '{"selectedSkills":["Tap repair"],"serviceArea":"Sector 45"}',
+    'UNDER_REVIEW', 'UNDER_REVIEW', 'ADDED', '{}', now()::timestamp, now()::timestamp,
+    true, 'Aadhaar', now()::timestamp, true, 'ramesh@bank'
+  );
+  perform public.partner_admin_review_worker('00000000-0000-0000-0000-000000000003', worker, 'APPROVED', null);
+  update public.worker_profiles set "isOnline" = true where id = worker;
+  insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
+  values ('job', 'customer', 'PENDING', 'PLUMBING', 'Tap repair', 'Gurugram', 'Sector 45', 500, now());
+  result := public.partner_worker_job_action(worker, 'job', 'ACCEPT');
+  if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  perform public.partner_worker_job_action(worker, 'job', 'ON_THE_WAY');
+  perform public.partner_worker_job_action(worker, 'job', 'ARRIVED');
+  perform public.partner_issue_customer_job_otp('customer', 'job', 'START', '123456');
+  result := public.partner_worker_job_action(worker, 'job', 'START', '000000');
+  if result->>'error' is null then raise exception 'Invalid OTP accepted'; end if;
+  result := public.partner_worker_job_action(worker, 'job', 'START', '123456');
+  if result->>'status' <> 'STARTED' then raise exception 'Start failed'; end if;
+  perform public.partner_issue_customer_job_otp('customer', 'job', 'COMPLETION', '654321');
+  result := public.partner_worker_job_action(worker, 'job', 'COMPLETE', '654321');
+  if result->>'status' <> 'COMPLETED' then raise exception 'Completion failed'; end if;
+  if (public.partner_worker_earnings(worker)->>'totalEarnings')::numeric <> 400 then
+    raise exception 'Earnings not reflected';
+  end if;
+  if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" = 'completed:job') then
+    raise exception 'Completion inbox event missing';
+  end if;
+  if exists (select 1 from public.partner_inbox where "workerId" = other_worker) then
+    raise exception 'Inbox event sent to another worker';
+  end if;
+end;
+$$;
+rollback;
