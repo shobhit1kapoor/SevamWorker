@@ -71,6 +71,7 @@ begin
 end;
 $$;
 \ir ../migrations/202612160007_admin_category_identifier.sql
+\ir ../migrations/202612160008_failed_otp_delivery.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then

@@ -80,6 +80,8 @@ Apply `202612160006_otp_extension_search_path.sql` so OTP hashing resolves pgcry
 
 Apply `202612160007_admin_category_identifier.sql` to repair approval on existing deployments. The CI test `supabase/tests/migration_chain.sql` runs the full migration sequence against a synthetic shared schema and exercises onboarding, approval, job OTPs, earnings and inbox events. It is not a substitute for testing against the actual customer schema in staging.
 
+Apply `202612160008_failed_otp_delivery.sql` before deploying `customer-job-otp`. Failed SMS requests invalidate only the matching code; daily request counts still apply. The disposable OTP test covers stale cleanup and retry.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

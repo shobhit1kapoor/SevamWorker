@@ -39,16 +39,26 @@ Deno.serve(async (request) => {
       MessagingServiceSid: messagingServiceSid,
       Body: `Your Sevam job ${kindLabel} code is ${code}. Share it only with your service professional at the ${kindLabel === "start" ? "start" : "completion"} of the service. It expires in 5 minutes.`,
     });
-    const sms = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: form,
-    });
-    if (!sms.ok) {
-      console.error("Twilio rejected a customer job OTP delivery", sms.status);
+    let delivered = false;
+    try {
+      const sms = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: form,
+      });
+      delivered = sms.ok;
+      if (!delivered) console.error("Twilio rejected a customer job OTP delivery", sms.status);
+    } catch {
+      console.error("Twilio customer job OTP request failed");
+    }
+    if (!delivered) {
+      const cleanup = await db.rpc("partner_failed_otp_delivery", {
+        p_job_id: jobId, p_kind: otpKind, p_code: code,
+      });
+      if (cleanup.error) console.error("Could not invalidate rejected OTP delivery");
       return error("Could not send the verification code. Please retry shortly.", 502);
     }
     return json({ sent: true, expiresInSeconds: 300 });

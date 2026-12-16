@@ -23,9 +23,28 @@ create table public.booking_assignments (
 );
 \ir ../migrations/202612150005_secure_customer_job_otps.sql
 \ir ../migrations/202612160006_otp_extension_search_path.sql
+\ir ../migrations/202612160008_failed_otp_delivery.sql
 insert into public.worker_profiles values ('w', true, 'APPROVED', true, 0, 0, now());
 insert into public.jobs (id, "customerId", "workerId", status, "estimatedPrice") values ('j', 'c', 'w', 'ACCEPTED', 100);
 insert into public.booking_assignments ("jobId", "workerId", "workerStatus") values ('j', 'w', 'ARRIVED');
+select public.partner_issue_customer_job_otp('c', 'j', 'START', '123456');
+select public.partner_failed_otp_delivery('j', 'START', '000000');
+do $$
+begin
+  if not exists (select 1 from public.worker_job_otp_secrets where "jobId" = 'j' and "startOtpHash" is not null) then
+    raise exception 'A stale delivery invalidated the current code';
+  end if;
+end;
+$$;
+select public.partner_failed_otp_delivery('j', 'START', '123456');
+do $$
+begin
+  if not exists (select 1 from public.worker_job_otp_secrets where "jobId" = 'j' and "startOtpHash" is null
+    and "startRequestedAt" is null and "startRequestCount" = 1) then
+    raise exception 'Failed delivery cleanup or request count incorrect';
+  end if;
+end;
+$$;
 select public.partner_issue_customer_job_otp('c', 'j', 'START', '123456');
 do $$
 begin
