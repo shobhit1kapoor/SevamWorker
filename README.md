@@ -2,7 +2,7 @@
 
 Sevam Partner is the worker-facing Android app for Sevam service professionals such as plumbers, electricians, labourers, house helpers, home cooks, and grooming workers. A restricted in-app admin route supports reviewing partner applications.
 
-This repository contains a native Kotlin/Compose partner app and a Supabase integration that still requires deployment and staging verification. It includes private KYC upload, profile/service editing, notification preferences, FCM registration and push webhooks, worker-owned support threads, customer OTP issuance, atomic job transitions, earnings and settlement ledgers, audited admin review, and opt-in Cashfree UPI payouts. Live provider delivery and reconciliation require staging verification. Bank transfers are not implemented.
+This repository contains a native Kotlin/Compose partner app and a Supabase integration that still requires deployment and staging verification. It includes private KYC upload, profile/service editing, notification preferences, FCM registration and push webhooks, worker-owned support threads, customer OTP issuance, atomic job transitions, earnings and settlement ledgers, audited admin review, and opt-in Cashfree UPI and bank payouts. Live provider delivery and reconciliation require staging verification.
 
 ## Current Scope
 

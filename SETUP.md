@@ -149,6 +149,14 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+Apply `202612160036_kyc_notice_acknowledgements.sql` before deploying
+`partner-kyc-upload` and the updated Android app. Uploads require the current
+notice acknowledgement version; the server records it per document attempt.
+The notice is not a substitute for a legally reviewed privacy policy, retention
+schedule, and lawful basis. Have your privacy team approve the notice and
+document choices before collecting real identity data. Closure purge removes
+these acknowledgement records alongside partner KYC data.
+
 Sensitive onboarding, OTP, profile editing, payout and admin screens use Android's
 secure window flag. This prevents normal screenshots and recent-app previews
 while those screens are displayed. Documents opened in an external browser

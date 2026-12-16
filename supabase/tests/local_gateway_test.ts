@@ -41,16 +41,20 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(online.status === 403, `Unapproved worker went online (${online.status})`);
   const adminDenied = await call("/functions/v1/partner-admin-review", anon, token);
   assert(adminDenied.status === 403, `Worker accessed admin review (${adminDenied.status})`);
+  const noNotice = await fetch(`${url}/functions/v1/partner-kyc-upload`, {
+    method: "POST", headers: { apikey: anon, Authorization: `Bearer ${token}` }, body: "not an image",
+  });
+  assert(noNotice.status === 422, `KYC upload without acknowledgement accepted (${noNotice.status})`);
   const badUpload = await fetch(`${url}/functions/v1/partner-kyc-upload`, {
     method: "POST",
-    headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Document-Type": "id", "X-File-Content-Type": "image/png" },
+    headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Notice-Version": "2026-12-v1", "X-Kyc-Document-Type": "id", "X-File-Content-Type": "image/png" },
     body: "not an image",
   });
   assert(badUpload.status === 415, `Invalid KYC file accepted (${badUpload.status})`);
   for (const documentType of ["id", "selfie", "address"]) {
     const upload = await fetch(`${url}/functions/v1/partner-kyc-upload`, {
       method: "POST",
-      headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Document-Type": documentType, "X-File-Content-Type": "image/png" },
+      headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Notice-Version": "2026-12-v1", "X-Kyc-Document-Type": documentType, "X-File-Content-Type": "image/png" },
       body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     });
     assert(upload.status === 200, `KYC ${documentType} upload failed (${upload.status})`);

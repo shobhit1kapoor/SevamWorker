@@ -15,6 +15,9 @@ Deno.serve(async (request) => {
 
   try {
     const { db, worker } = await partnerContext(request);
+    if (request.headers.get("X-Kyc-Notice-Version") !== "2026-12-v1") {
+      return error("Review and acknowledge the KYC notice before uploading", 422);
+    }
     const closure = await db.from("partner_closure_requests").select("status").eq("workerId", worker.id).maybeSingle();
     if (closure.error) throw closure.error;
     if (closure.data && ["REQUESTED", "REVIEWED"].includes(closure.data.status)) return error("Account closure is pending", 409);
@@ -38,6 +41,11 @@ Deno.serve(async (request) => {
     const bytes = await readBoundedBody(request, MAX_BYTES);
     if (!bytes.length || bytes.length > MAX_BYTES) return error("File must be between 1 byte and 10 MB", 413);
     if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
+
+    const acknowledgement = await db.from("partner_kyc_notice_acknowledgements").insert({
+      workerId: worker.id, noticeVersion: "2026-12-v1", documentType,
+    });
+    if (acknowledgement.error) throw acknowledgement.error;
 
     const objectPath = `${worker.id}/${documentType}/${crypto.randomUUID()}.${extension}`;
     // Persist cleanup intent before storage writes so interrupted uploads are recoverable.

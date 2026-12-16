@@ -953,12 +953,19 @@ private fun BasicProfileStep(state: SevamPartnerUiState, viewModel: SevamAppView
 @Composable
 private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     var selectedDocumentType by remember { mutableStateOf("id") }
+    var noticeAcknowledged by remember { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.uploadKycDocument(selectedDocumentType, uri)
     }
     PartnerCard {
         Text("KYC verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text("Add identity, selfie, and address proof before selecting a service category.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Sevam uses these documents to verify your partner application. Authorized reviewers can access them for verification. You may choose an alternative to Aadhaar.",
+            color = Colors.muted, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = noticeAcknowledged, onCheckedChange = { noticeAcknowledged = it })
+            Text("I have read and acknowledge this KYC notice.", style = MaterialTheme.typography.bodyMedium)
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Aadhaar", "PAN", "Voter ID", "Driving License")) { idType ->
                 ChoiceChip(label = idType, selected = state.kyc.idType == idType) {
@@ -966,15 +973,15 @@ private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
                 }
             }
         }
-        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded, !state.kycUploadInProgress) {
+        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded, noticeAcknowledged && !state.kycUploadInProgress) {
             selectedDocumentType = "id"
             documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
         }
-        UploadRow("Selfie", state.kyc.selfieUploaded, !state.kycUploadInProgress) {
+        UploadRow("Selfie", state.kyc.selfieUploaded, noticeAcknowledged && !state.kycUploadInProgress) {
             selectedDocumentType = "selfie"
             documentPicker.launch(arrayOf("image/jpeg", "image/png"))
         }
-        UploadRow("Address proof", state.kyc.addressProofUploaded, !state.kycUploadInProgress) {
+        UploadRow("Address proof", state.kyc.addressProofUploaded, noticeAcknowledged && !state.kycUploadInProgress) {
             selectedDocumentType = "address"
             documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
         }

@@ -3,7 +3,7 @@ import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-kyc-document-type, x-kyc-id-type, x-file-content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-kyc-document-type, x-kyc-id-type, x-file-content-type, x-kyc-notice-version",
   "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
 };
 

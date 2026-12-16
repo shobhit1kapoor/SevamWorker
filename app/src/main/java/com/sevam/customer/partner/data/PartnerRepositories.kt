@@ -792,6 +792,7 @@ class PartnerApiClient @Inject constructor(
             setRequestProperty("Content-Type", "application/octet-stream")
             setRequestProperty("X-Kyc-Document-Type", type)
             setRequestProperty("X-Kyc-Id-Type", idType)
+            setRequestProperty("X-Kyc-Notice-Version", "2026-12-v1")
             setRequestProperty("X-File-Content-Type", contentType)
             if (anonKey.isNotBlank()) setRequestProperty("apikey", anonKey)
         }
