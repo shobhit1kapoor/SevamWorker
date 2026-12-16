@@ -143,6 +143,34 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun notificationRequestSurvivesPollingUntilItIsUnavailable() = runTest {
+        val older = datedJob("older", "2026-12-15").copy(status = JobStatus.REQUESTED)
+        val newer = datedJob("newer", "2026-12-16").copy(status = JobStatus.REQUESTED)
+        var available = true
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, isOnline = true, hasLoadedPartnerData = true,
+            )
+            override suspend fun fetchRequest(current: SevamPartnerUiState, jobId: String) =
+                older.takeIf { available && it.id == jobId }
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int) = listOf(newer) to 50
+        }
+        val viewModel = createViewModel(repository = repository)
+        advanceUntilIdle()
+        viewModel.openJobNotification(older.id)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests.first()).isEqualTo(older)
+        viewModel.refreshAvailableRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests).containsExactly(older, newer).inOrder()
+        available = false
+        viewModel.refreshAvailableRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests).containsExactly(newer)
+        assertThat(viewModel.uiState.value.notificationRequestId).isNull()
+    }
+
+    @Test
     fun lateHistoryResponsesDoNotPopulateLoggedOutState() = runTest {
         val delegate = MockPartnerRepository()
         val old = datedJob("old-account", "2026-12-16T10:00:00Z")

@@ -715,12 +715,19 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         val generation = sessionGeneration
         selectJobTab("Requests")
+        _uiState.update { it.copy(notificationRequestId = jobId) }
         viewModelScope.launch {
-            val job = repository.fetchRequest(current, jobId)
+            val job = try {
+                repository.fetchRequest(current, jobId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (generation != sessionGeneration) return@launch
             _uiState.update { state ->
-                if (!state.isLoggedIn) state
-                else if (job == null) state.copy(uiMessage = "This request is no longer available or couldn't be loaded.")
+                if (!state.isLoggedIn || state.notificationRequestId != jobId) state
+                else if (job == null) state.copy(notificationRequestId = null, uiMessage = "This request is no longer available or couldn't be loaded.")
                 else if (state.selectedJobTab != "Requests") state
                 else state.copy(notificationRequestId = job.id, jobRequests = listOf(job) + state.jobRequests.filterNot { it.id == job.id })
             }
@@ -1298,7 +1305,8 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         if (!current.isLoggedIn || current.isDebugSession || !current.isOnline ||
             current.jobActionInProgress || current.requestsLoading || current.isRefreshingPartnerData ||
-            requestPollJob?.isActive == true || current.notificationRequestId != null || current.jobRequests.size > 50 ||
+            requestPollJob?.isActive == true ||
+            current.jobRequests.count { it.id != current.notificationRequestId } > 50 ||
             (current.nextRequestOffset ?: 0) > 50
         ) return
         val generation = sessionGeneration
@@ -1311,10 +1319,24 @@ class SevamAppViewModel @Inject constructor(
                 null
             }
             if (generation != sessionGeneration || page == null) return@launch
+            val pinned = current.notificationRequestId?.let { id ->
+                page.first.firstOrNull { it.id == id } ?: try {
+                    repository.fetchRequest(current, id)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@launch
+                }
+            }
             _uiState.update { state ->
                 if (!state.isOnline || state.jobActionInProgress || state.requestsLoading ||
-                    state.jobRequests != current.jobRequests || state.nextRequestOffset != current.nextRequestOffset
-                ) state else state.copy(jobRequests = page.first, nextRequestOffset = page.second)
+                    state.jobRequests != current.jobRequests || state.nextRequestOffset != current.nextRequestOffset ||
+                    state.notificationRequestId != current.notificationRequestId
+                ) state else state.copy(
+                    jobRequests = listOfNotNull(pinned) + page.first.filterNot { it.id == pinned?.id },
+                    notificationRequestId = pinned?.id,
+                    nextRequestOffset = page.second,
+                )
             }
         }
     }
