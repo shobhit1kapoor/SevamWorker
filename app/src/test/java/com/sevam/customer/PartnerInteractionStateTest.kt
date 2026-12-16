@@ -50,6 +50,18 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun logoutResetsPartnerState() = runTest {
+        val viewModel = createViewModel()
+        viewModel.openDebugApprovedHome()
+        viewModel.logout()
+        assertThat(viewModel.uiState.value.isLoggingOut).isTrue()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoggedIn).isFalse()
+        assertThat(viewModel.uiState.value).isEqualTo(SevamPartnerUiState())
+        assertThat(viewModel.uiState.value.isLoggingOut).isFalse()
+    }
+
+    @Test
     fun cancellingProfileEditsRestoresOriginalValues() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()

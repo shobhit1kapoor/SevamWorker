@@ -187,6 +187,8 @@ class PartnerAuthClient @Inject constructor(
 
     suspend fun restoreSession(): Boolean = validAccessToken() != null
 
+    fun hasStoredSession(): Boolean = !tokenProvider.refreshToken().isNullOrBlank()
+
     suspend fun validAccessToken(): String? = withContext(ioDispatcher) {
         refreshMutex.withLock {
             if (tokenProvider.hasValidAccessToken()) return@withLock tokenProvider.accessToken()

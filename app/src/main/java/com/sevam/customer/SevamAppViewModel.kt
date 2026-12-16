@@ -178,6 +178,7 @@ data class SevamPartnerUiState(
     val adminRejectionReason: String = "",
     val isAdminReviewLoading: Boolean = false,
     val isRefreshingPartnerData: Boolean = false,
+    val isLoggingOut: Boolean = false,
     val phoneNumber: String = "",
     val otp: String = "",
     val authErrorMessage: String? = null,
@@ -224,6 +225,8 @@ class SevamAppViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
     private var notificationSaveJob: Job? = null
+    private var refreshJob: Job? = null
+    private var sessionGeneration = 0L
     private var editorSnapshot: ProfileEditorSnapshot? = null
 
     private data class ProfileEditorSnapshot(
@@ -385,12 +388,17 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun logout() {
+        if (_uiState.value.isLoggingOut) return
+        sessionGeneration++
+        refreshJob?.cancel()
         notificationSaveJob?.cancel()
+        editorSnapshot = null
+        _uiState.update { it.copy(isLoggingOut = true) }
         viewModelScope.launch {
             withTimeoutOrNull(2_500) { pushTokenRegistrar.unregisterCurrentToken() }
             authClient.signOut()
+            _uiState.value = SevamPartnerUiState()
         }
-        _uiState.value = repository.initialState()
     }
 
     fun updateAdminRejectionReason(value: String) {
@@ -889,10 +897,16 @@ class SevamAppViewModel @Inject constructor(
     private fun normalizePhoneNumber(value: String): String = normalizePartnerPhoneNumber(value)
 
     fun refreshPartnerData() {
-        if (_uiState.value.isRefreshingPartnerData) return
-        viewModelScope.launch {
+        if (_uiState.value.isRefreshingPartnerData || _uiState.value.isLoggingOut) return
+        val generation = sessionGeneration
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingPartnerData = true) }
             val updated = repository.refreshState(_uiState.value)
+            if (generation != sessionGeneration) return@launch
+            if (!updated.isDebugSession && updated.isLoggedIn && !authClient.hasStoredSession()) {
+                _uiState.value = repository.initialState().copy(authErrorMessage = "Your session expired. Sign in again.")
+                return@launch
+            }
             _uiState.value = updated.copy(isRefreshingPartnerData = false)
             if (updated.isLoggedIn && !updated.isAdmin) refreshInbox()
         }
