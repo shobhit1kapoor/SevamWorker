@@ -942,6 +942,11 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 }
                 if (filteredCompletedJobs.isEmpty()) item { EmptyCard("No completed jobs for ${completedRange.label.lowercase()}.") }
                 items(filteredCompletedJobs) { job -> CompletedJobCard(job) }
+                if (state.nextCompletedOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreCompletedJobs, enabled = !state.historyLoading) {
+                        Text(if (state.historyLoading) "Loading..." else "Load older jobs")
+                    }
+                }
             }
         }
     }
@@ -1168,6 +1173,8 @@ private fun JobsSectionTitle(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
     val filteredJobs = viewModel.earningJobs().filter { it.status == JobStatus.COMPLETED }
+    var range by remember { mutableStateOf(CompletedJobRange.THIS_MONTH) }
+    val visibleJobs = filterCompletedJobsByRange(filteredJobs, range)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1199,14 +1206,19 @@ private fun PartnerEarningsScreen(state: SevamPartnerUiState, viewModel: SevamAp
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("Recent Earnings", color = Colors.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                MonthFilterButton { viewModel.selectEarningsFilter(EarningsFilter.ALL) }
+                CompletedJobsFilter(selected = range, onSelect = { range = it })
             }
         }
-        if (filteredJobs.isEmpty()) {
-            item { EmptyCard("No ${state.selectedEarningsFilter.displayName().lowercase()} earnings yet.") }
+        if (visibleJobs.isEmpty()) {
+            item { EmptyCard("No completed jobs for ${range.label.lowercase()}.") }
         } else {
-            items(filteredJobs) { job ->
+            items(visibleJobs) { job ->
                 EarningHistoryCard(job)
+            }
+        }
+        if (state.nextCompletedOffset != null) item {
+            TextButton(onClick = viewModel::loadMoreCompletedJobs, enabled = !state.historyLoading) {
+                Text(if (state.historyLoading) "Loading..." else "Load older jobs")
             }
         }
     }
@@ -1711,6 +1723,7 @@ private fun CompletedJobCard(job: PartnerJob) {
                 StatusPill("Completed", Colors.successBg, Colors.success)
                 Text(job.serviceName.shortServiceName(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Colors.text)
                 Text(job.customerArea, color = Colors.muted)
+                if (job.completedAt.isNotBlank()) Text(job.completedAt.asCompactTimeLabel(), color = Colors.muted)
             }
             Text(rupees(job.estimatedEarning), fontWeight = FontWeight.Bold, color = Colors.text, style = MaterialTheme.typography.titleLarge)
         }
@@ -2154,7 +2167,6 @@ private fun EarningSummaryCard(
 
 @Composable
 private fun EarningHistoryCard(job: PartnerJob) {
-    val paid = job.status == JobStatus.COMPLETED
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = Color.White,
@@ -2170,12 +2182,12 @@ private fun EarningHistoryCard(job: PartnerJob) {
             ServiceArtwork(serviceName = job.serviceName, modifier = Modifier.size(58.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(job.serviceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                InfoRow(Icons.Outlined.CalendarMonth, job.scheduledTime.asEarningDateTimeLabel())
+                InfoRow(Icons.Outlined.CalendarMonth, job.completedAt.ifBlank { job.scheduledTime }.asEarningDateTimeLabel())
                 InfoRow(Icons.Outlined.LocationOn, job.customerArea)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(rupees(job.estimatedEarning), color = Colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (paid) {
+                if (job.status == JobStatus.COMPLETED) {
                     Surface(shape = RoundedCornerShape(999.dp), color = Colors.successBg, border = BorderStroke(1.dp, Colors.cardBorder)) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -2183,7 +2195,7 @@ private fun EarningHistoryCard(job: PartnerJob) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Colors.success, modifier = Modifier.size(16.dp))
-                            Text("Paid", color = Colors.success, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Completed", color = Colors.success, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

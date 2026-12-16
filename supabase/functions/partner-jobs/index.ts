@@ -6,6 +6,9 @@ Deno.serve(async (request) => {
   if (options) return options;
 
   try {
+    const rawOffset = new URL(request.url).searchParams.get("completedOffset") ?? "0";
+    if (!/^\d{1,8}$/.test(rawOffset)) return error("Invalid completed history offset", 422);
+    const completedOffset = Number(rawOffset);
     const { db, worker } = await partnerContext(request);
     const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
     const online = worker.isOnline === true;
@@ -31,11 +34,20 @@ Deno.serve(async (request) => {
       .from("jobs")
       .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
       .eq("workerId", worker.id)
+      .in("status", ["ACCEPTED", "IN_PROGRESS"])
       .order("createdAt", { ascending: false })
       .limit(50);
 
+    const completedQuery = await db.from("jobs")
+      .select("*, customer:users!jobs_customerId_fkey(*), assignment:booking_assignments(*)")
+      .eq("workerId", worker.id).eq("status", "COMPLETED")
+      .order("completedAt", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .range(completedOffset, completedOffset + 50);
+
     if (requestQuery.error) throw requestQuery.error;
     if (assignedQuery.error) throw assignedQuery.error;
+    if (completedQuery.error) throw completedQuery.error;
 
     const requests = approved && online ? (requestQuery.data ?? [])
       .filter((job) => !rejectedIds.has(job.id))
@@ -56,7 +68,13 @@ Deno.serve(async (request) => {
       else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true));
     }
 
-    return json({ requests, active, upcoming: [], completed });
+    const completedRows = completedQuery.data ?? [];
+    for (const job of completedRows.slice(0, 50)) {
+      const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
+      completed.push(jobDto(job, job.customer, assignment));
+    }
+    return json({ requests, active, upcoming: [], completed,
+      nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {
     if (cause instanceof AuthError) return error(cause.message, 401);
     return error(cause instanceof Error ? cause.message : "Jobs request failed", 500);

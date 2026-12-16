@@ -1,6 +1,17 @@
 import { jobDto, normalizePartnerSupportCategory } from "./partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
 
+Deno.test("completed job amounts use the final price and include completion time", () => {
+  const dto = jobDto({
+    id: "job-3", status: "COMPLETED", estimatedPrice: 500, finalPrice: 750,
+    completedAt: "2026-12-15T09:00:00Z",
+  });
+  if (dto.customerPaid !== 750 || dto.estimatedEarning + dto.sevamFee !== 750) {
+    throw new Error("Completed job used the estimated price");
+  }
+  if (dto.completedAt !== "2026-12-15T09:00:00Z") throw new Error("Completion time missing");
+});
+
 Deno.test("partner support categories map common labels to supported categories", () => {
   if (normalizePartnerSupportCategory("Help & Support") !== "GENERAL") throw new Error("Help label was not normalized");
   if (normalizePartnerSupportCategory("payout") !== "PAYMENT") throw new Error("Payout label was not normalized");

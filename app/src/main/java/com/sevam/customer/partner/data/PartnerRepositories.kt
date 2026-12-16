@@ -42,6 +42,7 @@ interface PartnerRepository {
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
     suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
     suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
+    suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>?
     suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
     suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean
@@ -252,6 +253,8 @@ class PartnerAuthClient @Inject constructor(
 }
 
 class MockPartnerRepository @Inject constructor() : PartnerRepository {
+    override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
+        emptyList<PartnerJob>() to null
     private var demoInbox = listOf(PartnerNotification("demo", "Profile approved", "You can now go online to receive jobs.", ""))
     override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification> = demoInbox
     override suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification> {
@@ -475,6 +478,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
     private val apiClient: PartnerApiClient,
     private val mockRepository: MockPartnerRepository,
 ) : PartnerRepository {
+    override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
+        if (current.isDebugSession) mockRepository.fetchCompletedPage(current, offset)
+        else apiClient.getJobs(offset)?.completedPage()
     override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>? =
         if (current.isDebugSession) mockRepository.fetchInbox(current) else apiClient.getInbox()
 
@@ -694,7 +700,8 @@ class PartnerApiClient @Inject constructor(
         return requestJson("PUT", "partner-profile", body)?.let(::PartnerProfileResponse)
     }
 
-    suspend fun getJobs(): PartnerJobsResponse? = getJson("partner-jobs")?.let(::PartnerJobsResponse)
+    suspend fun getJobs(offset: Int = 0): PartnerJobsResponse? =
+        getJson("partner-jobs?completedOffset=$offset")?.let(::PartnerJobsResponse)
 
     suspend fun updateJob(jobId: String, action: String, otp: String? = null): Boolean {
         val body = JSONObject()
@@ -869,6 +876,10 @@ class PartnerProfileResponse(private val json: JSONObject) {
 }
 
 class PartnerJobsResponse(private val json: JSONObject) {
+    fun completedPage(): Pair<List<PartnerJob>, Int?> =
+        json.optJSONArray("completed").toJobList(JobStatus.COMPLETED) to
+            (if (json.isNull("nextCompletedOffset")) null else json.optInt("nextCompletedOffset"))
+
     fun mergeInto(state: SevamPartnerUiState): SevamPartnerUiState {
         val requests = json.optJSONArray("requests").toJobList(JobStatus.REQUESTED)
         val active = json.optJSONArray("active").toJobList(JobStatus.ACCEPTED)
@@ -877,6 +888,7 @@ class PartnerJobsResponse(private val json: JSONObject) {
         return state.copy(
             jobRequests = requests,
             jobs = active + upcoming + completed,
+            nextCompletedOffset = completedPage().second,
         )
     }
 }
@@ -975,7 +987,7 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
             add(
                 PartnerJob(
                     id = item.optString("id"),
-                    serviceName = item.optString("serviceType").toServiceName(),
+                    serviceName = item.optString("serviceName").ifBlank { item.optString("serviceType").toServiceName() },
                     customerName = item.optString("customerName").ifBlank { "Customer" },
                     customerPhone = item.optString("customerPhone"),
                     customerArea = item.optString("customerArea").ifBlank { "Nearby area" },
@@ -986,6 +998,7 @@ private fun JSONArray?.toJobList(defaultStatus: JobStatus): List<PartnerJob> {
                     customerPaid = item.optInt("customerPaid"),
                     sevamFee = item.optInt("sevamFee"),
                     status = item.optString("status").toPartnerStatus(defaultStatus),
+                    completedAt = item.optString("completedAt"),
                 ),
             )
         }

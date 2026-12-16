@@ -156,7 +156,7 @@ export function jobDto(
   assignment?: Record<string, unknown> | null,
   revealCustomerDetails = false,
 ) {
-  const estimatedPrice = Number(job.estimatedPrice ?? job.finalPrice ?? 0);
+  const estimatedPrice = Number((String(job.status) === "COMPLETED" ? job.finalPrice ?? job.estimatedPrice : job.estimatedPrice ?? job.finalPrice) ?? 0);
   const sevamFee = Math.round(estimatedPrice * 0.2);
   return {
     id: job.id,
@@ -170,6 +170,7 @@ export function jobDto(
     fullAddress: revealCustomerDetails ? String(job.address ?? "") : "Full address available after accepting",
     distanceKm: -1,
     scheduledAt: String(job.scheduledAt ?? job.createdAt ?? ""),
+    completedAt: String(job.completedAt ?? ""),
     estimatedEarning: Math.max(0, estimatedPrice - sevamFee),
     customerPaid: estimatedPrice,
     sevamFee,

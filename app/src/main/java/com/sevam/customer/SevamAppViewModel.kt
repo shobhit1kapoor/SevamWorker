@@ -143,6 +143,7 @@ data class PartnerJob(
     val customerPaid: Int,
     val sevamFee: Int,
     val status: JobStatus,
+    val completedAt: String = "",
 )
 
 data class EarningsSummary(
@@ -198,6 +199,8 @@ data class SevamPartnerUiState(
     val uiMessage: String? = null,
     val jobRequests: List<PartnerJob> = emptyList(),
     val jobs: List<PartnerJob> = emptyList(),
+    val nextCompletedOffset: Int? = null,
+    val historyLoading: Boolean = false,
     val earnings: EarningsSummary = EarningsSummary(),
     val supportCategory: String? = null,
     val supportTickets: List<PartnerSupportTicket> = emptyList(),
@@ -871,6 +874,26 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun loadMoreCompletedJobs() {
+        val current = _uiState.value
+        val offset = current.nextCompletedOffset ?: return
+        if (current.historyLoading) return
+        _uiState.update { it.copy(historyLoading = true) }
+        viewModelScope.launch {
+            val page = repository.fetchCompletedPage(current, offset)
+            _uiState.update { state ->
+                if (!state.isLoggedIn) state
+                else if (page == null) state.copy(historyLoading = false, authErrorMessage = "Couldn't load more completed jobs. Please retry.")
+                else state.copy(
+                    jobs = (state.jobs + page.first).distinctBy { it.id },
+                    nextCompletedOffset = page.second,
+                    historyLoading = false,
+                    authErrorMessage = null,
+                )
+            }
+        }
+    }
+
     private fun syncPartnerProfile(previousStep: OnboardingStep? = null) {
         viewModelScope.launch {
             val updated = repository.updateProfile(_uiState.value)
@@ -943,7 +966,7 @@ fun filterCompletedJobsByRange(jobs: List<PartnerJob>, range: CompletedJobRange,
     }
 
     return jobs.filter { job ->
-        val date = parsePartnerJobDate(job.scheduledTime) ?: return@filter false
+        val date = parsePartnerJobDate(job.completedAt.ifBlank { job.scheduledTime }) ?: return@filter false
         date.time >= start.timeInMillis && date.time < end.timeInMillis
     }
 }
@@ -961,7 +984,9 @@ private fun parsePartnerJobDate(value: String): Date? {
         "d MMM yyyy hh:mm a",
     )
 
-    val normalized = raw.replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+    val normalized = raw
+        .replace(Regex("(\\.\\d{3})\\d+(?=Z|[+-]\\d{2}:?\\d{2}$)"), "$1")
+        .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
     for (pattern in patterns) {
         val format = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
         if (pattern.endsWith("'Z'")) format.timeZone = TimeZone.getTimeZone("UTC")

@@ -403,6 +403,22 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun completedHistoryUsesCompletionTimeAndMapsPagination() {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse("2026-12-15 12:00:00")!!
+        val job = datedJob("late", "2026-11-30 09:00:00").copy(completedAt = "2026-12-15 09:00:00")
+        assertThat(filterCompletedJobsByRange(listOf(job), CompletedJobRange.TODAY, now)).containsExactly(job)
+        val page = PartnerJobsResponse(
+            JSONObject().put("completed", JSONArray().put(JSONObject()
+                .put("id", "late").put("serviceName", "Tap repair")
+                .put("scheduledAt", "2026-11-30 09:00:00").put("completedAt", "2026-12-15 09:00:00")))
+                .put("nextCompletedOffset", 50),
+        ).completedPage()
+        assertThat(page.first.single().serviceName).isEqualTo("Tap repair")
+        assertThat(page.first.single().completedAt).isEqualTo("2026-12-15 09:00:00")
+        assertThat(page.second).isEqualTo(50)
+    }
+
+    @Test
     fun remoteProfileResponseMapsApprovalAndKycState() {
         val payload = JSONObject()
             .put("user", JSONObject().put("name", "Ramesh Kumar").put("phone", "+919876543210"))

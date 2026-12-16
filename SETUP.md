@@ -60,6 +60,8 @@ The customer-side job writer must populate supported `jobs.type`, `jobs.serviceN
 
 Migration `202612150015` also requires a named service matching an active worker service at acceptance. Notification opt-out does not hide eligible jobs. The disposable PostgreSQL regression test is in `supabase/tests/selected_service_guard.sql`; run it only against a fresh test database as a superuser.
 
+Migration `202612150016` adds the private partner inbox and event triggers. Deploy `partner-inbox` after applying it. Completed job history is paginated by `partner-jobs` using completion time; earnings cards describe completed work, not confirmed payouts.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
