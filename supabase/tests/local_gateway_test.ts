@@ -26,6 +26,31 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     const data = await response.json().catch(() => null);
     return { status: response.status, data };
   }
+  // Exercise the legacy customer bridge without sending any SMS.
+  const bridgeAccount = await call("/rest/v1/users", service, service, "POST", {
+    id: "legacy-bridge-customer", phone: "+919811111111", userType: "CUSTOMER",
+  });
+  assert(bridgeAccount.status === 201, "Legacy customer fixture failed");
+  const bridgeBody = JSON.stringify({ customerId: "legacy-bridge-customer", jobId: "missing-job", kind: "START" });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const bridgeKey = await crypto.subtle.importKey("raw",
+    new TextEncoder().encode("local-disposable-customer-bridge-test-secret"),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", bridgeKey,
+    new TextEncoder().encode(`customer-job-otp\n${timestamp}\n${bridgeBody}`)));
+  const hex = [...signature].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  async function bridge(body: string, sig: string) {
+    const response = await fetch(`${url}/functions/v1/customer-job-otp`, {
+      method: "POST", headers: { apikey: anon, "Content-Type": "application/json",
+        "x-sevam-timestamp": timestamp, "x-sevam-signature": sig }, body,
+    });
+    return response.status;
+  }
+  assert(await bridge(bridgeBody, "0".repeat(64)) === 401, "Invalid bridge signature accepted");
+  assert(await bridge(bridgeBody + " ", hex) === 401, "Modified bridge body accepted");
+  assert(await bridge(bridgeBody, hex) === 422, "Missing job was not rejected after bridge authentication");
+  await call("/rest/v1/users?id=eq.legacy-bridge-customer", service, service, "PATCH", { bannedAt: new Date().toISOString() });
+  assert(await bridge(bridgeBody, hex) === 403, "Suspended customer used bridge");
   const phone = "+919800000001";
   const otp = await call("/auth/v1/otp", anon, anon, "POST", { phone });
   assert(otp.status === 200, `Local OTP request failed (${otp.status}): ${otp.data?.msg ?? ""}`);

@@ -56,3 +56,6 @@ inspector_port = 54326
 
 [functions.partner-push]
 verify_jwt = false
+
+[functions.customer-job-otp]
+verify_jwt = false
