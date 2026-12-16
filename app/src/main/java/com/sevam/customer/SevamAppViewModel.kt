@@ -1593,6 +1593,8 @@ private fun parsePartnerJobDate(value: String, now: Date): Date? {
         "yyyy-MM-dd'T'HH:mm:ssZ",
         "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
         "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS",
+        "yyyy-MM-dd'T'HH:mm:ss",
         "yyyy-MM-dd HH:mm:ss",
         "d MMM yyyy, hh:mm a",
         "d MMM yyyy, h:mm a",
@@ -1600,11 +1602,13 @@ private fun parsePartnerJobDate(value: String, now: Date): Date? {
     )
 
     val normalized = raw
-        .replace(Regex("(\\.\\d{3})\\d+(?=Z|[+-]\\d{2}:?\\d{2}$)"), "$1")
+        .replace(Regex("(\\.\\d{3})\\d+(?=Z|[+-]\\d{2}:?\\d{2}$|$)"), "$1")
+        .replace(Regex("(\\.\\d{1,2})(?=Z|[+-]\\d{2}:?\\d{2}$|$)")) { it.value.padEnd(4, '0') }
         .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
     for (pattern in patterns) {
         val format = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
         if (pattern.endsWith("'Z'") || pattern == "yyyy-MM-dd HH:mm:ss" ||
+            pattern == "yyyy-MM-dd'T'HH:mm:ss.SSS" || pattern == "yyyy-MM-dd'T'HH:mm:ss" ||
             pattern == "yyyy-MM-dd'T'HH:mm:ss.SSSZ" || pattern == "yyyy-MM-dd'T'HH:mm:ssZ"
         ) format.timeZone = TimeZone.getTimeZone("UTC")
         else format.timeZone = TimeZone.getTimeZone("Asia/Kolkata")

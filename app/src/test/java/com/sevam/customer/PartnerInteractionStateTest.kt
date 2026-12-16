@@ -909,6 +909,22 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun completedHistoryAcceptsPostgresIsoTimestampsWithoutZone() {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("2026-12-15 20:00:00")!!
+        val jobs = listOf(
+            datedJob("previous", "2026-12-15T18:29:59.999999"),
+            datedJob("boundary", "2026-12-15T18:30:00"),
+            datedJob("fraction", "2026-12-15T18:30:00.1"),
+            datedJob("microseconds", "2026-12-15T18:30:00.123456"),
+            datedJob("invalid", "2026-12-15T18:30:00junk"),
+        )
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TODAY, now).map { it.id })
+            .containsExactly("boundary", "fraction", "microseconds")
+    }
+
+    @Test
     fun relativeJobDatesUseReferenceDayAndRejectMalformedLabels() {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
