@@ -1,0 +1,23 @@
+# Customer booking metadata
+
+The partner matcher needs the selected catalog service and structured city/area.
+The existing customer create-job action writes only a broad type and free text.
+Copy `customer-booking-metadata.ts` and
+`supabase/functions/_shared/partner_catalog.ts` into
+`sevam-web/lib/server/jobs/` (rename the latter to `partner_catalog.ts`).
+Change the helper import to `./partner_catalog` in the customer repository.
+Extend the customer booking UI and Zod schema to collect the selected category,
+service and structured locality. In the authenticated create-job action, call
+`partnerBookingMetadata(parsed.data)` and reject null. Spread its result into
+the Prisma job create data after adding nullable `serviceName`, `city` and
+`area` fields to the Prisma model and regenerating the client. Derive the
+customer ID from the verified session as before, never from request input.
+
+Migration `202612160045_customer_job_types.sql` adds COOKING, LABOUR, GROOMING
+and PEST_CONTROL to the shared database enum. Apply it before adding these
+same values to the customer Prisma enum and regenerating its client. Enable
+the corresponding customer UI options only after both deployments are verified.
+The helper maps all ten partner categories to these or existing enum values.
+Do not silently map them to OTHER: the partner matcher uses the type as well as
+the exact service and locality. The database rejects partially supplied metadata;
+legacy jobs without it remain ineligible for partner matching.

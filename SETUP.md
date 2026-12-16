@@ -190,7 +190,14 @@ Apply migrations `202612160019` through `202612160021` before deploying the upda
 
 Configure Supabase Auth phone login with Twilio in the Supabase dashboard before testing real OTP.
 
-The customer app should call `customer-job-otp` with `{ "jobId": "...", "kind": "START" | "COMPLETION" }` using the customer's Supabase access token. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` as Edge Function secrets after rotating the credentials previously shared in chat. Never put these values in Android config.
+For the existing customer web app, integrate the signed server action described in
+[`docs/integrations/customer-otp-bridge.md`](docs/integrations/customer-otp-bridge.md).
+Customers using Supabase Auth can instead call `customer-job-otp` with
+`{ "jobId": "...", "kind": "START" | "COMPLETION" }` and their access token
+if their database IDs match. Configure `TWILIO_ACCOUNT_SID`,
+`TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` as Edge Function
+secrets after rotating the credentials previously shared in chat. Never put these
+values in Android config.
 
 Provision the first review administrator manually only after that person has signed in and has an `auth.users` row. In the SQL Editor, insert that exact UUID into `public.partner_admins` with role `SUPER_ADMIN`; do not make admin provisioning public or expose the service-role key. `partner-admin-review` then supports authenticated `GET` of pending workers (including 5-minute private document links) and `POST` `{ "workerId": "...", "decision": "APPROVED" | "REJECTED", "reason": "..." }`. Rejection requires a reason; decisions are audited in `partner_admin_reviews`.
 
@@ -198,7 +205,7 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
-After applying all migrations through `202612160044_enforce_account_suspension.sql`, run
+After applying all migrations through `202612160045_customer_job_types.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

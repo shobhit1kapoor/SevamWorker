@@ -1,4 +1,6 @@
 import { partnerAccessError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient, verifiedE164Phone } from "../_shared/partner.ts";
+import { verifyCustomerBridge } from "../_shared/customer_bridge.ts";
+import { BodyTooLargeError } from "../_shared/bounded_body.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -6,23 +8,43 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return error("Method not allowed", 405);
 
   try {
-    const user = await requireUser(request);
-    const body = await readJson(request);
+    const db = serviceClient();
+    let customerId: string;
+    let phone: string | null;
+    let body: Record<string, unknown>;
+    if (request.headers.has("x-sevam-signature") || request.headers.has("x-sevam-timestamp")) {
+      const bytes = await verifyCustomerBridge(request, Deno.env.get("CUSTOMER_OTP_BRIDGE_SECRET") ?? "");
+      if (!bytes) return error("Unauthorized", 401);
+      try {
+        const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("Invalid request", 400);
+        body = parsed;
+      } catch { return error("Invalid request", 400); }
+      customerId = typeof body.customerId === "string" ? body.customerId.trim() : "";
+      if (!customerId || customerId.length > 200) return error("Invalid customer", 400);
+      const account = await db.from("users").select("phone,bannedAt,userType").eq("id", customerId).maybeSingle();
+      if (account.error) throw account.error;
+      if (!account.data || account.data.bannedAt || account.data.userType !== "CUSTOMER") return error("Customer unavailable", 403);
+      phone = verifiedE164Phone(account.data.phone);
+    } else {
+      const user = await requireUser(request);
+      customerId = user.id;
+      phone = user.phone_confirmed_at ? verifiedE164Phone(user.phone) : null;
+      body = await readJson(request);
+    }
     const jobId = String(body.jobId ?? "").trim();
     const otpKind = String(body.kind ?? "").toUpperCase();
     if (!jobId || !["START", "COMPLETION"].includes(otpKind)) return error("A job and valid OTP kind are required", 400);
 
-    const phone = verifiedE164Phone(user.phone);
-    if (!phone || !user.phone_confirmed_at) return error("A verified customer phone number is required", 422);
+    if (!phone || !jobId || jobId.length > 200) return error("A verified customer phone and valid job are required", 422);
     const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
     const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
     const messagingServiceSid = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID");
     if (!accountSid || !authToken || !messagingServiceSid) return error("Customer SMS delivery is not configured", 503);
 
     const code = randomSixDigitCode();
-    const db = serviceClient();
     const stored = await db.rpc("partner_issue_customer_job_otp", {
-      p_customer_id: user.id,
+      p_customer_id: customerId,
       p_job_id: jobId,
       p_otp_kind: otpKind,
       p_code: code,
@@ -65,6 +87,7 @@ Deno.serve(async (request) => {
     }
     return json({ sent: true, expiresInSeconds: 300 });
   } catch (cause) {
+    if (cause instanceof BodyTooLargeError) return error("Request body too large", 413);
     const bodyError = requestBodyError(cause);
     if (bodyError) return bodyError;
     const accessError = partnerAccessError(cause);

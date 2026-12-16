@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
 const required = ['requiredObjectsPresent', 'earningsPolicyConfigured', 'privateKycBucket',
-  'superAdminConfigured', 'assignmentApprovalGuard', 'multiCategoryCoverage', 'unicodeLocationGuard', 'jobMetadataContract', 'accountSuspensionGuard'];
+  'superAdminConfigured', 'assignmentApprovalGuard', 'multiCategoryCoverage', 'unicodeLocationGuard', 'jobMetadataContract', 'accountSuspensionGuard', 'customerJobTypes'];
 
 export function validateOperatorConfig(rawUrl, key) {
   let url;
@@ -30,7 +30,7 @@ export async function checkDatabase(url, key, fetcher = fetch) {
   });
   if (!response.ok) throw new Error(`Readiness RPC unavailable (${response.status})`);
   const report = await response.json();
-  return [{ name: 'schemaVersion', ok: report?.schemaVersion === '202612160044' },
+  return [{ name: 'schemaVersion', ok: report?.schemaVersion === '202612160045' },
     ...required.map(name => ({ name, ok: report?.[name] === true }))];
 }
 

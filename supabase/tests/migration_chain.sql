@@ -111,6 +111,7 @@ $$;
 \ir ../migrations/202612160042_shared_job_metadata.sql
 \ir ../migrations/202612160043_identity_collision_guard.sql
 \ir ../migrations/202612160044_enforce_account_suspension.sql
+\ir ../migrations/202612160045_customer_job_types.sql
 
 do $$
 begin
@@ -151,7 +152,8 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160044'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160045'
+    or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
     or (public.partner_readiness_report()->>'unicodeLocationGuard')::boolean is not true
     or (public.partner_readiness_report()->>'multiCategoryCoverage')::boolean is not true
