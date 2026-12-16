@@ -112,6 +112,13 @@ export function statusFromJob(job: Record<string, unknown>, assignment?: Record<
   return status || "REQUESTED";
 }
 
+export function workerAssignment(value: unknown, workerId: string): Record<string, unknown> | null {
+  const rows = Array.isArray(value) ? value : [value];
+  return rows.find((row): row is Record<string, unknown> =>
+    row !== null && typeof row === "object" && !Array.isArray(row) && row.workerId === workerId
+  ) ?? null;
+}
+
 export function jobDto(
   job: Record<string, unknown>,
   customer?: Record<string, unknown> | null,

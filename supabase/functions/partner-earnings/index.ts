@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, jobDto, json, partnerContext } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -18,7 +18,7 @@ Deno.serve(async (request) => {
     if (jobsResult.error) throw jobsResult.error;
 
     const jobs = (jobsResult.data ?? []).map((job) => {
-      const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
+      const assignment = workerAssignment(job.assignment, worker.id);
       return jobDto(job, job.customer, assignment);
     });
     return json({

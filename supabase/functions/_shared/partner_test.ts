@@ -1,5 +1,16 @@
-import { jobDto, normalizePartnerSupportCategory } from "./partner.ts";
+import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
+
+Deno.test("job status uses only the requesting worker's assignment", () => {
+  const rows = [
+    { workerId: "previous", workerStatus: "COMPLETED" },
+    { workerId: "current", workerStatus: "ARRIVED" },
+  ];
+  if (workerAssignment(rows, "current")?.workerStatus !== "ARRIVED") throw new Error("Wrong assignment selected");
+  if (workerAssignment(rows, "missing") !== null) throw new Error("Unrelated assignment exposed");
+  if (workerAssignment(rows[1], "current")?.workerStatus !== "ARRIVED") throw new Error("Single assignment not handled");
+  if (workerAssignment(null, "current") !== null) throw new Error("Missing assignment not handled");
+});
 
 Deno.test("completed job amounts use the final price and include completion time", () => {
   const dto = jobDto({

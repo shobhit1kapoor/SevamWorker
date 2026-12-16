@@ -1,4 +1,4 @@
-import { AuthError, error, handleOptions, jobDto, json, partnerContext } from "../_shared/partner.ts";
+import { AuthError, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
@@ -68,7 +68,7 @@ Deno.serve(async (request) => {
     const completed: unknown[] = [];
 
     for (const job of assignedQuery.data ?? []) {
-      const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
+      const assignment = workerAssignment(job.assignment, worker.id);
       const dto = jobDto(job, job.customer, assignment);
       if (dto.status === "COMPLETED") completed.push(dto);
       else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true));
@@ -76,7 +76,7 @@ Deno.serve(async (request) => {
 
     const completedRows = completedQuery.data ?? [];
     for (const job of completedRows.slice(0, 50)) {
-      const assignment = Array.isArray(job.assignment) ? job.assignment[0] : job.assignment;
+      const assignment = workerAssignment(job.assignment, worker.id);
       completed.push(jobDto(job, job.customer, assignment));
     }
     return json({ requests, active, upcoming: [], completed,
