@@ -116,6 +116,7 @@ $$;
 \ir ../migrations/202612160046_suspended_job_transitions.sql
 \ir ../migrations/202612160047_accepted_price_integrity.sql
 \ir ../migrations/202612160048_accept_quote.sql
+\ir ../migrations/202612160049_unscheduled_job_counts.sql
 
 do $$
 begin
@@ -170,7 +171,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160048'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160049'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -384,6 +385,10 @@ begin
   exception when raise_exception then if sqlerrm <> 'Job quote changed' then raise; end if; end;
   result := public.partner_accept_quoted_job(worker, 'job', 500, 8000);
   if result->>'status' <> 'ACCEPTED' then raise exception 'Accept failed'; end if;
+  update public.jobs set "scheduledAt" = null, "createdAt" = now() at time zone 'UTC' where id = 'job';
+  if (public.partner_worker_earnings(worker)->>'todayJobs')::integer <> 1 then
+    raise exception 'Unscheduled booking missing from today count';
+  end if;
   begin
     update public.jobs set "finalPrice" = 900 where id = 'job';
     raise exception 'Accepted price changed without reconciliation';
