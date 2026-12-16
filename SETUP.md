@@ -48,13 +48,13 @@ Use the debug shortcuts while worker backend auth is not connected or while Twil
 
 ## Supabase Backend
 
-The partner database migrations are ordered in `supabase/migrations/`. Migration `202606080002_partner_backend_retry.sql` is data-preserving and safe to re-run; it must not drop partner tables. The December 15 migrations add atomic job actions, private KYC storage and metadata writes, earnings and today's-job aggregates, audited admin review, persisted notification preferences, core RLS hardening, worker-owned support tickets, and transactional profile saves.
+The partner database migrations are ordered in `supabase/migrations/`. Migration `202606080002_partner_backend_retry.sql` is data-preserving and safe to re-run; it must not drop partner tables. The December 15 migrations add atomic job actions, private KYC storage and metadata writes, earnings and today's-job aggregates, audited admin review, persisted notification preferences, core RLS hardening, worker-owned support tickets, transactional profile saves, and owner-scoped push-token storage.
 
-If you already ran the first two partner SQL scripts manually in Supabase, run the `202612150001` through `202612150012` migrations in the SQL Editor before deploying the updated functions. Do not run an unreviewed `supabase db push` against a project whose migration history was maintained manually; reconcile migration history first. For a new project, apply the migration files in timestamp order.
+If you already ran the first two partner SQL scripts manually in Supabase, run the `202612150001` through `202612150013` migrations in the SQL Editor before deploying the updated functions. Do not run an unreviewed `supabase db push` against a project whose migration history was maintained manually; reconcile migration history first. For a new project, apply the migration files in timestamp order.
 
 Migration `202612150009_core_rls_hardening.sql` enables RLS across core and sensitive tables, scopes users/workers/jobs/assignments to their authenticated participant, makes the service catalog read-only, and blocks direct client writes to server-managed tables. Migration `202612150010_online_accept_guard.sql` also enforces the online gate at the database transition boundary. Migration `202612150011_partner_support_tickets.sql` adds worker-owned support tickets without reusing the customer support schema. The partner app uses authenticated Edge Functions for those writes. The current customer Android repository is an architecture baseline; before using it against this hardened schema, move any direct reads/writes of private customer, payment, notification, and support tables behind authenticated Edge Functions or add narrowly scoped policies after reviewing its exact query paths.
 
-Migration `202612150012_atomic_partner_profile_save.sql` installs `partner_update_profile_atomic` and the worker `workPreferences` JSON field. The `partner-profile` function uses it to save user, worker, service, work setup, KYC metadata, and UPI payout changes in one transaction. Apply it after `202612150003_partner_kyc_upsert.sql` and before deploying the updated profile function. Work setup retains exact selected skill names, experience, tools, service area, availability, and preferred work types.
+Migration `202612150012_atomic_partner_profile_save.sql` installs `partner_update_profile_atomic` and the worker `workPreferences` JSON field. The `partner-profile` function uses it to save user, worker, service, work setup, KYC metadata, and UPI payout changes in one transaction. Migration `202612150013_partner_push_tokens.sql` adds owner-scoped device-token storage. Apply it after migration 012 and before deploying the functions. Work setup retains exact selected skill names, experience, tools, service area, availability, and preferred work types.
 
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
@@ -67,7 +67,17 @@ supabase functions deploy partner-earnings
 supabase functions deploy partner-support
 supabase functions deploy customer-job-otp
 supabase functions deploy partner-admin-review
+supabase functions deploy partner-device-token
+supabase functions deploy partner-push --no-verify-jwt
 ```
+
+## Job Push Notifications
+
+For Android builds, register package `com.sevam.partner` in your Firebase project, download `google-services.json`, and place it at `app/google-services.json`. That local file is ignored by Git; the Google Services plugin is applied only when it exists. Android 13+ asks for notification permission when an approved worker goes online.
+
+In Supabase Edge Function secrets, configure `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_SERVICE_ACCOUNT_PRIVATE_KEY`, and a randomly generated `PARTNER_PUSH_WEBHOOK_SECRET`. Grant the Firebase service account permission to send FCM messages. Never put the service-account private key in Android or commit it.
+
+In Supabase Dashboard, create a Database Webhook for `public.jobs` with the `INSERT` event, targeting `https://<project-ref>.supabase.co/functions/v1/partner-push`. Add header `x-sevam-webhook-secret` with the same value as `PARTNER_PUSH_WEBHOOK_SECRET`. This endpoint has JWT verification disabled, so the shared webhook secret is mandatory. It only sends generic new-job alerts to approved, online workers with matching category and location and enabled `jobRequests` preferences; the notification contains no customer contact or address. Other notification preference types are stored but do not yet have push event sources.
 
 Configure Supabase Auth phone login with Twilio in the Supabase dashboard before testing real OTP.
 
@@ -91,7 +101,7 @@ The current repository is not a production deployment. Complete and verify these
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
 - Add the remaining category images. This checkout currently includes only Electrician, Grooming, and Carpentry category photos.
-- Configure Firebase Cloud Messaging and implement authenticated device-token registration and a server-side push sender. Notification preferences are persisted, but they do not yet deliver push notifications by themselves.
+- The FCM new-job push path is implemented in migrations 013 and `partner-device-token` / `partner-push`; complete the Firebase and database webhook setup above before expecting live job alerts. Other notification preference types are persisted but do not yet have push event sources.
 - Run end-to-end tests on staging with real OTP, onboarding, approval, job lifecycle, and payout data before production rollout.
 
 The Supabase service-role key must only be configured as a server-side Edge Function secret; it must never be placed in Android configuration or committed. Credentials previously pasted into chat (including Twilio credentials and a service-role credential) should be revoked and rotated before any further use.

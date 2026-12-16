@@ -1,4 +1,5 @@
 import { jobDto, normalizePartnerSupportCategory } from "./partner.ts";
+import { jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
 
 Deno.test("partner support categories map common labels to supported categories", () => {
   if (normalizePartnerSupportCategory("Help & Support") !== "GENERAL") throw new Error("Help label was not normalized");
@@ -31,3 +32,30 @@ Deno.test("active assigned jobs reveal contact details for coordination", () => 
   if (dto.customerPhone !== "+919000000001") throw new Error("Active job customer phone missing");
   if (dto.fullAddress !== "12 Private Street, Flat 8") throw new Error("Active job exact address missing");
 });
+
+Deno.test("push routing maps supported job types to the right partner category", () => {
+  if (jobCategoriesByType.PLUMBING?.[0] !== "Plumber") throw new Error("Plumbing category mapping missing");
+  if (jobCategoriesByType.COOKING?.[0] !== "House Cooking") throw new Error("Cooking category mapping missing");
+  if (jobCategoriesByJobTypeForTest("APPLIANCE_REPAIR") !== "Appliance Repair") throw new Error("Appliance category mapping missing");
+});
+
+Deno.test("new-job push requires city, service-area, and enabled preference match", () => {
+  const worker = {
+    city: "Gurugram",
+    area: "Sector 45",
+    jobCity: "Gurugram",
+    jobArea: "Sector 45",
+    notificationPreferences: { jobRequests: true },
+  };
+  if (!wantsNewJobPush(worker)) throw new Error("Matching worker was excluded");
+  if (wantsNewJobPush({ ...worker, city: "Delhi" })) throw new Error("Cross-city worker was included");
+  if (wantsNewJobPush({ ...worker, jobArea: "Sector 56" })) throw new Error("Out-of-area worker was included");
+  if (wantsNewJobPush({ ...worker, notificationPreferences: { jobRequests: false } })) throw new Error("Opted-out worker was included");
+  if (!wantsNewJobPush({ city: "Gurugram", area: "Gurugram", jobArea: "Sector 45", workPreferences: { serviceArea: "Sector 45, Gurugram" } })) {
+    throw new Error("Saved service area was not used when the job city is missing");
+  }
+});
+
+function jobCategoriesByJobTypeForTest(type: string): string | undefined {
+  return jobCategoriesByType[type]?.[0];
+}

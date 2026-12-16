@@ -1,0 +1,60 @@
+export const jobCategoriesByType: Record<string, string[]> = {
+  PLUMBING: ["Plumber"],
+  ELECTRICAL: ["Electrician"],
+  CLEANING: ["House Help"],
+  COOKING: ["House Cooking"],
+  LABOUR: ["Labour"],
+  CARPENTRY: ["Carpentry"],
+  GROOMING: ["Haircut/Grooming"],
+  APPLIANCE_REPAIR: ["Appliance Repair"],
+  PEST_CONTROL: ["Pest Control"],
+  OTHER: ["Miscellaneous"],
+  MISCELLANEOUS: ["Miscellaneous"],
+};
+
+export interface PartnerPushWorker {
+  city?: unknown;
+  area?: unknown;
+  jobCity?: unknown;
+  jobArea?: unknown;
+  workPreferences?: unknown;
+  notificationPreferences?: unknown;
+}
+
+export function wantsNewJobPush(worker: PartnerPushWorker): boolean {
+  const preferences = asObject(worker.notificationPreferences);
+  if (preferences.jobRequests === false) return false;
+  const serviceArea = String(asObject(worker.workPreferences).serviceArea ?? "");
+  const jobCity = String(worker.jobCity ?? "").trim();
+  const jobArea = String(worker.jobArea ?? "").trim();
+  if (jobCity) {
+    if (!sameLocation(worker.city, jobCity)) return false;
+    return !jobArea || areaMatches(worker.area, jobArea) || areaMatches(serviceArea, jobArea);
+  }
+  return Boolean(jobArea) && (
+    areaMatches(worker.city, jobArea) ||
+    areaMatches(worker.area, jobArea) ||
+    areaMatches(serviceArea, jobArea)
+  );
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function normalizeLocation(value: unknown): string {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function sameLocation(left: unknown, right: unknown): boolean {
+  return normalizeLocation(left) === normalizeLocation(right);
+}
+
+function areaMatches(available: unknown, requested: string): boolean {
+  const availableArea = normalizeLocation(available);
+  const requestedArea = normalizeLocation(requested);
+  if (!availableArea || !requestedArea) return false;
+  return availableArea.includes(requestedArea) || requestedArea.includes(availableArea);
+}

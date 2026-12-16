@@ -16,6 +16,9 @@
 -->
 <resources>
     <string name="app_name">Sevam Partner</string>
+    <string name="job_notifications_channel_id">sevam_partner_jobs</string>
+    <string name="job_notifications_channel">Job requests</string>
+    <string name="job_notifications_channel_description">New jobs available for your services</string>
     <string name="add_task">New Task</string>
     <string name="edit_task">Edit Task</string>
     <string name="task_details">Task Details</string>

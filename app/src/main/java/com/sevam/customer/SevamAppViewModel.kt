@@ -7,6 +7,7 @@ import com.sevam.partner.BuildConfig
 import com.sevam.customer.partner.data.MockPartnerRepository
 import com.sevam.customer.partner.data.PartnerAuthClient
 import com.sevam.customer.partner.data.PartnerRepository
+import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -200,6 +202,7 @@ private const val OTP_MAX_LENGTH = 6
 class SevamAppViewModel @Inject constructor(
     private val repository: PartnerRepository,
     private val authClient: PartnerAuthClient,
+    private val pushTokenRegistrar: PartnerPushTokenRegistrar,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
@@ -209,6 +212,7 @@ class SevamAppViewModel @Inject constructor(
         viewModelScope.launch {
             if (authClient.restoreSession()) {
                 _uiState.update { it.copy(isLoggedIn = true, isDebugSession = false, authErrorMessage = null) }
+                viewModelScope.launch { pushTokenRegistrar.registerCurrentToken() }
                 refreshPartnerData()
             }
         }
@@ -263,6 +267,7 @@ class SevamAppViewModel @Inject constructor(
                         uiMessage = null,
                     )
                 }
+                viewModelScope.launch { pushTokenRegistrar.registerCurrentToken() }
                 refreshPartnerData()
             } else {
                 _uiState.update { it.copy(authErrorMessage = result.errorMessage ?: "OTP verification failed.") }
@@ -357,7 +362,10 @@ class SevamAppViewModel @Inject constructor(
 
     fun logout() {
         notificationSaveJob?.cancel()
-        viewModelScope.launch { authClient.signOut() }
+        viewModelScope.launch {
+            withTimeoutOrNull(2_500) { pushTokenRegistrar.unregisterCurrentToken() }
+            authClient.signOut()
+        }
         _uiState.value = repository.initialState()
     }
 

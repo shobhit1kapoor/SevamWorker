@@ -22,6 +22,11 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.google.services) apply false
+}
+
+if (project.file("google-services.json").isFile) {
+    pluginManager.apply("com.google.gms.google-services")
 }
 
 fun String.asBuildConfigString(): String {
@@ -207,6 +212,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.timber)
     implementation(libs.androidx.test.espresso.idling.resources)
+    implementation(libs.firebase.messaging)
 
     // Architecture Components
     implementation(libs.androidx.lifecycle.runtimeCompose)

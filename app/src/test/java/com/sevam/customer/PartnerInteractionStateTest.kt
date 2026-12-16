@@ -8,6 +8,7 @@ import com.sevam.customer.partner.data.PartnerEarningsResponse
 import com.sevam.customer.partner.data.PartnerJobsResponse
 import com.sevam.customer.partner.data.PartnerProfileResponse
 import com.sevam.customer.partner.data.PartnerRepository
+import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -213,6 +214,7 @@ class PartnerInteractionStateTest {
         val viewModel = SevamAppViewModel(
             repository = repository,
             authClient = PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), mainDispatcherRule.dispatcher),
+            pushTokenRegistrar = NoOpPushTokenRegistrar,
         )
         val requestedJob = viewModel.uiState.value.jobRequests.first()
 
@@ -501,6 +503,7 @@ class PartnerInteractionStateTest {
         return SevamAppViewModel(
             repository = repository,
             authClient = PartnerAuthClient(InMemoryPartnerAuthTokenProvider(), dispatcher),
+            pushTokenRegistrar = NoOpPushTokenRegistrar,
         )
     }
 
@@ -528,6 +531,11 @@ private class RecordingPartnerRepository(
         profileUpdateCount += 1
         return delegate.updateProfile(current)
     }
+}
+
+private object NoOpPushTokenRegistrar : PartnerPushTokenRegistrar {
+    override suspend fun registerCurrentToken() = Unit
+    override suspend fun unregisterCurrentToken() = Unit
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

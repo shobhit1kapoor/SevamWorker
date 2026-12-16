@@ -592,6 +592,15 @@ class PartnerApiClient @Inject constructor(
             supabaseUrl.takeIf { it.isNotBlank() }?.let { "$it/functions/v1" }.orEmpty()
         }
 
+    suspend fun updateDeviceToken(token: String, register: Boolean): Boolean {
+        if (token.isBlank() || token.length > 4096) return false
+        val body = JSONObject()
+            .put("action", if (register) "REGISTER" else "UNREGISTER")
+            .put("token", token)
+            .put("platform", "ANDROID")
+        return requestJson("POST", "partner-device-token", body) != null
+    }
+
     suspend fun getProfile(): PartnerProfileResponse? = getJson("partner-profile")?.let(::PartnerProfileResponse)
 
     suspend fun uploadKycDocument(type: String, idType: String, uri: Uri): Boolean = withContext(ioDispatcher) {
