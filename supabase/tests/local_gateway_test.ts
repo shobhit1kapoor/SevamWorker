@@ -80,7 +80,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     const upload = await fetch(`${url}/functions/v1/partner-kyc-upload`, {
       method: "POST",
       headers: { apikey: anon, Authorization: `Bearer ${token}`, "X-Kyc-Notice-Version": "2026-12-v1", "X-Kyc-Document-Type": documentType, "X-File-Content-Type": "image/png" },
-      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      body: Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII="), c => c.charCodeAt(0)),
     });
     assert(upload.status === 200, `KYC ${documentType} upload failed (${upload.status})`);
   }

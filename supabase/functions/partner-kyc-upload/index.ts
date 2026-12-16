@@ -1,5 +1,6 @@
 import { partnerAccessError, error, handleOptions, json, partnerContext } from "../_shared/partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "../_shared/bounded_body.ts";
+import { validKycFile } from "../_shared/kyc_file.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const mimeToExtension: Record<string, string> = {
@@ -40,7 +41,7 @@ Deno.serve(async (request) => {
 
     const bytes = await readBoundedBody(request, MAX_BYTES);
     if (!bytes.length || bytes.length > MAX_BYTES) return error("File must be between 1 byte and 10 MB", 413);
-    if (!hasExpectedSignature(bytes, contentType)) return error("File content does not match its declared format", 415);
+    if (!validKycFile(bytes, contentType)) return error("File is incomplete or does not match its declared format", 415);
 
     const acknowledgement = await db.from("partner_kyc_notice_acknowledgements").insert({
       workerId: worker.id, noticeVersion: "2026-12-v1", documentType,
@@ -80,12 +81,3 @@ Deno.serve(async (request) => {
     return error("KYC upload failed", 500);
   }
 });
-
-function hasExpectedSignature(bytes: Uint8Array, contentType: string): boolean {
-  if (contentType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (contentType === "image/png") {
-    return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
-  }
-  if (contentType === "application/pdf") return bytes.length >= 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
-  return false;
-}
