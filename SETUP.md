@@ -70,6 +70,8 @@ Apply `202612160002` and `202612160003` before deploying updated functions. They
 
 Apply `202612160004_partner_support_threads.sql` and deploy both `partner-support` and `partner-support-admin` to enable private support conversations. Reviewers must be provisioned in `partner_admins`. The ownership and status checks are covered by `supabase/tests/support_threads.sql` in a disposable database.
 
+Apply `202612160005_preserve_role_on_profile_save.sql` to prevent partner profile edits from changing an existing shared account's role. The disposable regression test is `supabase/tests/profile_role_preservation.sql`.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell

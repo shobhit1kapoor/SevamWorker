@@ -78,7 +78,6 @@ begin
   update public.users
   set name = p_name,
       phone = p_phone,
-      "userType" = 'WORKER',
       "updatedAt" = p_now
   where id = p_user_id;
 
