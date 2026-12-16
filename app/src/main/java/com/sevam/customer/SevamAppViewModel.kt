@@ -229,6 +229,7 @@ data class SevamPartnerUiState(
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
     val kycUploadInProgress: Boolean = false,
+    val onboardingSaving: Boolean = false,
 )
 
 private const val OTP_MAX_LENGTH = 6
@@ -488,6 +489,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun submitBasicProfile() {
+        if (_uiState.value.onboardingSaving) return
         val profile = _uiState.value.profile
         if (profile.name.isBlank() || profile.city.isBlank() || profile.area.isBlank()) {
             _uiState.update { it.copy(authErrorMessage = "Add your name, city, and area to continue.") }
@@ -532,7 +534,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun submitKyc() {
-        if (_uiState.value.kycUploadInProgress) return
+        if (_uiState.value.kycUploadInProgress || _uiState.value.onboardingSaving) return
         val kyc = _uiState.value.kyc
         if (!kyc.governmentIdUploaded || !kyc.selfieUploaded || !kyc.addressProofUploaded) {
             _uiState.update { it.copy(authErrorMessage = "Upload ID, selfie, and address proof before submitting KYC.") }
@@ -550,6 +552,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun selectCategory(category: String) {
+        if (_uiState.value.onboardingSaving) return
         _uiState.update {
             it.copy(
                 profile = it.profile.copy(category = category),
@@ -597,6 +600,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun submitWorkSetup() {
+        if (_uiState.value.onboardingSaving) return
         val setup = _uiState.value.workSetup
         if (setup.skills.isEmpty() || setup.experienceYears.isBlank() || setup.serviceArea.isBlank() || setup.availability.isBlank() || setup.preferredWorkTypes.isEmpty()) {
             _uiState.update { it.copy(authErrorMessage = "Add your skills, experience, service area, availability, and at least one work type.") }
@@ -611,6 +615,7 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun submitPayout() {
+        if (_uiState.value.onboardingSaving) return
         val payout = _uiState.value.payout
         if (!payout.upiId.matches(Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$"))) {
             _uiState.update { it.copy(authErrorMessage = "Enter a valid UPI ID to continue. Bank transfer setup is not available yet.") }
@@ -1086,12 +1091,22 @@ class SevamAppViewModel @Inject constructor(
     }
 
     private fun syncPartnerProfile(previousStep: OnboardingStep? = null) {
+        val generation = sessionGeneration
+        _uiState.update { it.copy(onboardingSaving = true) }
+        val submitted = _uiState.value
         viewModelScope.launch {
-            val updated = repository.updateProfile(_uiState.value)
+            val updated = try {
+                repository.updateProfile(submitted)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                submitted.copy(authErrorMessage = "Couldn't save your progress. Please retry.")
+            }
+            if (generation != sessionGeneration) return@launch
             _uiState.value = if (updated.authErrorMessage != null && previousStep != null) {
-                updated.copy(onboardingStep = previousStep, uiMessage = null)
+                updated.copy(onboardingStep = previousStep, onboardingSaving = false, uiMessage = null)
             } else {
-                updated
+                updated.copy(onboardingSaving = false)
             }
         }
     }

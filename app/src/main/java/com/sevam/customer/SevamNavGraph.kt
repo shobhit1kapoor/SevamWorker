@@ -699,7 +699,9 @@ private fun PartnerOnboardingScreen(
             }
         }
         item {
-            when (state.onboardingStep) {
+            if (state.onboardingSaving) {
+                Text("Saving your progress...", color = Colors.muted)
+            } else when (state.onboardingStep) {
                 OnboardingStep.BASIC_PROFILE -> BasicProfileStep(state, viewModel)
                 OnboardingStep.KYC -> KycStep(state, viewModel)
                 OnboardingStep.SERVICE_CATEGORY -> CategoryStep(viewModel)

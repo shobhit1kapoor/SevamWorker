@@ -72,6 +72,26 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun onboardingWaitsForSaveAndIgnoresLateResponsesAfterLogout() = runTest {
+        val delegate = MockPartnerRepository()
+        val repository = object : PartnerRepository by delegate {
+            override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
+                delay(5_000)
+                return current
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.completeDebugLogin()
+        viewModel.submitBasicProfile()
+        assertThat(viewModel.uiState.value.onboardingSaving).isTrue()
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        viewModel.logout()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoggedIn).isFalse()
+        assertThat(viewModel.uiState.value.onboardingSaving).isFalse()
+    }
+
+    @Test
     fun logoutResetsPartnerState() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()
