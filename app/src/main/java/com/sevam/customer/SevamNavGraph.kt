@@ -747,24 +747,26 @@ private fun KycStep(state: SevamPartnerUiState, viewModel: SevamAppViewModel) {
         Text("Add identity, selfie, and address proof before selecting a service category.", color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Aadhaar", "PAN", "Voter ID", "Driving License")) { idType ->
-                ChoiceChip(label = idType, selected = state.kyc.idType == idType) { viewModel.selectIdType(idType) }
+                ChoiceChip(label = idType, selected = state.kyc.idType == idType) {
+                    if (!state.kycUploadInProgress) viewModel.selectIdType(idType)
+                }
             }
         }
-        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded) {
+        UploadRow("${state.kyc.idType} document", state.kyc.governmentIdUploaded, !state.kycUploadInProgress) {
             selectedDocumentType = "id"
             documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
         }
-        UploadRow("Selfie", state.kyc.selfieUploaded) {
+        UploadRow("Selfie", state.kyc.selfieUploaded, !state.kycUploadInProgress) {
             selectedDocumentType = "selfie"
             documentPicker.launch(arrayOf("image/jpeg", "image/png"))
         }
-        UploadRow("Address proof", state.kyc.addressProofUploaded) {
+        UploadRow("Address proof", state.kyc.addressProofUploaded, !state.kycUploadInProgress) {
             selectedDocumentType = "address"
             documentPicker.launch(arrayOf("image/jpeg", "image/png", "application/pdf"))
         }
         StatusPill("Status: ${state.kyc.status.displayName()}", Colors.infoBg, Colors.info)
         state.authErrorMessage?.let { ErrorText(it) }
-        PrimaryAction("Submit KYC", onClick = viewModel::submitKyc)
+        PrimaryAction("Submit KYC", enabled = !state.kycUploadInProgress, onClick = viewModel::submitKyc)
     }
 }
 
@@ -2628,11 +2630,11 @@ private fun FlowChips(options: List<String>, selected: Set<String>, onToggle: (S
 }
 
 @Composable
-private fun UploadRow(label: String, uploaded: Boolean, onClick: () -> Unit) {
+private fun UploadRow(label: String, uploaded: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (uploaded) Colors.successBg else Color(0xFFF8FAFC),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
         border = BorderStroke(1.dp, if (uploaded) Color(0xFFBBF7D0) else Color(0xFFE2E8F0)),
     ) {
         Row(

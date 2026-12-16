@@ -63,6 +63,15 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun changingIdTypeRequiresANewDocument() = runTest {
+        val viewModel = createViewModel()
+        viewModel.completeDebugLogin()
+        viewModel.selectIdType("PAN")
+        assertThat(viewModel.uiState.value.kyc.idType).isEqualTo("PAN")
+        assertThat(viewModel.uiState.value.kyc.governmentIdUploaded).isFalse()
+    }
+
+    @Test
     fun logoutResetsPartnerState() = runTest {
         val viewModel = createViewModel()
         viewModel.openDebugApprovedHome()

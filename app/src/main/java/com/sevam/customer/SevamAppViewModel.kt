@@ -227,6 +227,7 @@ data class SevamPartnerUiState(
     val adminTicketId: String? = null,
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
+    val kycUploadInProgress: Boolean = false,
 )
 
 private const val OTP_MAX_LENGTH = 6
@@ -496,21 +497,41 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun selectIdType(value: String) {
-        _uiState.update { it.copy(kyc = it.kyc.copy(idType = value), authErrorMessage = null, uiMessage = null) }
+        _uiState.update {
+            if (it.kycUploadInProgress || it.kyc.idType == value) it
+            else it.copy(kyc = it.kyc.copy(idType = value, governmentIdUploaded = false), authErrorMessage = null, uiMessage = null)
+        }
     }
 
     fun uploadKycDocument(type: String, uri: Uri) {
+        if (_uiState.value.kycUploadInProgress) return
+        val generation = sessionGeneration
+        val before = _uiState.value
+        _uiState.update { it.copy(kycUploadInProgress = true, authErrorMessage = null, uiMessage = "Uploading document...") }
         viewModelScope.launch {
-            val before = _uiState.value
-            _uiState.update { it.copy(authErrorMessage = null, uiMessage = "Uploading document...") }
-            val result = repository.uploadKycDocument(before, type, uri)
-            _uiState.value = result.copy(
-                uiMessage = if (result.authErrorMessage == null) "Document uploaded securely." else null,
-            )
+            val result = try {
+                repository.uploadKycDocument(before, type, uri)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                before.copy(authErrorMessage = "Upload failed. Check your connection and retry.")
+            }
+            if (generation != sessionGeneration) return@launch
+            _uiState.update { current ->
+                val kyc = when (type) {
+                    "id" -> current.kyc.copy(governmentIdUploaded = result.kyc.governmentIdUploaded)
+                    "selfie" -> current.kyc.copy(selfieUploaded = result.kyc.selfieUploaded)
+                    "address" -> current.kyc.copy(addressProofUploaded = result.kyc.addressProofUploaded)
+                    else -> current.kyc
+                }
+                current.copy(kyc = kyc, kycUploadInProgress = false, authErrorMessage = result.authErrorMessage,
+                    uiMessage = if (result.authErrorMessage == null) "Document uploaded securely." else null)
+            }
         }
     }
 
     fun submitKyc() {
+        if (_uiState.value.kycUploadInProgress) return
         val kyc = _uiState.value.kyc
         if (!kyc.governmentIdUploaded || !kyc.selfieUploaded || !kyc.addressProofUploaded) {
             _uiState.update { it.copy(authErrorMessage = "Upload ID, selfie, and address proof before submitting KYC.") }
