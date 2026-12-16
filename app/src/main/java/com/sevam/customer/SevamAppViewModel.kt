@@ -212,6 +212,7 @@ data class SevamPartnerUiState(
     val selectedEarningsFilter: EarningsFilter = EarningsFilter.ALL,
     val jobOtpInputs: Map<String, String> = emptyMap(),
     val jobActionInProgress: Boolean = false,
+    val jobRefreshRequired: Boolean = false,
     val availabilitySaving: Boolean = false,
     val activeJobErrorId: String? = null,
     val uiMessage: String? = null,
@@ -826,6 +827,10 @@ class SevamAppViewModel @Inject constructor(
     }
 
     private fun beginJobAction(): Boolean {
+        if (_uiState.value.jobRefreshRequired) {
+            _uiState.update { it.copy(authErrorMessage = "Refresh jobs before taking another action.") }
+            return false
+        }
         if (_uiState.value.jobActionInProgress) return false
         _uiState.update { it.copy(jobActionInProgress = true) }
         return true

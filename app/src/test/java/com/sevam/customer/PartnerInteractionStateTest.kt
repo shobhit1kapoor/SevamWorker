@@ -372,6 +372,31 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun savedJobWithStaleDataRequiresRefreshBeforeAnotherAction() = runTest {
+        var actions = 0
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, isDebugSession = true, hasLoadedPartnerData = true,
+            )
+            override suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
+                actions++
+                return current.copy(jobRefreshRequired = true, authErrorMessage = "Refresh jobs")
+            }
+            override suspend fun refreshState(current: SevamPartnerUiState) = current.copy(jobRefreshRequired = false)
+        }
+        val viewModel = createViewModel(repository = repository)
+        advanceUntilIdle()
+        viewModel.acceptJob("one")
+        advanceUntilIdle()
+        viewModel.acceptJob("two")
+        advanceUntilIdle()
+        assertThat(actions).isEqualTo(1)
+        viewModel.refreshPartnerData()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRefreshRequired).isFalse()
+    }
+
+    @Test
     fun olderSupportMessagesPrependWithoutReplacingRecentReplies() = runTest {
         val recent = SupportMessage("recent", "SUPPORT", "Recent reply")
         val older = SupportMessage("older", "WORKER", "Earlier message")

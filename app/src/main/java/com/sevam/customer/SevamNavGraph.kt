@@ -1034,6 +1034,12 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 MetricGrid(state)
             }
         }
+        if (state.jobRefreshRequired) item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                ErrorText("Job update saved. Refresh to get the latest job status.")
+                TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) { Text("Refresh jobs") }
+            }
+        }
         state.uiMessage?.let { message ->
             item {
                 Box(Modifier.padding(horizontal = 16.dp)) {
@@ -1088,7 +1094,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     HomeJobRequestCard(
                         job = job,
-                        actionsEnabled = !state.jobActionInProgress,
+                        actionsEnabled = !state.jobActionInProgress && !state.jobRefreshRequired,
                         onAccept = { viewModel.acceptJob(job.id) },
                         onReject = { viewModel.rejectJob(job.id) },
                     )
@@ -1173,7 +1179,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                     itemsIndexed(state.jobRequests, key = { _, job -> job.id }) { index, job ->
                         JobsRequestCard(
                             job = job,
-                            actionsEnabled = !state.jobActionInProgress,
+                            actionsEnabled = !state.jobActionInProgress && !state.jobRefreshRequired,
                             statusLabel = if (index == 0) "New Request" else null,
                             statusColor = Colors.blue,
                             statusBackground = Colors.blueSoft,
@@ -1194,7 +1200,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                 items(activeJobs) { job ->
                     ActiveJobCard(
                         job = job,
-                        actionsEnabled = !state.jobActionInProgress,
+                        actionsEnabled = !state.jobActionInProgress && !state.jobRefreshRequired,
                         otp = state.jobOtpInputs[job.id].orEmpty(),
                         errorMessage = state.authErrorMessage.takeIf { state.activeJobErrorId == job.id },
                         onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
