@@ -108,19 +108,15 @@ jobs:
       - run: deno test --allow-read supabase/tests/partner_catalog_test.ts
       - run: deno test supabase/tests/customer_booking_metadata_test.ts
   postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: disposable
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Start PostgreSQL 16 on runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          sudo pg_ctlcluster 16 main start || sudo pg_ctlcluster 16 main status
+          sudo -u postgres psql -c "alter user postgres password 'disposable'"
       - name: Run isolated SQL regression tests
         env:
           PGPASSWORD: disposable
