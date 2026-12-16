@@ -13,8 +13,11 @@ Deno.serve(async (request) => {
     const db = serviceClient();
     const claimed = await db.rpc("partner_claim_push");
     if (claimed.error) throw claimed.error;
-    let completed = 0, failed = 0;
-    for (const row of claimed.data ?? []) {
+    // A claim contains at most five events. Dispatch together so slow sends do
+    // not consume the entire Edge runtime before later leases are finished.
+    const results = await Promise.allSettled((claimed.data ?? []).map(async (row: {
+      id: string; leaseId: string; eventTable: string; recordId: string;
+    }) => {
       let success = false;
       try {
         const response = await fetch(`${url}/functions/v1/partner-push`, {
@@ -26,8 +29,11 @@ Deno.serve(async (request) => {
       } catch { /* The lease expires if the finish request also fails. */ }
       const finished = await db.rpc("partner_finish_push", { p_id: row.id, p_lease: row.leaseId, p_success: success });
       if (finished.error || !finished.data) throw new Error("Could not finish push lease");
-      if (success) completed++; else failed++;
-    }
+      return success;
+    }));
+    const completed = results.filter((result) => result.status === "fulfilled" && result.value).length;
+    const failed = results.filter((result) => result.status === "fulfilled" && !result.value).length;
+    if (results.some((result) => result.status === "rejected")) return error("Push drain failed", 502);
     return json({ completed, failed });
   } catch { return error("Push drain failed", 502); }
 });

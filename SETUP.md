@@ -127,9 +127,9 @@ For Android builds, register package `com.sevam.partner` in your Firebase projec
 
 In Supabase Edge Function secrets, configure `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_SERVICE_ACCOUNT_PRIVATE_KEY`, and a randomly generated `PARTNER_PUSH_WEBHOOK_SECRET`. Grant the Firebase service account permission to send FCM messages. Never put the service-account private key in Android or commit it.
 
-In Supabase Dashboard, create Database Webhooks for `public.jobs` and `public.partner_inbox`, each with the `INSERT` event, targeting `https://<project-ref>.supabase.co/functions/v1/partner-push`. Add header `x-sevam-webhook-secret` with the same value as `PARTNER_PUSH_WEBHOOK_SECRET`. This endpoint has JWT verification disabled, so the shared webhook secret is mandatory. Job alerts require an approved, online worker with matching category, service, location, and enabled `jobRequests` preferences. Inbox pushes cover review and job updates and recorded payouts, subject to their respective preferences. Push content is generic; details require opening the authenticated app. Offers have no publishing workflow yet.
+Prefer the scheduled outbox drain above. Deploy `partner-push` with JWT verification disabled and set `PARTNER_PUSH_WEBHOOK_SECRET` for both functions. Direct database webhooks for `public.jobs` and `public.partner_inbox` are a legacy alternative; do not enable them alongside the drain. Job alerts require an approved, online worker with matching category, service, location, and enabled `jobRequests` preferences. Inbox pushes cover review and job updates and recorded payouts, subject to their respective preferences. Push content is generic; details require opening the authenticated app.
 
-Apply migrations `202612160019` through `202612160021` before deploying the updated push and admin functions. Super admins can publish announcements to approved partners who opted into offers. Verify both webhooks in staging with a real FCM device. Database webhooks and FCM may retry, so duplicate push alerts are possible; the inbox is the durable source of truth.
+Apply migrations `202612160019` through `202612160021` before deploying the updated push and admin functions. Super admins can publish announcements to approved partners who opted into offers. Verify job and inbox delivery in staging with a real FCM device. Retries may duplicate push alerts; the inbox is the durable source of truth.
 
 Configure Supabase Auth phone login with Twilio in the Supabase dashboard before testing real OTP.
 
@@ -159,7 +159,7 @@ The current repository is not a production deployment. Complete and verify these
 - Bootstrap an admin after that person signs in; the in-app review route, authenticated API, short-lived private document links, atomic approval/rejection gate, and audit log are implemented. Confirm the admin flow using a dedicated reviewer account in staging.
 - Confirm worker-owned support ticket creation and retrieval with two partner accounts; tickets must remain isolated by worker.
 - Review category artwork before release. All ten categories now have bundled images; seven are generated illustrations in a photographic style. Confirm rights to the three previously supplied images.
-- The FCM new-job and inbox push paths require the Firebase and both database webhooks described above. Verify delivery on a real device, including opt-in announcements.
+- The FCM new-job and inbox push paths require Firebase and the scheduled drain described above (or the legacy webhooks). Verify delivery on a real device, including opt-in announcements.
 - Run end-to-end tests on staging with real OTP, onboarding, approval, job lifecycle, and payout data before production rollout.
 - Configure the Android upload keystore in ignored `local.properties` or CI secrets and build a signed release. `assembleRelease` without signing settings produces an unsigned APK and must not be distributed.
 
