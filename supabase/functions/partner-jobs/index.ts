@@ -21,7 +21,7 @@ Deno.serve(async (request) => {
     if (!/^\d{1,8}$/.test(rawActiveOffset)) return error("Invalid active job offset", 422);
     const activeOffset = Number(rawActiveOffset);
     const { db, worker } = await partnerContext(request);
-    const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
+    const approved = worker.isApproved === true && worker.approvalStatus === "APPROVED";
     const online = worker.isOnline === true && Date.parse(String(worker.onlineUntil ?? "")) > Date.now();
 
     let requestBuilder = db

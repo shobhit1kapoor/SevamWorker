@@ -149,6 +149,11 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
+New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.
+Resolve inconsistent legacy worker records through the review process rather
+than changing flags in bulk.
+
 Deploy the updated Android app and `partner-push` together for data-only FCM
 delivery. The app checks for a local session before displaying alerts and clears
 its notifications on logout. Pushes also carry the intended Auth user ID;
