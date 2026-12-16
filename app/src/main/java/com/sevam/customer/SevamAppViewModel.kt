@@ -17,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
@@ -256,7 +258,8 @@ class SevamAppViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(repository.initialState())
     val uiState: StateFlow<SevamPartnerUiState> = _uiState
-    private var notificationSaveJob: Job? = null
+    private val notificationSaveMutex = Mutex()
+    private var notificationRevision = 0L
     private var refreshJob: Job? = null
     private var requestPollJob: Job? = null
     private var sessionGeneration = 0L
@@ -1196,10 +1199,21 @@ class SevamAppViewModel @Inject constructor(
             state.copy(notificationPreferences = preferences, authErrorMessage = null)
         }
         if (!_uiState.value.isLoggedIn) return
-        notificationSaveJob?.cancel()
-        notificationSaveJob = viewModelScope.launch {
+        val revision = ++notificationRevision
+        val generation = sessionGeneration
+        viewModelScope.launch {
             delay(350)
-            val result = repository.updateNotificationPreferences(_uiState.value)
+            val result = notificationSaveMutex.withLock {
+                if (revision != notificationRevision || generation != sessionGeneration) return@launch
+                try {
+                    repository.updateNotificationPreferences(_uiState.value)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (revision != notificationRevision || generation != sessionGeneration) return@launch
             _uiState.update { current ->
                 if (!result) {
                     current.copy(authErrorMessage = "Couldn't save notification settings. Check your connection and retry.")

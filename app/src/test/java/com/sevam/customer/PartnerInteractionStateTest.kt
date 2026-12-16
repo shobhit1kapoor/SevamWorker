@@ -16,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -587,6 +588,27 @@ class PartnerInteractionStateTest {
         assertThat(state.notificationPreferences.promotions).isTrue()
         assertThat(repository.preferenceUpdateCount).isEqualTo(1)
         assertThat(state.authErrorMessage).isNull()
+    }
+
+    @Test
+    fun notificationSavesCannotOvertakeAnInFlightWrite() = runTest {
+        val writes = mutableListOf<Boolean>()
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override suspend fun updateNotificationPreferences(current: SevamPartnerUiState): Boolean {
+                val enabled = current.notificationPreferences.jobRequests
+                if (enabled) delay(1_000)
+                writes.add(enabled)
+                return true
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.completeDebugLogin()
+        viewModel.setNotificationPreference("jobRequests", true)
+        advanceTimeBy(400)
+        viewModel.setNotificationPreference("jobRequests", false)
+        advanceUntilIdle()
+        assertThat(writes).containsExactly(true, false).inOrder()
+        assertThat(viewModel.uiState.value.notificationPreferences.jobRequests).isFalse()
     }
 
     @Test
