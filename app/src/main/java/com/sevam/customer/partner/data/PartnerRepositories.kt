@@ -257,6 +257,7 @@ class PartnerAuthClient @Inject constructor(
 
     private fun requestSupabaseAuth(path: String, body: JSONObject, bearerToken: String? = null): SupabaseAuthResponse {
         val connection = (URL("$supabaseUrl/auth/v1/$path").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -618,7 +619,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
             ?: return afterProfile.copy(authErrorMessage = "Couldn't load jobs. Check your connection and retry.")
         val afterEarnings = apiClient.getEarnings()?.mergeInto(afterJobs)
             ?: return afterJobs.copy(authErrorMessage = "Couldn't load earnings. Check your connection and retry.")
-        return afterEarnings.copy(authErrorMessage = null, hasLoadedPartnerData = true)
+        return afterEarnings.copy(authErrorMessage = null, hasLoadedPartnerData = true, jobRefreshRequired = false)
     }
 
     override suspend fun updateProfile(current: SevamPartnerUiState): SevamPartnerUiState {
@@ -642,8 +643,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
 
     override suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.setOnline(current, online)
-        if (current.approvalStatus != ApprovalStatus.APPROVED) {
-            return mockRepository.setOnline(current, online)
+        if (online && current.approvalStatus != ApprovalStatus.APPROVED) {
+            return current.copy(authErrorMessage = "Admin approval is required before going online.")
         }
         return if (apiClient.setOnline(online)) current.copy(isOnline = online, authErrorMessage = null)
         else
@@ -656,7 +657,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (!result.success) {
             return current.copy(authErrorMessage = result.errorMessage)
         }
-        return refreshState(mockRepository.acceptJob(current, jobId))
+        return refreshAfterJobAction(current)
     }
 
     override suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState {
@@ -665,7 +666,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (!result.success) {
             return current.copy(authErrorMessage = result.errorMessage)
         }
-        return refreshState(mockRepository.rejectJob(current, jobId))
+        return refreshAfterJobAction(current)
     }
 
     override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
@@ -682,7 +683,15 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (result?.success != true) {
             return current.copy(authErrorMessage = result?.errorMessage ?: "This job cannot be updated in its current state. Refresh and try again.")
         }
-        return refreshState(mockRepository.advanceJob(current, jobId, otp))
+        return refreshAfterJobAction(current)
+    }
+
+    private suspend fun refreshAfterJobAction(current: SevamPartnerUiState): SevamPartnerUiState {
+        val updated = refreshState(current)
+        return if (updated.authErrorMessage != null) updated.copy(
+            jobRefreshRequired = true,
+            authErrorMessage = "Job update was saved, but the latest jobs could not be loaded. Refresh before taking another action.",
+        ) else updated
     }
 
     override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState {
@@ -760,6 +769,7 @@ class PartnerApiClient @Inject constructor(
         if (bytes.isEmpty() || bytes.size > MAX_KYC_FILE_BYTES) return@withContext false
 
         val connection = (URL("$baseUrl/partner-kyc-upload").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 30_000
@@ -986,6 +996,7 @@ class PartnerApiClient @Inject constructor(
         if (baseUrl.isBlank() || token.isNullOrBlank()) return@withContext JsonResult(status = 401)
 
         val connection = (URL("$baseUrl/$path").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 10_000
             readTimeout = 15_000
