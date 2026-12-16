@@ -1,21 +1,36 @@
 # Sevam Partner Architecture
 
-The first Sevam Partner milestone is intentionally small:
+## Android
 
-- `app`: partner app shell, auth mock, onboarding, jobs, earnings, profile, and mock worker state.
-- `core:ui`: shared Sevam Material theme and reusable UI primitives.
+The `app` module provides phone OTP login, worker onboarding, private KYC
+uploads, service selection, payout setup, approval-gated availability, jobs,
+earnings, inbox, support and profile management. `core:ui` supplies shared
+Compose theme components. `PartnerRepository` separates the remote API from
+the debug-only demo experience. Release builds require Supabase configuration.
 
-Worker-specific flows run through `PartnerRepository`. The app keeps mock fallback for debug/development, and the remote path targets Supabase Edge Functions when `SUPABASE_URL` and `SUPABASE_ANON_KEY` are configured.
+## Backend
 
-## Backend Integration Targets
+Supabase Auth owns phone sessions. Authenticated Edge Functions perform worker
+operations; database functions and triggers enforce atomic transitions, service
+eligibility, approval, financial integrity and access restrictions. Existing
+customer tables remain shared. Private KYC storage and encrypted bank details
+must not be accessed directly by the app.
 
-The Supabase backend lives in `supabase/`:
+`partner-profile` manages onboarding and service coverage. Changes to approved
+coverage require renewed review. `partner-jobs` lists eligible jobs and
+`partner-job-action` handles transitions, including customer OTP verification.
+The customer app obtains those OTPs through `customer-job-otp`.
 
-- `migrations/202606080001_partner_backend.sql` adds partner fields/tables without replacing the customer schema.
-- `functions/partner-profile` reads and updates worker profile, onboarding, KYC, services, payout, and online state.
-- `functions/partner-jobs` returns request, active, and completed jobs for an approved worker.
-- `functions/partner-job-action` handles accept, reject, progress, start, and complete actions.
-- `functions/partner-earnings` returns summary and completed earning rows.
-- `functions/partner-support` creates a worker support ticket.
+`partner-earnings` reads the earnings ledger. Admin review handles approval,
+destination verification and settlement; Cashfree webhook and reconciliation
+functions handle configured transfers. `partner-support` and
+`partner-support-admin` manage support threads. `partner-inbox` is the durable
+notification source; a scheduled push drain delivers FCM alerts.
 
-Phone login uses Supabase Auth phone OTP. Supabase must be configured with Twilio for SMS delivery before real OTP login will work.
+## Operations
+
+Apply migrations in order, deploy matching functions and Android builds, then
+run the database and hosted readiness checks in [SETUP.md](../../SETUP.md).
+Local CI does not prove live SMS, payment, push or signed-release delivery.
+Provider credentials, scheduler configuration, admin provisioning, privacy
+review and staging acceptance are separate launch requirements.
