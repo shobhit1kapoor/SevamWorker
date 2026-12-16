@@ -10,8 +10,18 @@ create table public.worker_kyc_documents (
   "selfieUrl" text, "addressProofUrl" text, "submittedAt" timestamp, "updatedAt" timestamp
 );
 \ir ../migrations/202612160001_lock_reviewed_kyc.sql
+\ir ../migrations/202612160010_kyc_identity_type_binding.sql
 insert into public.worker_profiles values ('w1', 'NOT_SUBMITTED');
 select public.partner_save_kyc('w1', 'PAN', null, 'id', 'w1/id/first.jpg');
+select public.partner_save_kyc('w1', 'Aadhaar', 'SUBMITTED', null, null);
+select public.partner_save_kyc('w1', 'Aadhaar', null, 'selfie', 'w1/selfie/first.jpg');
+do $$
+begin
+  if (select "idType" from public.worker_kyc_documents where "workerId" = 'w1') <> 'PAN' then
+    raise exception 'Metadata or selfie relabeled the identity document';
+  end if;
+end;
+$$;
 update public.worker_profiles set "approvalStatus" = 'UNDER_REVIEW' where id = 'w1';
 do $$
 begin

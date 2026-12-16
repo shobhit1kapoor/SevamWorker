@@ -84,6 +84,8 @@ Apply `202612160008_failed_otp_delivery.sql` before deploying `customer-job-otp`
 
 Apply `202612160009_lock_profile_during_review.sql` before deploying `partner-profile`. Profile edits are paused while an application is under review; the reviewer must approve or reject it first. Rejected applications can be edited and resubmitted.
 
+Apply `202612160010_kyc_identity_type_binding.sql` before deploying KYC and profile functions. Only uploading an identity document can change the stored identity type.
+
 Deploy these functions after setting the Edge Function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Supabase:
 
 ```powershell
