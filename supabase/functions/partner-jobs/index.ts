@@ -13,6 +13,9 @@ Deno.serve(async (request) => {
     const rawRequestOffset = new URL(request.url).searchParams.get("requestOffset") ?? "0";
     if (!/^\d{1,8}$/.test(rawRequestOffset)) return error("Invalid request offset", 422);
     const requestOffset = Number(rawRequestOffset);
+    const rawActiveOffset = new URL(request.url).searchParams.get("activeOffset") ?? "0";
+    if (!/^\d{1,8}$/.test(rawActiveOffset)) return error("Invalid active job offset", 422);
+    const activeOffset = Number(rawActiveOffset);
     const { db, worker } = await partnerContext(request);
     const approved = worker.isApproved === true || worker.approvalStatus === "APPROVED";
     const online = worker.isOnline === true && Date.parse(String(worker.onlineUntil ?? "")) > Date.now();
@@ -42,7 +45,8 @@ Deno.serve(async (request) => {
       .eq("workerId", worker.id)
       .in("status", ["ACCEPTED", "IN_PROGRESS"])
       .order("createdAt", { ascending: false })
-      .limit(50);
+      .order("id", { ascending: false })
+      .range(activeOffset, activeOffset + 50);
 
     const completedQuery = await db.from("jobs")
       .select("*, assignment:booking_assignments(*)")
@@ -55,7 +59,8 @@ Deno.serve(async (request) => {
     if (assignedQuery.error) throw assignedQuery.error;
     if (completedQuery.error) throw completedQuery.error;
 
-    const rates = await earningRates(db, [...(assignedQuery.data ?? []), ...(completedQuery.data ?? [])].map((job) => job.id));
+    const assignedRows = assignedQuery.data ?? [];
+    const rates = await earningRates(db, [...assignedRows.slice(0, 50), ...(completedQuery.data ?? []).slice(0, 50)].map((job) => job.id));
     const completedIds = (completedQuery.data ?? []).map((job) => job.id);
     const settlements = completedIds.length ? await db.from("partner_settlements").select("jobId")
       .eq("workerId", worker.id).in("jobId", completedIds) : { data: [], error: null };
@@ -79,7 +84,7 @@ Deno.serve(async (request) => {
     const active: unknown[] = [];
     const completed: unknown[] = [];
 
-    for (const job of assignedQuery.data ?? []) {
+    for (const job of assignedRows.slice(0, 50)) {
       const assignment = workerAssignment(job.assignment, worker.id);
       const dto = jobDto(job, job.customer, assignment, false, rates(job.id, true));
       if (dto.status === "COMPLETED") completed.push(dto);
@@ -93,6 +98,7 @@ Deno.serve(async (request) => {
         settlementStatus: reversed.has(job.id) ? "Reconciliation required" : paid.has(job.id) ? "Recorded paid" : rates(job.id, true) === null ? "Reconciliation required" : "Not settled" });
     }
     return json({ requests, active, upcoming: [], completed,
+      nextActiveOffset: assignedRows.length > 50 ? activeOffset + 50 : null,
       nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
       nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {

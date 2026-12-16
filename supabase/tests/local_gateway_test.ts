@@ -128,6 +128,22 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   }
   const paid = await call("/functions/v1/partner-earnings", anon, token);
   assert(paid.status === 200 && paid.data?.summary?.totalEarnings === 400, "Completed earnings missing");
+  const assignments = Array.from({ length: 51 }, (_, index) => ({
+    id: `gateway-active-${index}`, customerId, workerId, status: "ACCEPTED", type: "PLUMBING",
+    serviceName: "Tap repair", city: "Gurugram", area: "Sector 45", estimatedPrice: 500,
+    createdAt: new Date().toISOString(),
+  }));
+  const inserted = await call("/rest/v1/jobs", service, service, "POST", assignments);
+  assert(inserted.status === 201, `Active job fixture failed: ${JSON.stringify(inserted.data)}`);
+  const firstActive = await call("/functions/v1/partner-jobs", anon, token);
+  const nextActive = await call("/functions/v1/partner-jobs?activeOffset=50", anon, token);
+  assert(firstActive.data?.active?.length === 50 && firstActive.data?.nextActiveOffset === 50, "First active page missing");
+  assert(nextActive.data?.active?.length === 1 && nextActive.data?.nextActiveOffset === null, "Last active page missing");
+  assert(!firstActive.data.active.some((row: { id: string }) => row.id === nextActive.data.active[0].id), "Active pages overlap");
+  const invalidOffset = await call("/functions/v1/partner-jobs?activeOffset=-1", anon, token);
+  assert(invalidOffset.status === 422, "Invalid active offset accepted");
+  const cleanup = await call("/rest/v1/jobs?id=like.gateway-active-*", service, service, "DELETE");
+  assert(cleanup.status === 204 || cleanup.status === 200, "Active job fixture cleanup failed");
   const coverage = await call("/functions/v1/partner-profile", anon, token, "PUT", {
     name: "Ramesh Kumar", profile: { category: "Plumber", city: "Gurugram", area: "Sector 46" },
   });

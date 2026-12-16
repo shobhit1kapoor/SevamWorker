@@ -1197,6 +1197,11 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                         onAdvance = { viewModel.advanceJob(job.id) },
                     )
                 }
+                if (state.nextActiveOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreActiveJobs, enabled = !state.activeJobsLoading) {
+                        Text(if (state.activeJobsLoading) "Loading..." else "Load more active jobs")
+                    }
+                }
             }
             "Completed" -> {
                 item {

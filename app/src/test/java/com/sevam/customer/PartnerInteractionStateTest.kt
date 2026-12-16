@@ -890,6 +890,25 @@ class PartnerInteractionStateTest {
         assertThat(state.jobs.map { it.status }).containsExactly(JobStatus.ON_THE_WAY, JobStatus.ARRIVED)
     }
 
+    @Test
+    fun activeJobPaginationMergesWithoutDuplicatesAndRetainsHistory() = runTest {
+        val first = datedJob("first", "2026-12-16").copy(status = JobStatus.ACCEPTED)
+        val second = first.copy(id = "second", status = JobStatus.ARRIVED)
+        val history = datedJob("history", "2026-12-16")
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, jobs = listOf(first, history), nextActiveOffset = 50)
+            override suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> {
+                assertThat(offset).isEqualTo(50)
+                return listOf(first, second) to null
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.loadMoreActiveJobs()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobs.map { it.id }).containsExactly("first", "second", "history")
+        assertThat(viewModel.uiState.value.nextActiveOffset).isNull()
+    }
+
     private fun createViewModel(
         dispatcher: TestDispatcher = mainDispatcherRule.dispatcher,
         repository: PartnerRepository = MockPartnerRepository(),

@@ -66,6 +66,7 @@ interface PartnerRepository {
     suspend fun sendAdminReply(id: String, reply: String, status: String): SupportThread?
     suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>?
     suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
+    suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>?
     suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>?
     suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
@@ -309,6 +310,8 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
     override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
         emptyList<PartnerJob>() to null
     override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
+        emptyList<PartnerJob>() to null
+    override suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
         emptyList<PartnerJob>() to null
     private var demoInbox = listOf(PartnerNotification("demo", "Profile approved", "You can now go online to receive jobs.", ""))
     override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification> = demoInbox
@@ -563,6 +566,9 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun fetchCompletedPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
         if (current.isDebugSession) mockRepository.fetchCompletedPage(current, offset)
         else apiClient.getJobs(offset)?.completedPage()
+    override suspend fun fetchActivePage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?>? =
+        if (current.isDebugSession) mockRepository.fetchActivePage(current, offset)
+        else apiClient.getJobs(activeOffset = offset)?.activePage()
     override suspend fun fetchInbox(current: SevamPartnerUiState): List<PartnerNotification>? =
         if (current.isDebugSession) mockRepository.fetchInbox(current) else apiClient.getInbox()
 
@@ -809,8 +815,8 @@ class PartnerApiClient @Inject constructor(
         return requestJson("PUT", "partner-profile", body)?.let(::PartnerProfileResponse)
     }
 
-    suspend fun getJobs(offset: Int = 0, requestOffset: Int = 0): PartnerJobsResponse? =
-        getJson("partner-jobs?completedOffset=$offset&requestOffset=$requestOffset")?.let(::PartnerJobsResponse)
+    suspend fun getJobs(offset: Int = 0, requestOffset: Int = 0, activeOffset: Int = 0): PartnerJobsResponse? =
+        getJson("partner-jobs?completedOffset=$offset&requestOffset=$requestOffset&activeOffset=$activeOffset")?.let(::PartnerJobsResponse)
 
     suspend fun updateJob(jobId: String, action: String, otp: String? = null): PartnerAuthResult {
         val body = JSONObject()
@@ -1107,6 +1113,9 @@ class PartnerProfileResponse(private val json: JSONObject) {
 }
 
 class PartnerJobsResponse(private val json: JSONObject) {
+    fun activePage(): Pair<List<PartnerJob>, Int?> =
+        json.optJSONArray("active").toJobList(JobStatus.ACCEPTED) to
+            (if (json.isNull("nextActiveOffset")) null else json.optInt("nextActiveOffset"))
     fun requestPage(): Pair<List<PartnerJob>, Int?> =
         json.optJSONArray("requests").toJobList(JobStatus.REQUESTED) to
             (if (json.isNull("nextRequestOffset")) null else json.optInt("nextRequestOffset"))
@@ -1123,6 +1132,7 @@ class PartnerJobsResponse(private val json: JSONObject) {
             jobRequests = requests,
             jobs = active + upcoming + completed,
             nextCompletedOffset = completedPage().second,
+            nextActiveOffset = activePage().second,
             nextRequestOffset = requestPage().second,
         )
     }

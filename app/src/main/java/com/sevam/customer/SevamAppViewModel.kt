@@ -216,6 +216,8 @@ data class SevamPartnerUiState(
     val jobRequests: List<PartnerJob> = emptyList(),
     val jobs: List<PartnerJob> = emptyList(),
     val nextCompletedOffset: Int? = null,
+    val nextActiveOffset: Int? = null,
+    val activeJobsLoading: Boolean = false,
     val nextRequestOffset: Int? = null,
     val requestsLoading: Boolean = false,
     val historyLoading: Boolean = false,
@@ -1226,6 +1228,27 @@ class SevamAppViewModel @Inject constructor(
                     historyLoading = false,
                     authErrorMessage = null,
                 )
+            }
+        }
+    }
+
+    fun loadMoreActiveJobs() {
+        val current = _uiState.value
+        val offset = current.nextActiveOffset ?: return
+        if (current.activeJobsLoading) return
+        val generation = sessionGeneration
+        _uiState.update { it.copy(activeJobsLoading = true) }
+        viewModelScope.launch {
+            val page = try {
+                repository.fetchActivePage(current, offset)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
+            if (generation != sessionGeneration) return@launch
+            _uiState.update { state ->
+                if (page == null) state.copy(activeJobsLoading = false, authErrorMessage = "Couldn't load more active jobs. Please retry.")
+                else state.copy(jobs = (state.jobs + page.first).distinctBy { it.id }, nextActiveOffset = page.second,
+                    activeJobsLoading = false, authErrorMessage = null)
             }
         }
     }
