@@ -81,7 +81,7 @@ data class PartnerProfile(
     val area: String = "",
     val photoLabel: String = "S",
     val category: String? = null,
-    val rating: Double = 0.0,
+    val rating: Double? = null,
     val completedJobs: Int = 0,
 )
 

@@ -887,9 +887,20 @@ class PartnerInteractionStateTest {
         assertThat(state.workSetup.availability).isEqualTo("Mon-Sat, 9 AM - 7 PM")
         assertThat(state.workSetup.preferredWorkTypes).containsExactly("Instant jobs", "Scheduled jobs")
         assertThat(state.profile.city).isEmpty()
-        assertThat(state.profile.rating).isEqualTo(0.0)
+        assertThat(state.profile.rating).isNull()
         assertThat(state.earnings.total).isEqualTo(0L)
         assertThat(state.jobRequests).isEmpty()
+    }
+
+    @Test
+    fun remoteRatingOnlyDisplaysValidValues() {
+        val current = SevamPartnerUiState(profile = PartnerProfile(rating = 4.8))
+        fun rating(value: Any) = PartnerProfileResponse(JSONObject().put("partner", JSONObject().put("rating", value)))
+            .mergeInto(current).profile.rating
+        assertThat(rating(JSONObject.NULL)).isNull()
+        assertThat(rating(0)).isNull()
+        assertThat(rating(6)).isNull()
+        assertThat(rating(4.2)).isEqualTo(4.2)
     }
 
     @Test

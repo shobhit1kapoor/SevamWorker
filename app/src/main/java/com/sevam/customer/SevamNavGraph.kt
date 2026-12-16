@@ -1932,7 +1932,7 @@ private fun MetricGrid(state: SevamPartnerUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         HomeMetricTile(Icons.Outlined.Payments, "Today (est.)", rupees(state.earnings.today), Colors.surfaceMuted, Colors.success, Modifier.weight(1f))
         HomeMetricTile(Icons.Outlined.WorkOutline, "Today's Jobs", "${state.earnings.todayJobs}", Colors.surfaceMuted, Colors.blue, Modifier.weight(1f))
-        HomeMetricTile(Icons.Outlined.Star, "Rating", "${state.profile.rating}", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
+        HomeMetricTile(Icons.Outlined.Star, "Rating", state.profile.rating?.toString() ?: "Not rated", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
 }
 
@@ -2653,7 +2653,7 @@ private fun ProfileStats(state: SevamPartnerUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         ProfileStat(Icons.Outlined.WorkOutline, "${state.profile.completedJobs}", "Jobs Completed", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
         ProfileStat(Icons.Outlined.CreditCard, "\u20B924,860", "Total Earnings", Colors.surfaceMuted, Colors.text, Modifier.weight(1f))
-        ProfileStat(Icons.Outlined.Star, "${state.profile.rating}", "Rating", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
+        ProfileStat(Icons.Outlined.Star, state.profile.rating?.toString() ?: "Not rated", "Rating", Colors.surfaceMuted, Colors.gold, Modifier.weight(1f))
     }
 }
 

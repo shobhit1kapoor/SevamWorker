@@ -1080,7 +1080,8 @@ class PartnerProfileResponse(private val json: JSONObject) {
                     .ifBlank { skills.firstOrNull()?.toWorkerCategory().orEmpty() }
                     .ifBlank { state.profile.category.orEmpty() }
                     .takeIf { it.isNotBlank() },
-                rating = partner?.optDouble("rating", state.profile.rating) ?: state.profile.rating,
+                rating = if (partner == null) state.profile.rating else partner.optDouble("rating")
+                    .takeIf { it.isFinite() && it in 1.0..5.0 },
                 completedJobs = partner?.optInt("totalJobs", state.profile.completedJobs) ?: state.profile.completedJobs,
             ),
             workSetup = state.workSetup.copy(
