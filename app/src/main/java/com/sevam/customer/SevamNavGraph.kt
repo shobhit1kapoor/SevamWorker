@@ -684,6 +684,15 @@ private fun PartnerOnboardingScreen(
         item {
             OnboardingHeader(step = state.onboardingStep)
         }
+        if (state.approvalStatus == ApprovalStatus.REJECTED) {
+            item {
+                PartnerCard {
+                    Text("Application needs changes", color = Colors.text, fontWeight = FontWeight.SemiBold)
+                    Text(state.reviewRejectionReason ?: "Review your details and resubmit for approval.",
+                        color = Colors.muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         state.uiMessage?.let { message ->
             item {
                 FeedbackBanner(message = message, onDismiss = viewModel::clearUiMessage)

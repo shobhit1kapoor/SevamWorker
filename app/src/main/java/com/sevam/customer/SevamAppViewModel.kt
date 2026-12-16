@@ -199,6 +199,7 @@ data class SevamPartnerUiState(
     val inboxLoading: Boolean = false,
     val inboxError: String? = null,
     val approvalStatus: ApprovalStatus = ApprovalStatus.NOT_SUBMITTED,
+    val reviewRejectionReason: String? = null,
     val isOnline: Boolean = false,
     val selectedJobTab: String = "Requests",
     val selectedEarningsFilter: EarningsFilter = EarningsFilter.ALL,

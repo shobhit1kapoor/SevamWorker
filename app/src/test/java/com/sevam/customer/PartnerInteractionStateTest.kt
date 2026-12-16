@@ -603,6 +603,18 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun remoteRejectedProfileShowsReviewReason() {
+        val payload = JSONObject().put("partner", JSONObject()
+            .put("approvalStatus", "REJECTED")
+            .put("rejectionReason", "Address proof is unreadable")
+            .put("onboardingStep", "KYC"))
+        val state = PartnerProfileResponse(payload).mergeInto(SevamPartnerUiState())
+        assertThat(state.approvalStatus).isEqualTo(ApprovalStatus.REJECTED)
+        assertThat(state.reviewRejectionReason).isEqualTo("Address proof is unreadable")
+        assertThat(state.onboardingStep).isEqualTo(OnboardingStep.KYC)
+    }
+
+    @Test
     fun remoteProfileResponseMapsApprovalAndKycState() {
         val payload = JSONObject()
             .put("user", JSONObject().put("name", "Ramesh Kumar").put("phone", "+919876543210"))

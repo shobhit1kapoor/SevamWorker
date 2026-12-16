@@ -981,6 +981,8 @@ class PartnerProfileResponse(private val json: JSONObject) {
             onboardingStep = if (approvalStatus == ApprovalStatus.APPROVED) OnboardingStep.APPROVED else remoteOnboardingStep,
             isOnline = partner?.optBoolean("isOnline", state.isOnline) ?: state.isOnline,
             approvalStatus = approvalStatus,
+            reviewRejectionReason = partner?.optString("rejectionReason")
+                ?.takeIf { approvalStatus == ApprovalStatus.REJECTED && it.isNotBlank() && it != "null" },
             kyc = state.kyc.copy(
                 idType = documents?.optString("idType").orEmpty().ifBlank { state.kyc.idType },
                 governmentIdUploaded = documents?.optBoolean("governmentIdUploaded", state.kyc.governmentIdUploaded) ?: state.kyc.governmentIdUploaded,
