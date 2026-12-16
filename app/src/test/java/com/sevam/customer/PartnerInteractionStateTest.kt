@@ -794,6 +794,20 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun relativeJobDatesUseReferenceDayAndRejectMalformedLabels() {
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("2020-01-01 20:00:00")!!
+        val jobs = listOf(
+            datedJob("valid", "Today, 9:30 AM"),
+            datedJob("invalid", "Today, not a time"),
+            datedJob("trailing", "Today, 9:30 AM invalid"),
+        )
+        assertThat(filterCompletedJobsByRange(jobs, CompletedJobRange.TODAY, now).map { it.id })
+            .containsExactly("valid")
+    }
+
+    @Test
     fun remoteRejectedProfileShowsReviewReason() {
         val payload = JSONObject().put("partner", JSONObject()
             .put("approvalStatus", "REJECTED")

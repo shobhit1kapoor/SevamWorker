@@ -1424,12 +1424,12 @@ fun filterCompletedJobsByRange(jobs: List<PartnerJob>, range: CompletedJobRange,
     }
 
     return jobs.filter { job ->
-        val date = parsePartnerJobDate(job.completedAt.ifBlank { job.scheduledTime }) ?: return@filter false
+        val date = parsePartnerJobDate(job.completedAt.ifBlank { job.scheduledTime }, now) ?: return@filter false
         date.time >= start.timeInMillis && date.time < end.timeInMillis
     }
 }
 
-private fun parsePartnerJobDate(value: String): Date? {
+private fun parsePartnerJobDate(value: String, now: Date): Date? {
     val raw = value.trim()
     val patterns = listOf(
         "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
@@ -1459,12 +1459,14 @@ private fun parsePartnerJobDate(value: String): Date? {
     if (raw.startsWith("Today", ignoreCase = true)) {
         val timeText = raw.substringAfter(',', "").trim()
         val time = listOf("h:mm a", "hh:mm a").firstNotNullOfOrNull { pattern ->
-            SimpleDateFormat(pattern, Locale.US).apply {
+            val format = SimpleDateFormat(pattern, Locale.US).apply {
                 isLenient = false
                 timeZone = TimeZone.getTimeZone("Asia/Kolkata")
-            }.parse(timeText)
+            }
+            val position = ParsePosition(0)
+            format.parse(timeText, position)?.takeIf { position.index == timeText.length }
         } ?: return null
-        val today = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+        val today = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply { this.time = now }
         val parsedTime = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply { this.time = time }
         today.set(Calendar.HOUR_OF_DAY, parsedTime.get(Calendar.HOUR_OF_DAY))
         today.set(Calendar.MINUTE, parsedTime.get(Calendar.MINUTE))
