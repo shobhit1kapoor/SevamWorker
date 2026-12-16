@@ -13,6 +13,22 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "announcements") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method === "GET") {
+        const rows = await db.from("partner_announcements").select("id,title,body,publishedAt")
+          .order("publishedAt", { ascending: false }).limit(50);
+        if (rows.error) throw rows.error;
+        return json({ announcements: rows.data ?? [] });
+      }
+      const body = await readJson(request);
+      if (body.confirm !== true) return error("Confirmation required", 422);
+      const published = await db.rpc("partner_publish_announcement", {
+        p_admin: user.id, p_title: String(body.title ?? ""), p_body: String(body.body ?? ""),
+      });
+      if (published.error) return error("Could not publish announcement", 422);
+      return json({ id: published.data }, 201);
+    }
     if (action === "purge") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method !== "POST") return error("Method not allowed", 405);

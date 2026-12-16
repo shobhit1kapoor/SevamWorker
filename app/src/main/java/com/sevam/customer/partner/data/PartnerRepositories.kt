@@ -57,6 +57,7 @@ interface PartnerRepository {
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
     suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
+    suspend fun publishAnnouncement(title: String, body: String): Boolean = false
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean = true
     suspend fun reviewClosure(workerId: String, reason: String): Boolean = true
     suspend fun fetchAdminThread(id: String): SupportThread?
@@ -533,6 +534,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
     override suspend fun purgeClosure(workerId: String) = apiClient.purgeClosure(workerId)
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
+    override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
     override suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String) =
         apiClient.recordSettlement(job, provider, reference)
     override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
@@ -867,6 +869,10 @@ class PartnerApiClient @Inject constructor(
             }
         }
     }
+
+    suspend fun publishAnnouncement(title: String, body: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=announcements", JSONObject()
+            .put("title", title).put("body", body).put("confirm", true))?.has("id") == true
 
     suspend fun recordSettlement(job: AdminSettlement, provider: String, reference: String): Boolean =
         requestJson("POST", "partner-admin-review?action=settlements", JSONObject().put("jobId", job.jobId)

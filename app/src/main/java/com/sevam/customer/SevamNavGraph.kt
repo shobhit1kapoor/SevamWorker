@@ -389,6 +389,9 @@ private fun PartnerAdminReviewScreen(
     var provider by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf("") }
     var verified by remember { mutableStateOf(false) }
+    var announcementOpen by remember { mutableStateOf(false) }
+    var announcementTitle by remember { mutableStateOf("") }
+    var announcementBody by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
@@ -408,6 +411,30 @@ private fun PartnerAdminReviewScreen(
             TextButton(onClick = viewModel::loadAdminSupport) { Text("Refresh") }
             TextButton(onClick = viewModel::loadAdminClosures) { Text("Closure queue") }
             TextButton(onClick = viewModel::loadAdminSettlements) { Text("Settlements") }
+        }
+        TextButton(onClick = { announcementOpen = true }) { Text("Publish announcement") }
+        if (announcementOpen) {
+            AlertDialog(
+                onDismissRequest = { announcementOpen = false },
+                title = { Text("Partner announcement") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(announcementTitle, { announcementTitle = it.take(100) }, label = { Text("Title") })
+                        OutlinedTextField(announcementBody, { announcementBody = it.take(1000) }, label = { Text("Message") }, minLines = 3)
+                        Text("Send to approved partners who opted into offers.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = announcementTitle.trim().length >= 3 && announcementBody.isNotBlank() && !state.isProfileSaving,
+                        onClick = {
+                            viewModel.publishAnnouncement(announcementTitle, announcementBody) {
+                                announcementOpen = false
+                                announcementTitle = ""; announcementBody = ""
+                            }
+                        }) { Text("Publish") }
+                },
+                dismissButton = { TextButton(onClick = { announcementOpen = false }) { Text("Cancel") } },
+            )
         }
         if (state.adminSettlements.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

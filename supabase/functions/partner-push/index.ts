@@ -34,7 +34,7 @@ Deno.serve(async (request) => {
       if (!devices.data?.length) return json({ sent: 0 });
       // Keep lock-screen content generic; the authenticated inbox holds the details.
       return json(await sendNotifications(db, devices.data.map((row) => row.token), {
-        title: "Sevam account update", body: "Open Sevam Partner to view your latest update.",
+        title: "Sevam update", body: "Open Sevam Partner to view your latest update.",
         data: { type: "PARTNER_INBOX", inboxId: inbox.data.id },
       }));
     }

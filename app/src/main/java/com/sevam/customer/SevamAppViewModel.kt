@@ -901,6 +901,19 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun publishAnnouncement(title: String, body: String, onPublished: () -> Unit) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || title.trim().length !in 3..100 ||
+            body.trim().length !in 1..1000) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.publishAnnouncement(title.trim(), body.trim())
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                authErrorMessage = if (saved) null else "Couldn't publish. Super admin access is required.",
+                uiMessage = if (saved) "Announcement published to opted-in partners." else null) }
+            if (saved && _uiState.value.isAdmin) onPublished()
+        }
+    }
+
     fun recordSettlement(job: AdminSettlement, provider: String, reference: String) {
         if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || provider.trim().length !in 1..80 ||
             reference.trim().length !in 1..200) return

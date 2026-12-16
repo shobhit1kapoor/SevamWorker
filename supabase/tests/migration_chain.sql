@@ -84,6 +84,7 @@ $$;
 \ir ../migrations/202612160018_partner_privacy_purge.sql
 \ir ../migrations/202612160019_partner_settlement_inbox.sql
 \ir ../migrations/202612160020_partner_support_inbox.sql
+\ir ../migrations/202612160021_partner_announcements.sql
 do $$
 begin
   if not exists (select 1 from storage.buckets where id = 'worker-kyc' and not public) then
@@ -272,6 +273,17 @@ begin
   if not exists (select 1 from public.partner_inbox where "workerId" = worker and "eventKey" like 'support:%') then
     raise exception 'Support reply inbox event missing';
   end if;
+  update public.worker_profiles set "notificationPreferences" = jsonb_set("notificationPreferences", '{promotions}', 'true') where id = worker;
+  -- The earlier purge removes approval, so restore it only within this disposable fixture.
+  update public.worker_profiles set "isApproved" = true, "approvalStatus" = 'APPROVED' where id = worker;
+  perform public.partner_publish_announcement('00000000-0000-0000-0000-000000000003', 'New service', 'Partner news');
+  if (select count(*) from public.partner_inbox where "eventKey" like 'announcement:%') <> 1 then
+    raise exception 'Announcement opt-in targeting failed';
+  end if;
+  begin
+    perform public.partner_publish_announcement('00000000-0000-0000-0000-000000000001', 'Bad news', 'Unauthorized');
+    raise exception 'Non-admin published announcement';
+  exception when raise_exception then if sqlerrm <> 'Super admin required' then raise; end if; end;
   if exists (select 1 from public.partner_inbox where "workerId" = other_worker) then
     raise exception 'Inbox event sent to another worker';
   end if;
