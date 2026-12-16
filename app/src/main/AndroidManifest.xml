@@ -31,7 +31,7 @@
             android:value="@string/job_notifications_channel_id" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@android:drawable/ic_menu_view" />
+            android:resource="@drawable/ic_partner_notification" />
         <activity
             android:name="com.sevam.customer.SevamActivity"
             android:launchMode="singleTop"
