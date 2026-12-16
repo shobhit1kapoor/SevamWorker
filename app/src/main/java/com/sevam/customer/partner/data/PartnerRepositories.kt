@@ -232,7 +232,7 @@ class PartnerAuthClient @Inject constructor(
             val token = tokenProvider.accessToken()
             tokenProvider.clear()
             if (!token.isNullOrBlank() && supabaseUrl.isNotBlank() && anonKey.isNotBlank()) {
-                requestSupabaseAuth("logout", JSONObject(), bearerToken = token)
+                requestSupabaseAuth("logout?scope=local", JSONObject(), bearerToken = token)
             }
         }
     }
