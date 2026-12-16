@@ -58,6 +58,8 @@ interface PartnerRepository {
     suspend fun fetchAdminClosures(): List<AdminClosureRequest>? = emptyList()
     suspend fun purgeClosure(workerId: String): Boolean = true
     suspend fun fetchAdminSettlements(): List<AdminSettlement>? = emptyList()
+    suspend fun fetchAdminSettlementPage(offset: Int): Pair<List<AdminSettlement>, Int?>? =
+        if (offset == 0) fetchAdminSettlements()?.let { it to null } else null
     suspend fun publishAnnouncement(title: String, body: String): Boolean = false
     suspend fun cashfreePayout(jobId: String, operation: String): String? = null
     suspend fun verifyPayout(workerId: String, vpa: String): Boolean = false
@@ -551,6 +553,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun fetchAdminClosures() = apiClient.getAdminClosures()
     override suspend fun purgeClosure(workerId: String) = apiClient.purgeClosure(workerId)
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
+    override suspend fun fetchAdminSettlementPage(offset: Int) = apiClient.getAdminSettlementPage(offset)
     override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
     override suspend fun cashfreePayout(jobId: String, operation: String) = apiClient.cashfreePayout(jobId, operation)
     override suspend fun verifyPayout(workerId: String, vpa: String) = apiClient.verifyPayout(workerId, vpa)
@@ -916,9 +919,12 @@ class PartnerApiClient @Inject constructor(
         return getSupportThread(id)
     }
 
-    suspend fun getAdminSettlements(): List<AdminSettlement>? {
-        val rows = getJson("partner-admin-review?action=settlements")?.optJSONArray("earnings") ?: return null
-        return buildList {
+    suspend fun getAdminSettlements(): List<AdminSettlement>? = getAdminSettlementPage(0)?.first
+
+    suspend fun getAdminSettlementPage(offset: Int): Pair<List<AdminSettlement>, Int?>? {
+        val response = getJson("partner-admin-review?action=settlements&offset=$offset") ?: return null
+        val rows = response.optJSONArray("earnings") ?: return null
+        val items = buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
                 val payout = row.optJSONObject("payout")
@@ -928,6 +934,7 @@ class PartnerApiClient @Inject constructor(
                     if (payout?.optString("type") == "BANK") "${payout.optString("bankName")} • ${payout.optString("accountLast4")} • ${payout.optString("ifsc")}" else ""))
             }
         }
+        return items to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
     }
 
     suspend fun publishAnnouncement(title: String, body: String): Boolean =

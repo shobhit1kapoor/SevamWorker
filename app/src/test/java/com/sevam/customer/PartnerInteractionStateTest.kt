@@ -1063,6 +1063,22 @@ class PartnerInteractionStateTest {
         assertThat(viewModel.uiState.value.nextActiveOffset).isNull()
     }
 
+    @Test
+    fun bankVerificationUsesReferenceWithoutRequiringUpi() = runTest {
+        var destination: String? = null
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isAdmin = true)
+            override suspend fun verifyPayout(workerId: String, vpa: String): Boolean {
+                destination = vpa
+                return true
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.verifyPayout(AdminSettlement("job", "worker", 100.0, bankReference = "bank-ref")) {}
+        advanceUntilIdle()
+        assertThat(destination).isEqualTo("BANK:bank-ref")
+    }
+
     private fun createViewModel(
         dispatcher: TestDispatcher = mainDispatcherRule.dispatcher,
         repository: PartnerRepository = MockPartnerRepository(),

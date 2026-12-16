@@ -440,12 +440,17 @@ private fun PartnerAdminReviewScreen(
                 dismissButton = { TextButton(onClick = { announcementOpen = false }) { Text("Cancel") } },
             )
         }
-        if (state.adminSettlements.isNotEmpty()) {
+        if (state.adminSettlements.isNotEmpty() || state.nextSettlementOffset != null) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.adminSettlements, key = { it.jobId }) { row ->
                     OutlinedButton(onClick = {
                         settlement = row; provider = ""; reference = ""; verified = false; payoutOperation = "initiate"
                     }) { Text("${row.jobId} · ₹${row.amount}") }
+                }
+                if (state.nextSettlementOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreAdminSettlements, enabled = !state.settlementsLoading) {
+                        Text(if (state.settlementsLoading) "Loading..." else "Older settlements")
+                    }
                 }
             }
         }

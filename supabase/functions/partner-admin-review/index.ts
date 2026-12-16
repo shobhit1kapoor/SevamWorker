@@ -127,14 +127,19 @@ Deno.serve(async (request) => {
     if (action === "settlements") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {
-        const pending = await db.rpc("partner_pending_settlements");
+        const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+        if (!/^\d{1,8}$/.test(rawOffset) || Number(rawOffset) > 10000000) return error("Invalid settlement offset", 422);
+        const offset = Number(rawOffset);
+        const pending = await db.rpc("partner_pending_settlements_page", { p_offset: offset });
         if (pending.error) throw pending.error;
-        const ids = [...new Set((pending.data ?? []).map((row: { workerId: string }) => row.workerId))];
+        const rows = (pending.data ?? []).slice(0, 100);
+        const ids = [...new Set(rows.map((row: { workerId: string }) => row.workerId))];
         const accounts = ids.length ? await db.from('worker_payout_accounts').select('workerId,type,upiId,isVerified,bankReference,bankName,accountLast4,ifsc')
           .in('workerId', ids) : { data: [], error: null };
         if (accounts.error) throw accounts.error;
-        return json({ earnings: (pending.data ?? []).map((row: { workerId: string }) => ({ ...row,
-          payout: accounts.data?.find(account => account.workerId === row.workerId) ?? null })) });
+        return json({ earnings: rows.map((row: { workerId: string }) => ({ ...row,
+          payout: accounts.data?.find(account => account.workerId === row.workerId) ?? null })),
+          nextOffset: (pending.data ?? []).length > 100 ? offset + 100 : null });
       }
       const body = await readJson(request);
       if (body.verified !== true || typeof body.amount !== "number" || !Number.isFinite(body.amount)) {

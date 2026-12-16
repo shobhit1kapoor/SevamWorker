@@ -98,6 +98,7 @@ $$;
 \ir ../migrations/202612160032_rejected_job_accept_guard.sql
 \ir ../migrations/202612160033_partner_bank_details.sql
 \ir ../migrations/202612160034_cashfree_bank_transfers.sql
+\ir ../migrations/202612160035_settlement_queue_pagination.sql
 do $$
 begin
   if public.partner_service_phrase_matches('Non-vegetarian', 'Vegetarian')
@@ -304,6 +305,18 @@ begin
   insert into public.jobs (id, "customerId", "workerId", status) values ('payout-job', 'customer', worker, 'COMPLETED');
   insert into public.partner_job_earnings ("jobId", "workerId", "basisPoints", "workerAmount", "completedAt")
     values ('payout-job', worker, 8000, 200, now());
+  insert into public.jobs (id, "customerId", "workerId", status)
+    select 'queue-' || n, 'customer', worker, 'COMPLETED' from generate_series(1, 101) n;
+  insert into public.partner_job_earnings ("jobId","workerId","basisPoints","workerAmount","completedAt")
+    select 'queue-' || n, worker, 8000, 200, now() + interval '1 day' from generate_series(1, 101) n;
+  if (select count(*) from public.partner_pending_settlements_page(0)) <> 101 or
+    not exists (select 1 from public.partner_pending_settlements_page(100) where "jobId" like 'queue-%') or
+    exists (select 1 from (select "jobId" from public.partner_pending_settlements_page(0) limit 100) a
+      join public.partner_pending_settlements_page(100) b using ("jobId")) then
+    raise exception 'Settlement pagination failed';
+  end if;
+  delete from public.partner_job_earnings where "jobId" like 'queue-%';
+  delete from public.jobs where id like 'queue-%';
   begin
     perform public.partner_reserve_cashfree('00000000-0000-0000-0000-000000000003', 'payout-job', 'sandbox', true);
     raise exception 'Unverified destination accepted';

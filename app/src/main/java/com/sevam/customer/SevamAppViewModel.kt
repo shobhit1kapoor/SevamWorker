@@ -254,6 +254,8 @@ data class SevamPartnerUiState(
     val adminTickets: List<AdminSupportTicket> = emptyList(),
     val adminClosures: List<AdminClosureRequest> = emptyList(),
     val adminSettlements: List<AdminSettlement> = emptyList(),
+    val nextSettlementOffset: Int? = null,
+    val settlementsLoading: Boolean = false,
     val adminTicketId: String? = null,
     val profileEditor: String? = null,
     val isProfileSaving: Boolean = false,
@@ -971,11 +973,25 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun loadAdminSettlements() {
-        if (!_uiState.value.isAdmin) return
+        loadSettlementPage(0)
+    }
+
+    fun loadMoreAdminSettlements() {
+        val offset = _uiState.value.nextSettlementOffset ?: return
+        loadSettlementPage(offset)
+    }
+
+    private fun loadSettlementPage(offset: Int) {
+        if (!_uiState.value.isAdmin || _uiState.value.settlementsLoading) return
+        _uiState.update { it.copy(settlementsLoading = true) }
         viewModelScope.launch {
-            val rows = repository.fetchAdminSettlements()
-            _uiState.update { if (!it.isAdmin) it else it.copy(adminSettlements = rows ?: it.adminSettlements,
-                authErrorMessage = if (rows == null) "Couldn't load settlements. Super admin access is required." else null) }
+            val page = repository.fetchAdminSettlementPage(offset)
+            _uiState.update { if (!it.isAdmin) it else it.copy(
+                adminSettlements = if (page == null) it.adminSettlements else
+                    (if (offset == 0) page.first else it.adminSettlements + page.first).distinctBy { row -> row.jobId },
+                nextSettlementOffset = if (page == null) it.nextSettlementOffset else page.second,
+                settlementsLoading = false,
+                authErrorMessage = if (page == null) "Couldn't load settlements. Super admin access is required." else null) }
         }
     }
 
@@ -1006,7 +1022,8 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun verifyPayout(row: AdminSettlement, onResult: (Boolean) -> Unit) {
-        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || row.vpa.isBlank()) return
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving ||
+            (row.vpa.isBlank() && row.bankReference.isBlank())) return
         _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
         viewModelScope.launch {
             val saved = repository.verifyPayout(row.workerId, if (row.bankReference.isNotBlank()) "BANK:${row.bankReference}" else row.vpa)

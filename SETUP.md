@@ -151,6 +151,10 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ### Bank payout details
 
+Apply `202612160035_settlement_queue_pagination.sql` before deploying the
+updated admin review function. The settlement queue can load older entries
+without hiding unpaid jobs beyond the first 100.
+
 Apply `202612160033_partner_bank_details.sql` before deploying `partner-profile` and
 `partner-admin-review`. Configure a server-only `PARTNER_BANK_ENCRYPTION_KEY` Edge
 secret containing 32 cryptographically random bytes encoded as base64. Back it up
