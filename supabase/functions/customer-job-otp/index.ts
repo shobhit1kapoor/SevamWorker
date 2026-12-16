@@ -1,6 +1,7 @@
 import { partnerAccessError, error, handleOptions, json, readJson, requestBodyError, requireUser, serviceClient, verifiedE164Phone } from "../_shared/partner.ts";
 import { verifyCustomerBridge } from "../_shared/customer_bridge.ts";
 import { BodyTooLargeError } from "../_shared/bounded_body.ts";
+import { sendCustomerJobCode } from "../_shared/customer_sms.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -55,30 +56,9 @@ Deno.serve(async (request) => {
       return error(status === 429 ? message : "This OTP cannot be issued for the current job state", status);
     }
 
-    const kindLabel = otpKind === "START" ? "start" : "completion";
-    const form = new URLSearchParams({
-      To: phone,
-      MessagingServiceSid: messagingServiceSid,
-      Body: `Your Sevam job ${kindLabel} code is ${code}. Share it only with your service professional at the ${kindLabel === "start" ? "start" : "completion"} of the service. It expires in 5 minutes.`,
-    });
-    let delivered = false;
-    try {
-      const sms = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(15_000),
-        headers: {
-          Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: form,
-      });
-      delivered = sms.ok;
-      if (!delivered) console.error("Twilio rejected a customer job OTP delivery", sms.status);
-    } catch {
-      console.error("Twilio customer job OTP request failed");
-    }
+    const delivered = await sendCustomerJobCode({ accountSid, authToken, messagingServiceSid }, phone, otpKind, code);
     if (!delivered) {
+      console.error("Customer job OTP delivery failed");
       const cleanup = await db.rpc("partner_failed_otp_delivery", {
         p_job_id: jobId, p_kind: otpKind, p_code: code,
       });
