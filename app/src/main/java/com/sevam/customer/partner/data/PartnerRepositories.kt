@@ -80,6 +80,8 @@ interface PartnerRepository {
         current.jobRequests.firstOrNull { it.id == jobId }
     suspend fun readNotification(current: SevamPartnerUiState, id: String): List<PartnerNotification>?
     suspend fun fetchAdminReviews(): List<AdminWorkerReview>?
+    suspend fun fetchAdminReviewPage(offset: Int): Pair<List<AdminWorkerReview>, Int?>? =
+        if (offset == 0) fetchAdminReviews()?.let { it to null } else null
     suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean
 }
 
@@ -716,6 +718,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (current.isDebugSession) mockRepository.fetchSupportTickets(current) else apiClient.getSupportTickets()
 
     override suspend fun fetchAdminReviews(): List<AdminWorkerReview>? = apiClient.getAdminReviews()
+    override suspend fun fetchAdminReviewPage(offset: Int) = apiClient.getAdminReviewPage(offset)
 
     override suspend fun decideAdminReview(workerId: String, approved: Boolean, reason: String): Boolean =
         apiClient.decideAdminReview(workerId, if (approved) "APPROVED" else "REJECTED", reason)
@@ -884,8 +887,13 @@ class PartnerApiClient @Inject constructor(
 
     suspend fun getEarnings(): PartnerEarningsResponse? = getJson("partner-earnings")?.let(::PartnerEarningsResponse)
 
-    suspend fun getAdminReviews(): List<AdminWorkerReview>? =
-        getJson("partner-admin-review")?.optJSONArray("workers").toAdminReviewList()
+    suspend fun getAdminReviews(): List<AdminWorkerReview>? = getAdminReviewPage(0)?.first
+
+    suspend fun getAdminReviewPage(offset: Int): Pair<List<AdminWorkerReview>, Int?>? {
+        val response = getJson("partner-admin-review?offset=$offset") ?: return null
+        val workers = response.optJSONArray("workers").toAdminReviewList() ?: return null
+        return workers to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
+    }
 
     suspend fun decideAdminReview(workerId: String, decision: String, reason: String): Boolean {
         val body = JSONObject().put("workerId", workerId).put("decision", decision)

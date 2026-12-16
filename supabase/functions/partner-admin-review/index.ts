@@ -177,14 +177,18 @@ Deno.serve(async (request) => {
     }
 
     if (request.method === "GET") {
+      const rawOffset = new URL(request.url).searchParams.get("offset") ?? "0";
+      if (!/^\d{1,8}$/.test(rawOffset) || Number(rawOffset) > 10000000) return error("Invalid review offset", 422);
+      const offset = Number(rawOffset);
       const workersResult = await db.from("worker_profiles")
         .select("id,userId,primaryCategory,city,area,skills,workPreferences,kycStatus,approvalStatus,submittedForReviewAt")
         .eq("approvalStatus", "UNDER_REVIEW")
         .order("submittedForReviewAt", { ascending: true })
-        .limit(100);
+        .order("id", { ascending: true }).range(offset, offset + 100);
       if (workersResult.error) throw workersResult.error;
-      const workers = workersResult.data ?? [];
-      if (!workers.length) return json({ workers: [] });
+      const workers = (workersResult.data ?? []).slice(0, 100);
+      const nextOffset = (workersResult.data ?? []).length > 100 ? offset + 100 : null;
+      if (!workers.length) return json({ workers: [], nextOffset });
 
       const workerIds = workers.map((worker) => worker.id);
       const userIds = workers.map((worker) => worker.userId);
@@ -223,7 +227,7 @@ Deno.serve(async (request) => {
           } : null,
         };
       }));
-      return json({ workers: result });
+      return json({ workers: result, nextOffset });
     }
 
     const body = await readJson(request);

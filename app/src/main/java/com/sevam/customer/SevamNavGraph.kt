@@ -505,6 +505,11 @@ private fun PartnerAdminReviewScreen(
                         }
                     }
                 }
+                if (state.nextAdminReviewOffset != null) item {
+                    TextButton(onClick = viewModel::loadMoreAdminReviews, enabled = !state.isAdminReviewLoading) {
+                        Text(if (state.isAdminReviewLoading) "Loading..." else "Older applications")
+                    }
+                }
             }
         }
     }

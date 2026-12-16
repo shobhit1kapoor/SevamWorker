@@ -156,6 +156,22 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(verifiedBank.status === 200, "Admin bank verification failed");
   const audit = await call(`/rest/v1/partner_bank_access_audit?reference=eq.${bank.bankReference}&select=id`, service, service);
   assert(audit.data?.length === 1, "Bank access was not audited");
+  const reviewUsers = Array.from({ length: 101 }, (_, index) => ({
+    id: `review-fixture-${index}`, name: "Review fixture", userType: "WORKER",
+  }));
+  const reviewWorkers = reviewUsers.map(user => ({
+    id: user.id, userId: user.id, approvalStatus: "UNDER_REVIEW", submittedForReviewAt: "2020-01-01T00:00:00Z",
+  }));
+  assert((await call("/rest/v1/users", service, service, "POST", reviewUsers)).status === 201, "Review users fixture failed");
+  assert((await call("/rest/v1/worker_profiles", service, service, "POST", reviewWorkers)).status === 201, "Review workers fixture failed");
+  const reviewFirst = await call("/functions/v1/partner-admin-review", anon, admin.data.access_token);
+  const reviewOlder = await call("/functions/v1/partner-admin-review?offset=100", anon, admin.data.access_token);
+  assert(reviewFirst.data?.workers?.length === 100 && reviewFirst.data?.nextOffset === 100 &&
+    reviewOlder.data?.workers?.length === 2 && reviewOlder.data?.nextOffset === null &&
+    !reviewFirst.data.workers.some((row: { id: string }) => reviewOlder.data.workers.some((older: { id: string }) => older.id === row.id)),
+    "Approval queue pagination failed");
+  assert((await call("/functions/v1/partner-admin-review?offset=-1", anon, admin.data.access_token)).status === 422,
+    "Invalid review offset accepted");
   const approved = await call("/functions/v1/partner-admin-review", anon, admin.data.access_token, "POST", {
     workerId, decision: "APPROVED",
   });

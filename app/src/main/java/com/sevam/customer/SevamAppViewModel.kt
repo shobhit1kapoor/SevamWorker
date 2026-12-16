@@ -198,6 +198,7 @@ data class SevamPartnerUiState(
     val isAdmin: Boolean = false,
     val hasLoadedPartnerData: Boolean = false,
     val adminReviews: List<AdminWorkerReview> = emptyList(),
+    val nextAdminReviewOffset: Int? = null,
     val adminRejectionReason: String = "",
     val isAdminReviewLoading: Boolean = false,
     val isRefreshingPartnerData: Boolean = false,
@@ -494,14 +495,26 @@ class SevamAppViewModel @Inject constructor(
     }
 
     fun refreshAdminReviews() {
+        loadAdminReviewPage(0)
+    }
+
+    fun loadMoreAdminReviews() {
+        val offset = _uiState.value.nextAdminReviewOffset ?: return
+        loadAdminReviewPage(offset)
+    }
+
+    private fun loadAdminReviewPage(offset: Int) {
+        if (_uiState.value.isAdminReviewLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(isAdminReviewLoading = true, authErrorMessage = null) }
-            val reviews = repository.fetchAdminReviews()
+            val page = repository.fetchAdminReviewPage(offset)
             _uiState.update {
                 it.copy(
-                    adminReviews = reviews ?: it.adminReviews,
+                    adminReviews = if (page == null) it.adminReviews else
+                        (if (offset == 0) page.first else it.adminReviews + page.first).distinctBy { row -> row.workerId },
+                    nextAdminReviewOffset = if (page == null) it.nextAdminReviewOffset else page.second,
                     isAdminReviewLoading = false,
-                    authErrorMessage = if (reviews == null) "Couldn't load the review queue. Check your connection and retry." else null,
+                    authErrorMessage = if (page == null) "Couldn't load the review queue. Check your connection and retry." else null,
                 )
             }
         }
@@ -517,7 +530,7 @@ class SevamAppViewModel @Inject constructor(
             _uiState.update { it.copy(isAdminReviewLoading = true, authErrorMessage = null) }
             val result = repository.decideAdminReview(workerId, approved, reason)
             if (result) {
-                _uiState.update { it.copy(adminRejectionReason = "", uiMessage = if (approved) "Partner approved." else "Application returned for updates.") }
+                _uiState.update { it.copy(isAdminReviewLoading = false, adminRejectionReason = "", uiMessage = if (approved) "Partner approved." else "Application returned for updates.") }
                 refreshAdminReviews()
             } else {
                 _uiState.update { it.copy(isAdminReviewLoading = false, authErrorMessage = "Review failed. Refresh the queue and try again.") }
