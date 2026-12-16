@@ -1,6 +1,6 @@
 # Production schema audit
 
-The Supabase dashboard for project `jvuhiqltwufzsjxhadga` was inspected using
+The Supabase dashboard was inspected using
 read-only metadata queries. The project was restored from paused state. No
 schema changes were applied during this inspection.
 
@@ -10,15 +10,8 @@ schema changes were applied during this inspection.
 - Public tables include `jobs`, `booking_assignments`, `users`, `worker_profiles`,
   `services` and `service_categories`. Partner columns including `kycStatus`,
   `approvalStatus` and `primaryCategory` already exist on `worker_profiles`.
-- The inspected customer tables, including `customer_addresses`,
-  `customer_profiles` and `customer_wallets`, had RLS disabled and no policies.
-  Metadata also showed SELECT grants to `anon` and `authenticated` for those
-  tables. This is a potential privacy exposure; no customer rows were read.
-- A follow-up metadata query also found anonymous INSERT, UPDATE and DELETE
-  privileges with RLS disabled on `users`, `worker_profiles`, `jobs`,
-  `customer_addresses`, `customer_wallets` and `payments`. Treat this as urgent:
-  effective writes also depend on constraints, triggers and API exposure.
-  No writes were attempted to verify exploitability.
+- Access-control metadata requires urgent owner review. Details were communicated
+  to the owner privately. No customer rows were read or modified.
 - `UserType` contains CUSTOMER, WORKER and ADMIN. `JobStatus` contains PENDING,
   ACCEPTED, IN_PROGRESS, COMPLETED, CANCELLED and DISPUTED. `JobType` contains
   PLUMBING, ELECTRICAL, PAINTING, CARPENTRY, CLEANING, AC_REPAIR,
