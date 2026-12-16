@@ -1,19 +1,5 @@
 import { AuthError, error, handleOptions, jobDto, json, partnerContext } from "../_shared/partner.ts";
-
-function jobTypesForCategory(category: unknown): string[] {
-  const normalized = String(category ?? "").toUpperCase().replace(/[\/_-]+/g, " ").trim();
-  if (normalized.includes("PLUMB")) return ["PLUMBING"];
-  if (normalized.includes("ELECTRIC")) return ["ELECTRICAL"];
-  if (normalized.includes("HOUSE HELP") || normalized.includes("CLEAN")) return ["CLEANING"];
-  if (normalized.includes("COOK")) return ["COOKING"];
-  if (normalized.includes("LABOUR") || normalized.includes("LABOR")) return ["LABOUR"];
-  if (normalized.includes("CARPENT")) return ["CARPENTRY"];
-  if (normalized.includes("GROOM") || normalized.includes("HAIRCUT")) return ["GROOMING"];
-  if (normalized.includes("APPLIANCE")) return ["APPLIANCE_REPAIR"];
-  if (normalized.includes("PEST")) return ["PEST_CONTROL"];
-  if (normalized.includes("MISC")) return ["OTHER", "MISCELLANEOUS"];
-  return [];
-}
+import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -34,7 +20,9 @@ Deno.serve(async (request) => {
       .eq("status", "PENDING")
       .order("createdAt", { ascending: false })
       .limit(50);
-    const allowedJobTypes = jobTypesForCategory(worker.primaryCategory);
+    const allowedJobTypes = Object.entries(jobCategoriesByType)
+      .filter(([, categories]) => categories.includes(String(worker.primaryCategory ?? "")))
+      .map(([type]) => type);
     if (allowedJobTypes.length) requestBuilder = requestBuilder.in("type", allowedJobTypes);
     else requestBuilder = requestBuilder.limit(0);
     const requestQuery = await requestBuilder;
@@ -51,6 +39,11 @@ Deno.serve(async (request) => {
 
     const requests = approved && online ? (requestQuery.data ?? [])
       .filter((job) => !rejectedIds.has(job.id))
+      .filter((job) => isWorkerEligibleForJob({
+        ...worker,
+        jobCity: job.city,
+        jobArea: job.area,
+      }, job.type, job.serviceName))
       .map((job) => jobDto(job, job.customer, null)) : [];
 
     const active: unknown[] = [];

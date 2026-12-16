@@ -13,12 +13,31 @@ export const jobCategoriesByType: Record<string, string[]> = {
 };
 
 export interface PartnerPushWorker {
+  primaryCategory?: unknown;
   city?: unknown;
   area?: unknown;
   jobCity?: unknown;
   jobArea?: unknown;
   workPreferences?: unknown;
   notificationPreferences?: unknown;
+}
+
+export function isWorkerEligibleForJob(
+  worker: PartnerPushWorker,
+  jobType: unknown,
+  jobServiceName?: unknown,
+): boolean {
+  const categories = jobCategoriesByType[String(jobType ?? "").toUpperCase()];
+  if (!categories?.includes(String(worker.primaryCategory ?? ""))) return false;
+  const requestedService = normalizeLocation(jobServiceName);
+  const preferences = asObject(worker.workPreferences);
+  const selectedSkills = Array.isArray(preferences.selectedSkills)
+    ? preferences.selectedSkills.map(normalizeLocation).filter(Boolean)
+    : [];
+  if (requestedService && selectedSkills.length && !selectedSkills.some((skill) =>
+    skill.includes(requestedService) || requestedService.includes(skill)
+  )) return false;
+  return wantsNewJobPush(worker);
 }
 
 export function wantsNewJobPush(worker: PartnerPushWorker): boolean {

@@ -1,5 +1,5 @@
 import { env, error, handleOptions, json, readJson, serviceClient } from "../_shared/partner.ts";
-import { jobCategoriesByType, wantsNewJobPush } from "../_shared/partner_push.ts";
+import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
 
 const encoder = new TextEncoder();
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -34,7 +34,7 @@ Deno.serve(async (request) => {
 
     const db = serviceClient();
     const workersResult = await db.from("worker_profiles")
-      .select("id,city,area,workPreferences,notificationPreferences")
+      .select("id,primaryCategory,city,area,workPreferences,notificationPreferences")
       .eq("isApproved", true)
       .eq("approvalStatus", "APPROVED")
       .eq("isOnline", true)
@@ -43,7 +43,7 @@ Deno.serve(async (request) => {
     if (workersResult.error) throw workersResult.error;
 
     const eligibleWorkers = (workersResult.data ?? []).filter((worker) =>
-      wantsNewJobPush({ ...worker, jobCity: city, jobArea })
+      isWorkerEligibleForJob({ ...worker, jobCity: city, jobArea }, record.type, record.serviceName)
     );
     if (!eligibleWorkers.length) return json({ sent: 0 });
 

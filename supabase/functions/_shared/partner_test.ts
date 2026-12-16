@@ -1,5 +1,5 @@
 import { jobDto, normalizePartnerSupportCategory } from "./partner.ts";
-import { jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
+import { isWorkerEligibleForJob, jobCategoriesByType, wantsNewJobPush } from "./partner_push.ts";
 
 Deno.test("partner support categories map common labels to supported categories", () => {
   if (normalizePartnerSupportCategory("Help & Support") !== "GENERAL") throw new Error("Help label was not normalized");
@@ -53,6 +53,33 @@ Deno.test("new-job push requires city, service-area, and enabled preference matc
   if (wantsNewJobPush({ ...worker, notificationPreferences: { jobRequests: false } })) throw new Error("Opted-out worker was included");
   if (!wantsNewJobPush({ city: "Gurugram", area: "Gurugram", jobArea: "Sector 45", workPreferences: { serviceArea: "Sector 45, Gurugram" } })) {
     throw new Error("Saved service area was not used when the job city is missing");
+  }
+});
+
+Deno.test("job eligibility requires matching partner category and service area", () => {
+  const worker = {
+    primaryCategory: "Plumber",
+    city: "Gurugram",
+    area: "Sector 45",
+    jobCity: "Gurugram",
+    jobArea: "Sector 45",
+  };
+  const workerWithServices = { ...worker, workPreferences: { selectedSkills: ["Tap repair", "Leak repair"] } };
+  if (!isWorkerEligibleForJob(workerWithServices, "PLUMBING", "Bathroom Tap Repair")) {
+    throw new Error("Eligible plumbing service was excluded");
+  }
+  if (isWorkerEligibleForJob(worker, "ELECTRICAL")) throw new Error("Wrong-category worker was included");
+  if (isWorkerEligibleForJob({ ...workerWithServices, jobCity: "Delhi" }, "PLUMBING", "Tap repair")) {
+    throw new Error("Out-of-city worker was included");
+  }
+  if (isWorkerEligibleForJob({ ...workerWithServices, jobArea: "Sector 56" }, "PLUMBING", "Tap repair")) {
+    throw new Error("Out-of-area worker was included");
+  }
+  if (isWorkerEligibleForJob({ ...workerWithServices, jobCity: "", jobArea: "" }, "PLUMBING", "Tap repair")) {
+    throw new Error("Job without location was included");
+  }
+  if (isWorkerEligibleForJob(workerWithServices, "PLUMBING", "Toilet repair")) {
+    throw new Error("Unselected plumbing service was included");
   }
 });
 

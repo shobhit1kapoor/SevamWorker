@@ -26,6 +26,7 @@ Deno.serve(async (request) => {
       if (message.includes("not found")) return error("Job not found", 404);
       if (message.includes("not assigned")) return error("Job is not assigned to this worker", 403);
       if (message.includes("OTP")) return error(message, 422);
+      if (message.includes("outside the worker service") || message.includes("location is unavailable")) return error(message, 409);
       if (message.includes("already assigned") || message.includes("Invalid job transition")) return error(message, 409);
       if (message.includes("Unsupported action")) return error(message, 400);
       throw result.error;
