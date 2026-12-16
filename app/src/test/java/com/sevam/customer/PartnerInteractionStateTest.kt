@@ -217,6 +217,29 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun dashboardRefreshFailurePreservesStateAndAllowsRetry() = runTest {
+        var fail = true
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(isLoggedIn = true, isDebugSession = true)
+            override suspend fun refreshState(current: SevamPartnerUiState): SevamPartnerUiState {
+                if (fail) error("network")
+                return current.copy(hasLoadedPartnerData = true, authErrorMessage = null)
+            }
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.refreshPartnerData()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isLoggedIn).isTrue()
+        assertThat(viewModel.uiState.value.isRefreshingPartnerData).isFalse()
+        assertThat(viewModel.uiState.value.authErrorMessage).isNotNull()
+        fail = false
+        viewModel.refreshPartnerData()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.hasLoadedPartnerData).isTrue()
+        assertThat(viewModel.uiState.value.authErrorMessage).isNull()
+    }
+
+    @Test
     fun failedHistoryPagesRemainRetryable() = runTest {
         var fail = true
         val repository = object : PartnerRepository by MockPartnerRepository() {

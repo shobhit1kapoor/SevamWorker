@@ -1400,7 +1400,14 @@ class SevamAppViewModel @Inject constructor(
         val generation = sessionGeneration
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingPartnerData = true) }
-            val updated = repository.refreshState(_uiState.value)
+            val current = _uiState.value
+            val updated = try {
+                repository.refreshState(current)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                current.copy(authErrorMessage = "Couldn't refresh your dashboard. Check your connection and retry.")
+            }
             if (generation != sessionGeneration) return@launch
             if (!updated.isDebugSession && updated.isLoggedIn && !authClient.hasStoredSession()) {
                 _uiState.value = repository.initialState().copy(authErrorMessage = "Your session expired. Sign in again.")
