@@ -14,6 +14,11 @@ schema changes were applied during this inspection.
   `customer_profiles` and `customer_wallets`, had RLS disabled and no policies.
   Metadata also showed SELECT grants to `anon` and `authenticated` for those
   tables. This is a potential privacy exposure; no customer rows were read.
+- A follow-up metadata query also found anonymous INSERT, UPDATE and DELETE
+  privileges with RLS disabled on `users`, `worker_profiles`, `jobs`,
+  `customer_addresses`, `customer_wallets` and `payments`. Treat this as urgent:
+  effective writes also depend on constraints, triggers and API exposure.
+  No writes were attempted to verify exploitability.
 - `UserType` contains CUSTOMER, WORKER and ADMIN. `JobStatus` contains PENDING,
   ACCEPTED, IN_PROGRESS, COMPLETED, CANCELLED and DISPUTED. `JobType` contains
   PLUMBING, ELECTRICAL, PAINTING, CARPENTRY, CLEANING, AC_REPAIR,
