@@ -142,12 +142,32 @@ export function workerAssignment(value: unknown, workerId: string): Record<strin
   ) ?? null;
 }
 
+export function jobAddressId(job: Record<string, unknown>): string {
+  const id = job.addressId ?? job.customerAddressId;
+  return typeof id === "string" ? id.trim() : "";
+}
+
+export function formatJobAddress(job: Record<string, unknown>, address?: Record<string, unknown> | null): string {
+  const snapshot = job.address;
+  if (typeof snapshot === "string" && snapshot.trim()) return snapshot.trim();
+  const fields = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+    ? snapshot as Record<string, unknown> : address;
+  if (!fields) return "";
+  // A referenced address must belong to the customer on this job.
+  if (fields === address && (!job.customerId || (fields.customerId ?? fields.userId) !== job.customerId)) return "";
+  return [...new Set([fields.line1 ?? fields.addressLine, fields.line2, fields.landmark,
+    fields.area, fields.city, fields.state, fields.pincode].filter(
+      (part): part is string => typeof part === "string" && Boolean(part.trim()),
+    ).map((part) => part.trim()))].join(", ");
+}
+
 export function jobDto(
   job: Record<string, unknown>,
   customer?: Record<string, unknown> | null,
   assignment?: Record<string, unknown> | null,
   revealCustomerDetails = false,
   basisPoints: number | null = null,
+  address?: Record<string, unknown> | null,
 ) {
   const estimatedPrice = Number((String(job.status) === "COMPLETED" ? job.finalPrice ?? job.estimatedPrice : job.estimatedPrice ?? job.finalPrice) ?? 0);
   const workerAmount = basisPoints === null ? null : Math.round(estimatedPrice * basisPoints / 10000);
@@ -161,7 +181,7 @@ export function jobDto(
     customerArea: revealCustomerDetails
       ? String(job.area ?? job.city ?? "Service area")
       : String(job.area ?? job.city ?? "Location available after accepting"),
-    fullAddress: revealCustomerDetails ? String(job.address ?? "") : "Full address available after accepting",
+    fullAddress: revealCustomerDetails ? formatJobAddress(job, address) : "Full address available after accepting",
     distanceKm: -1,
     scheduledAt: String(job.scheduledAt ?? job.createdAt ?? ""),
     completedAt: String(job.completedAt ?? ""),

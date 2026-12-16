@@ -1,4 +1,4 @@
-import { AuthError, earningRates, error, handleOptions, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
+import { AuthError, earningRates, error, handleOptions, jobAddressId, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType } from "../_shared/partner_push.ts";
 
 Deno.serve(async (request) => {
@@ -61,6 +61,12 @@ Deno.serve(async (request) => {
     if (completedQuery.error) throw completedQuery.error;
 
     const assignedRows = assignedQuery.data ?? [];
+    const addressIds = [...new Set(assignedRows.slice(0, 50).map(jobAddressId).filter(Boolean))];
+    const addresses = addressIds.length
+      ? await db.from("customer_addresses").select("*").in("id", addressIds)
+      : { data: [], error: null };
+    if (addresses.error) throw addresses.error;
+    const addressById = new Map((addresses.data ?? []).map((row) => [String(row.id), row]));
     const rates = await earningRates(db, [...assignedRows.slice(0, 50), ...(completedQuery.data ?? []).slice(0, 50)].map((job) => job.id));
     const completedIds = (completedQuery.data ?? []).map((job) => job.id);
     const settlements = completedIds.length ? await db.from("partner_settlements").select("jobId")
@@ -95,7 +101,8 @@ Deno.serve(async (request) => {
       const assignment = workerAssignment(job.assignment, worker.id);
       const dto = jobDto(job, job.customer, assignment, false, rates(job.id, true));
       if (dto.status === "COMPLETED") completed.push(dto);
-      else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true, rates(job.id, true)));
+      else if (dto.status !== "REJECTED") active.push(jobDto(job, job.customer, assignment, true,
+        rates(job.id, true), addressById.get(jobAddressId(job))));
     }
 
     const completedRows = completedQuery.data ?? [];

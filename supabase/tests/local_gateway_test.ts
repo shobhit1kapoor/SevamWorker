@@ -194,9 +194,13 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(onlineApproved.status === 200, "Approved worker could not go online");
   const policy = await call("/rest/v1/partner_earning_policy", service, service, "POST", { singleton: true, worker_basis_points: 8000 });
   assert(policy.status === 201, "Earning policy fixture failed");
+  const address = await call("/rest/v1/customer_addresses", service, service, "POST", {
+    id: "gateway-address", userId: customerId, line1: "12 Private Road", city: "Gurugram", pincode: "122001",
+  });
+  assert(address.status === 201, "Address fixture failed");
   const job = await call("/rest/v1/jobs", service, service, "POST", {
     id: "gateway-job", customerId, status: "PENDING", type: "PLUMBING", serviceName: "Tap repair",
-    city: "Gurugram", area: "Sector 45", estimatedPrice: 500, createdAt: new Date().toISOString(),
+    city: "Gurugram", area: "Sector 45", addressId: "gateway-address", estimatedPrice: 500, createdAt: new Date().toISOString(),
   });
   assert(job.status === 201, `Job fixture failed: ${JSON.stringify(job.data)}`);
   const available = await call("/functions/v1/partner-jobs", anon, token);
@@ -204,6 +208,7 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   const targeted = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, token);
   assert(targeted.status === 200 && targeted.data?.requests?.length === 1 &&
     targeted.data.requests[0].id === "gateway-job", "Targeted request missing");
+  assert(!JSON.stringify(targeted.data.requests[0]).includes("12 Private Road"), "Unassigned address leaked");
   const invalidTarget = await call("/functions/v1/partner-jobs?jobId=", anon, token);
   assert(invalidTarget.status === 422, "Empty request ID accepted");
   const privateTarget = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, other.data.access_token);
@@ -226,6 +231,14 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
     const result = await action(name);
     assert(result.status === 200, `${name} failed: ${JSON.stringify(result.data)}`);
   }
+  const assignedAddress = await call("/functions/v1/partner-jobs", anon, token);
+  assert(assignedAddress.data?.active?.some((item: { id: string; fullAddress: string }) =>
+    item.id === "gateway-job" && item.fullAddress.includes("12 Private Road")), "Assigned address missing");
+  const movedAddress = await call("/rest/v1/customer_addresses?id=eq.gateway-address", service, service, "PATCH", { userId: profile.data.user.id });
+  assert(movedAddress.status === 204 || movedAddress.status === 200, "Address ownership fixture update failed");
+  const foreignAddress = await call("/functions/v1/partner-jobs", anon, token);
+  assert(!JSON.stringify(foreignAddress.data?.active).includes("12 Private Road"), "Foreign address leaked");
+  await call("/rest/v1/customer_addresses?id=eq.gateway-address", service, service, "PATCH", { "userId": customerId });
   for (const [kind, name, code] of [["START", "START", "123456"], ["COMPLETION", "COMPLETE", "654321"]]) {
     const issue = await call("/rest/v1/rpc/partner_issue_customer_job_otp", service, service, "POST", {
       p_customer_id: customerId, p_job_id: "gateway-job", p_otp_kind: kind, p_code: code,

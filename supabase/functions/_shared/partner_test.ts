@@ -1,8 +1,22 @@
-import { jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
+import { formatJobAddress, jobAddressId, jobDto, normalizePartnerSupportCategory, workerAssignment } from "./partner.ts";
 import { isWorkerEligibleForJob, jobCategoriesByType, wantsInboxPush, wantsNewJobPush } from "./partner_push.ts";
 import { verifiedE164Phone } from "./partner.ts";
 import { BodyTooLargeError, readBoundedBody } from "./bounded_body.ts";
 import { readJson, requestBodyError } from "./partner.ts";
+
+Deno.test("assigned job addresses support snapshots and customer-owned references only", () => {
+  const job = { customerId: "customer-1", addressId: "address-1" };
+  const address = { userId: "customer-1", line1: " 12 Main Road ", city: "Pune", pincode: "411001" };
+  if (jobAddressId(job) !== "address-1") throw new Error("Address ID missing");
+  if (formatJobAddress(job, address) !== "12 Main Road, Pune, 411001") throw new Error("Address formatting failed");
+  if (formatJobAddress(job, { ...address, userId: "other" }) !== "") throw new Error("Foreign address exposed");
+  if (formatJobAddress({ ...job, address: { line1: "Flat 2", city: "Pune" } }, address) !== "Flat 2, Pune") {
+    throw new Error("Snapshot not preferred");
+  }
+  if (jobDto(job, null, null, false, null, address).fullAddress.includes("Main Road")) {
+    throw new Error("Unassigned address exposed");
+  }
+});
 
 Deno.test("JSON input is bounded and must be an object", async () => {
   const request = (body: string) => new Request("https://example.test", { method: "POST", body });
