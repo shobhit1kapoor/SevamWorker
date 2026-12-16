@@ -149,6 +149,11 @@ The `.env.supabase.example` file lists local tooling and Edge Function configura
 
 ## Production Readiness Gate
 
+The signed-release workflow checks the hosted Auth provider and anonymous
+access controls before building. Configure `SUPABASE_URL` and
+`SUPABASE_ANON_KEY` in the GitHub `production` environment. This non-mutating
+check does not replace authenticated staging, SMS, push, or payout tests.
+
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.
 Resolve inconsistent legacy worker records through the review process rather
