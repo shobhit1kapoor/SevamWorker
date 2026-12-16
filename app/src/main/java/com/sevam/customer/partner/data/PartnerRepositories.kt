@@ -1069,8 +1069,10 @@ class PartnerProfileResponse(private val json: JSONObject) {
             ),
             workSetup = state.workSetup.copy(
                 skills = skills,
-                experienceYears = workPreferences?.optInt("experienceYears", state.workSetup.experienceYears.toIntOrNull() ?: 0)
-                    ?.takeIf { it > 0 }?.toString().orEmpty().ifBlank { state.workSetup.experienceYears },
+                experienceYears = if (workPreferences?.has("experienceYears") == true && !workPreferences.isNull("experienceYears")) {
+                    workPreferences.optInt("experienceYears", -1).takeIf { it in 0..80 }?.toString()
+                        ?: state.workSetup.experienceYears
+                } else state.workSetup.experienceYears,
                 toolsAvailable = workPreferences?.optBoolean("toolsAvailable", state.workSetup.toolsAvailable) ?: state.workSetup.toolsAvailable,
                 serviceArea = workPreferences?.optString("serviceArea").orEmpty().ifBlank { state.workSetup.serviceArea },
                 availability = partner?.optString("availability").orEmpty().ifBlank { state.workSetup.availability },

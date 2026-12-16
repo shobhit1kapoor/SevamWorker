@@ -843,6 +843,14 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun remoteProfilePreservesZeroYearsOfExperience() {
+        val payload = JSONObject().put("partner", JSONObject()
+            .put("workPreferences", JSONObject().put("experienceYears", 0)))
+        assertThat(PartnerProfileResponse(payload).mergeInto(SevamPartnerUiState()).workSetup.experienceYears)
+            .isEqualTo("0")
+    }
+
+    @Test
     fun remoteJobsResponseMapsWorkerProgressStates() {
         val response = PartnerJobsResponse(
             JSONObject()
