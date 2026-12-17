@@ -193,6 +193,19 @@ never disable verification for worker-facing endpoints.
 
 ### Protected staging deployment
 
+The staging project was initialized from the pinned customer schema and partner
+migrations were applied. No production records were copied. The bootstrap mode
+generates the pinned schema and requires an empty public schema and exact target
+confirmation; it is not a reset operation. The migration runner in
+`scripts/apply-staging-migrations.mjs` is for the initial staging setup only.
+Use the protected workflow for subsequent deployments.
+
+Hosted anonymous-access checks passed on staging. Phone authentication and the
+Cashfree webhook remain unconfigured. Configure a staging SMS provider with
+rotated credentials and a compliant sender, and use Cashfree sandbox credentials
+before testing payouts. Configure FCM and scheduled jobs separately. Verify a
+real OTP login, admin review, job lifecycle and sandbox settlement before rollout.
+
 The **Partner staging deployment** GitHub Actions workflow supports preview and
 apply. Create a separate Supabase staging project with the shared customer
 schema and matching migration history first. In the GitHub `staging` environment,

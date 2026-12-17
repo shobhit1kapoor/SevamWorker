@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: preview
-        options: [preview, apply]
+        options: [preview, bootstrap, apply]
       confirm_ref:
         description: Exact staging project ref (required for apply)
         required: false
@@ -26,7 +26,29 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.6.0
+      - uses: actions/setup-node@v4
+        if: inputs.mode == 'bootstrap'
+        with:
+          node-version: '22'
+      - name: Generate pinned customer schema
+        if: inputs.mode == 'bootstrap'
+        run: |
+          git clone https://github.com/kris70lesgo/sevam-web.git "$RUNNER_TEMP/sevam-web"
+          git -C "$RUNNER_TEMP/sevam-web" checkout --detach fa3dd930beb7aa8d33a6ff2dcfb8914d84ba5fbf
+          git -C "$RUNNER_TEMP/sevam-web" apply "$GITHUB_WORKSPACE/docs/integrations/sevam-web-customer-integration.patch"
+          cd "$RUNNER_TEMP/sevam-web"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script --output "$RUNNER_TEMP/customer-schema.sql"
+      - name: Initialize empty staging schema
+        if: inputs.mode == 'bootstrap'
+        env:
+          STAGING_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          CONFIRM_STAGING_REF: ${{ inputs.confirm_ref }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          CUSTOMER_SCHEMA_PATH: ${{ runner.temp }}/customer-schema.sql
+        run: node scripts/bootstrap-staging.mjs
       - name: Preview or deploy staging
+        if: inputs.mode != 'bootstrap'
         env:
           STAGING_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
