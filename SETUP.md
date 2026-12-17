@@ -347,6 +347,8 @@ explicitly enabled production Cashfree and reconciliation configuration.
 This is a presence check, not proof of valid credentials, successful delivery,
 customer-side configuration or financial approval. Verify those independently
 in staging and obtain operator sign-off before enabling production.
+The release workflow also compares the Android package's Firebase project ID
+with the server FCM project ID before building the signed bundle.
 These checks do not replace authenticated staging, SMS, push, or payout tests.
 
 The customer booking integration reads approved INR prices from the private

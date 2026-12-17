@@ -80,6 +80,7 @@ jobs:
       - run: node --test scripts/check-hosted-backend.test.mjs
       - run: node --test scripts/check-database-readiness.test.mjs
       - run: node --test scripts/check-provider-readiness.test.mjs
+      - run: node --test scripts/check-firebase-project.test.mjs
       - run: node --test scripts/run-partner-maintenance.test.mjs
       - name: Test local Supabase gateway
         run: bash supabase/tests/run_local_gateway.sh

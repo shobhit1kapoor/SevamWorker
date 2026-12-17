@@ -56,6 +56,11 @@ jobs:
           test -n "$KEYSTORE_BASE64" && test -n "$FIREBASE_CONFIG_BASE64"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
           printf '%s' "$FIREBASE_CONFIG_BASE64" | base64 --decode > app/google-services.json
+      - name: Verify Firebase Android and server project match
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/check-firebase-project.mjs
       - name: Build signed app bundle
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
