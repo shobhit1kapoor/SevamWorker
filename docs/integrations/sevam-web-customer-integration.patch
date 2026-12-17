@@ -241,6 +241,34 @@ index c6caf95..9989d8e 100644
              {isInCart ? (
  // Stepper - Blue
              <div className="flex items-center justify-between h-12 bg-blue-50 border border-blue-200 rounded-xl px-2">
+diff --git a/app/customer/services/page.tsx b/app/customer/services/page.tsx
+index 8ca71da..ed5eb69 100644
+--- a/app/customer/services/page.tsx
++++ b/app/customer/services/page.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { useSearchParams } from 'next/navigation';
++import Link from 'next/link';
+ import {
+   HardHat, Wrench, Sparkles, Settings, Zap, ChefHat,
+   Scissors, LayoutGrid, Minus, Plus,
+@@ -331,10 +332,13 @@ return (
+ 
+       <div className="max-w-[1200px] mx-auto h-[calc(100vh-64px)] flex flex-col overflow-hidden">
+         {/* Header - Fixed */}
+-        <div className="bg-white flex-shrink-0">
+-          <h1 className="text-lg font-bold text-gray-900 py-3 px-4">
++        <div className="bg-white flex-shrink-0 flex items-center justify-between gap-3 px-4 py-3">
++          <h1 className="text-lg font-bold text-gray-900">
+             {selectedCategory === 'all' ? 'All Services' : currentCategory?.name}
+           </h1>
++          <Link href="/customer/book-service" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline">
++            Book a partner service
++          </Link>
+         </div>
+ 
+         <div className="flex flex-1 overflow-hidden">
 diff --git a/lib/server/jobs/partner-booking.ts b/lib/server/jobs/partner-booking.ts
 new file mode 100644
 index 0000000..82a8865
