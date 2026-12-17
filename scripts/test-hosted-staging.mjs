@@ -138,6 +138,12 @@ export async function testStaging(env = process.env, fetcher = fetch) {
     assert(verifiedBank.ok, 'Super admin can verify synthetic bank destination');
     const online = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'POST', body: { isOnline: true } });
     assert(online.ok && online.data?.isOnline === true, 'Approved worker can go online');
+    const invalidLocation = await request('/functions/v1/partner-job-location', { ...workerHeaders, method: 'POST',
+      body: { jobId: 'synthetic-nonexistent-job', lat: 91, lng: 73.8 } });
+    assert(invalidLocation.status === 422, 'Invalid coordinates rejected');
+    const unassignedLocation = await request('/functions/v1/partner-job-location', { ...workerHeaders, method: 'POST',
+      body: { jobId: 'synthetic-nonexistent-job', lat: 18.5, lng: 73.8 } });
+    assert(unassignedLocation.status === 403, 'Unassigned location rejected');
     const missingJob = await request('/functions/v1/partner-job-action', { ...workerHeaders, method: 'POST',
       body: { jobId: 'synthetic-nonexistent-job', action: 'START', otp: '000000' } });
     assert(!missingJob.ok, 'Unknown job cannot be started');
