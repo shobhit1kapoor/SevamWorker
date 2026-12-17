@@ -1,0 +1,45 @@
+-- Staging only. The inner exception rolls back all fixture changes even if the
+-- management API commits the enclosing statement.
+do $$
+declare
+  suffix text := gen_random_uuid()::text;
+  customer text := 'smoke-c-' || suffix;
+  worker_user text := 'smoke-w-' || suffix;
+  worker text := 'smoke-p-' || suffix;
+  job text := 'smoke-j-' || suffix;
+  result jsonb;
+begin
+  begin
+  insert into public.users(id,phone,"userType","updatedAt") values
+    (customer, 'smoke-c-' || suffix, 'CUSTOMER', now()),
+    (worker_user, 'smoke-w-' || suffix, 'WORKER', now());
+  insert into public.worker_profiles(id,"userId","isApproved","approvalStatus","isOnline","onlineUntil",
+    "primaryCategory",city,area,"workPreferences","updatedAt")
+  values(worker,worker_user,true,'APPROVED',true,now() + interval '1 hour',
+    'Plumber','Mumbai','Test Area','{"serviceArea":"Test Area"}',now());
+  insert into public.worker_services("workerId","categoryName","serviceName","skillName")
+    values(worker,'Plumber','Tap repair','Tap repair');
+  insert into public.partner_earning_policy(singleton,worker_basis_points) values(true,8000)
+    on conflict(singleton) do update set worker_basis_points = excluded.worker_basis_points;
+  insert into public.jobs(id,"customerId",type,"serviceName",city,area,description,address,lat,lng,"estimatedPrice","updatedAt")
+    values(job,customer,'PLUMBING','Tap repair','Mumbai','Test Area','Synthetic','Synthetic',0,0,1000,now());
+  perform public.partner_accept_quoted_job(worker,job,1000,8000);
+  perform public.partner_nonaccept_job_action(worker,job,'ON_THE_WAY','');
+  perform public.partner_nonaccept_job_action(worker,job,'ARRIVED','');
+  result := public.partner_nonaccept_job_action(worker,job,'START','000000');
+  if result->>'error' is null then raise exception 'Missing start OTP was accepted'; end if;
+  perform public.partner_issue_customer_job_otp(customer,job,'START','123456');
+  result := public.partner_nonaccept_job_action(worker,job,'START','000000');
+  if result->>'error' is null then raise exception 'Invalid start OTP was accepted'; end if;
+  perform public.partner_nonaccept_job_action(worker,job,'START','123456');
+  perform public.partner_issue_customer_job_otp(customer,job,'COMPLETION','654321');
+  result := public.partner_nonaccept_job_action(worker,job,'COMPLETE','000000');
+  if result->>'error' is null then raise exception 'Invalid completion OTP was accepted'; end if;
+  perform public.partner_nonaccept_job_action(worker,job,'COMPLETE','654321');
+  if not exists (select 1 from public.partner_job_earnings where "jobId" = job and "workerAmount" = 800) then
+    raise exception 'Incorrect earnings';
+  end if;
+  raise exception using errcode = 'P1999', message = 'rollback synthetic fixture';
+  exception when sqlstate 'P1999' then null;
+  end;
+end $$;

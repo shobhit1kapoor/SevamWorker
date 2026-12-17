@@ -201,7 +201,21 @@ confirmation; it is not a reset operation. The migration runner in
 Use the protected workflow for subsequent deployments.
 
 Hosted anonymous-access checks passed on staging. Phone authentication and the
-Cashfree webhook remain unconfigured. Configure a staging SMS provider with
+Cashfree webhook require provider configuration. Phone sign-in is enabled on
+staging, but real SMS delivery is not verified. The synthetic staging smoke
+(`scripts/test-hosted-staging.mjs`) creates temporary phone-confirmed password
+sessions, checks bootstrap, private KYC uploads, review, approval, availability
+and isolation, and deletes its own records and uploaded objects.
+It requires the exact staging reference, confirmation and staging credentials
+in the process environment. It does not verify OTP delivery. Run only against
+the designated staging project; inspect cleanup on failure.
+
+`supabase/tests/hosted_job_lifecycle.sql` exercises quoted acceptance, travel,
+arrival, invalid and valid customer OTPs, completion and earnings in a rolled-back
+subtransaction. Execute it as a single SQL request on staging only. It tests the
+database lifecycle, not SMS delivery or the customer app's live booking writer.
+
+Configure a staging SMS provider with
 rotated credentials and a compliant sender, and use Cashfree sandbox credentials
 before testing payouts. Configure FCM and scheduled jobs separately. Verify a
 real OTP login, admin review, job lifecycle and sandbox settlement before rollout.

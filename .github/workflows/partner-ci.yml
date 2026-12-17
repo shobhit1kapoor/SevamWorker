@@ -36,6 +36,7 @@ jobs:
       - run: node --test scripts/check-tracked-secrets.test.mjs
       - run: node --test scripts/deploy-staging.test.mjs
       - run: node --test scripts/bootstrap-staging.test.mjs
+      - run: node --test scripts/test-hosted-staging.test.mjs
       - run: node --test scripts/check-staging-sessions.test.mjs
       - run: node scripts/check-tracked-secrets.mjs
   emulator:
