@@ -24,6 +24,21 @@ begin
   insert into public.jobs(id,"customerId",type,"serviceName",city,area,description,address,lat,lng,"estimatedPrice","updatedAt")
     values(job,customer,'PLUMBING','Tap repair','Mumbai','Test Area','Synthetic','Synthetic',0,0,1000,now());
   perform public.partner_accept_quoted_job(worker,job,1000,8000);
+  perform public.partner_release_job(worker,job,'TRAVEL_ISSUE');
+  if not exists (select 1 from public.partner_worker_releases where "jobId" = job and "workerId" = worker)
+    or not exists (select 1 from public.notifications where "jobId" = job and "userId" = customer and title = 'Finding a new partner')
+    or not exists (select 1 from public.jobs where id = job and status::text = 'PENDING' and "workerId" is null) then
+    raise exception 'Release did not requeue';
+  end if;
+  begin
+    perform public.partner_accept_quoted_job(worker,job,1000,8000);
+    raise exception 'Released worker reclaimed job';
+  exception when others then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
+  -- Use a separate job to verify the full completion lifecycle.
+  job := 'smoke-complete-' || suffix;
+  insert into public.jobs(id,"customerId",type,"serviceName",city,area,description,address,lat,lng,"estimatedPrice","updatedAt")
+    values(job,customer,'PLUMBING','Tap repair','Mumbai','Test Area','Synthetic','Synthetic',0,0,1000,now());
+  perform public.partner_accept_quoted_job(worker,job,1000,8000);
   perform public.partner_nonaccept_job_action(worker,job,'ON_THE_WAY','');
   perform public.partner_nonaccept_job_action(worker,job,'ARRIVED','');
   result := public.partner_nonaccept_job_action(worker,job,'START','000000');

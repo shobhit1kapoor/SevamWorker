@@ -41,6 +41,10 @@ create table public.booking_assignments (
   "assignedAt" timestamp, "acceptedAt" timestamp, "startedAt" timestamp,
   "completedAt" timestamp, "updatedAt" timestamp
 );
+create table public.notifications (
+  id text primary key, "userId" text not null references public.users(id), "jobId" text references public.jobs(id),
+  title text not null, body text not null, "isRead" boolean not null default false, "createdAt" timestamp not null default now()
+);
 \ir ../migrations/202606080001_partner_backend.sql
 \ir ../migrations/202606080002_partner_backend_retry.sql
 \ir ../migrations/202612150000_shared_job_schedule.sql
@@ -127,6 +131,7 @@ $$;
 \ir ../migrations/202612160057_partner_commission_admin.sql
 \ir ../migrations/202612160058_worker_release.sql
 \ir ../migrations/202612160059_release_status_guard.sql
+\ir ../migrations/202612160060_release_customer_notification.sql
 
 do $$
 begin
@@ -254,7 +259,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160059'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160060'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -468,6 +473,7 @@ begin
     perform public.partner_release_job(worker, 'secondary-job', 'TRAVEL_ISSUE');
     if not exists (select 1 from public.jobs where id = 'secondary-job' and status = 'PENDING' and "workerId" is null)
       or not exists (select 1 from public.partner_worker_releases where "jobId" = 'secondary-job' and reason = 'TRAVEL_ISSUE')
+      or not exists (select 1 from public.notifications where "jobId" = 'secondary-job' and "userId" = 'customer' and title = 'Finding a new partner')
       or not exists (select 1 from public.partner_agreement_releases where "jobId" = 'secondary-job' and reason = 'REASSIGNED') then
       raise exception 'Release did not preserve and requeue agreement';
     end if;
