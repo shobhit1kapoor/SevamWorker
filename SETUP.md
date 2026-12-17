@@ -273,6 +273,11 @@ secret must match the Edge secret. Enable `PARTNER_RECONCILE_ENABLED=true` and
 add `CASHFREE_RECONCILE_SECRET` only after Cashfree is configured and tested.
 The workflow also supports manual dispatch on `main`. Monitor failed runs and
 the push, KYC and payout queues; GitHub schedules can be delayed or disabled.
+The workflow calls the service-only `partner_operations_health()` RPC and fails
+on dead pushes, pushes overdue by 30 minutes, KYC cleanup older than two hours,
+or production payout exceptions. Its logs contain aggregate counts only. Review
+and resolve affected records in a trusted operator session; do not blindly retry
+financial transfers. Configure GitHub Actions failure notifications for operators.
 For stricter delivery guarantees, use a monitored dedicated scheduler instead.
 Do not run multiple schedulers without reviewing overlap and rate limits.
 
@@ -314,7 +319,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160060_release_customer_notification.sql`, run
+After applying all migrations through `202612160061_partner_operations_health.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

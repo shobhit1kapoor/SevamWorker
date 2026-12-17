@@ -47,13 +47,25 @@ export async function runMaintenance(env, fetcher = fetch) {
       results.push({ name, ok, status });
     } catch { results.push({ name, ok: false, status: 'unreachable' }); }
   }
+  try {
+    const key = env.SUPABASE_SERVICE_ROLE_KEY;
+    const response = await fetcher(`https://${ref}.supabase.co/rest/v1/rpc/partner_operations_health`, {
+      method: 'POST', headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }),
+        'Content-Type': 'application/json' }, body: '{}', redirect: 'error', signal: AbortSignal.timeout(15000),
+    });
+    const data = response.ok ? await response.json() : null;
+    const counts = ['deadPushes', 'overduePushes', 'overdueKyc', 'payoutExceptions'];
+    const valid = counts.every(name => Number.isSafeInteger(data?.[name]) && data[name] >= 0);
+    results.push({ name: 'operations-health', ok: response.ok && valid && counts.every(name => data[name] === 0),
+      status: response.status, ...(valid ? { counts: Object.fromEntries(counts.map(name => [name, data[name]])) } : {}) });
+  } catch { results.push({ name: 'operations-health', ok: false, status: 'unreachable' }); }
   return results;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const results = await runMaintenance(process.env);
-    for (const result of results) console.log(`${result.ok ? 'PASS' : 'FAIL'} ${result.name} (${result.status})`);
+    for (const result of results) console.log(`${result.ok ? 'PASS' : 'FAIL'} ${result.name} (${result.status})${result.counts ? ` ${JSON.stringify(result.counts)}` : ''}`);
     if (results.some(result => !result.ok)) process.exitCode = 1;
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

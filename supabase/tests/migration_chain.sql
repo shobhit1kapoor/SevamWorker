@@ -132,6 +132,7 @@ $$;
 \ir ../migrations/202612160058_worker_release.sql
 \ir ../migrations/202612160059_release_status_guard.sql
 \ir ../migrations/202612160060_release_customer_notification.sql
+\ir ../migrations/202612160061_partner_operations_health.sql
 
 do $$
 begin
@@ -259,7 +260,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160060'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160061'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
