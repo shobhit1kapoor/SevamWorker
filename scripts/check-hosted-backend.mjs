@@ -49,7 +49,7 @@ export async function checkBackend(url, key, fetcher = fetch) {
     r => r.status === 401 || r.status === 403, 'POST');
   // These endpoints use server-only credentials instead of user JWTs.
   await Promise.all(['partner-push', 'partner-push-drain', 'partner-kyc-cleanup',
-    'partner-cashfree-reconcile'].map(async name => {
+    'partner-cashfree-reconcile', 'partner-provider-readiness'].map(async name => {
     await check(`${name} rejects unauthenticated calls`, `/functions/v1/${name}`,
       r => r.status === 401 || r.status === 403, 'POST');
   }));

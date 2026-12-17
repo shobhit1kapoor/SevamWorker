@@ -31,7 +31,7 @@ for path in supabase/functions/*/; do
   name=${name##*/}
   [[ $name == _shared ]] && continue
   case "$name" in
-    partner-push|partner-push-drain|partner-cashfree-webhook|partner-cashfree-reconcile|customer-job-otp)
+    partner-push|partner-push-drain|partner-cashfree-webhook|partner-cashfree-reconcile|customer-job-otp|partner-provider-readiness)
       supabase functions deploy "$name" --remote="$ref" --no-verify-jwt --use-api --yes ;;
     *) supabase functions deploy "$name" --remote="$ref" --use-api --yes ;;
   esac

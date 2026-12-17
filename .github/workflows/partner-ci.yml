@@ -79,6 +79,7 @@ jobs:
           node-version: "22"
       - run: node --test scripts/check-hosted-backend.test.mjs
       - run: node --test scripts/check-database-readiness.test.mjs
+      - run: node --test scripts/check-provider-readiness.test.mjs
       - run: node --test scripts/run-partner-maintenance.test.mjs
       - name: Test local Supabase gateway
         run: bash supabase/tests/run_local_gateway.sh
@@ -119,6 +120,7 @@ jobs:
         with:
           deno-version: v2.9.9
       - run: deno lint supabase/functions
+      - run: deno test supabase/functions/_shared/provider_readiness_test.ts
       - name: Check function entry points
         run: |
           for entry in supabase/functions/*/index.ts; do

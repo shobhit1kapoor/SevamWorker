@@ -20,7 +20,7 @@ test('checks auth and uses the correct methods without a user token', async () =
   });
   assert.ok(checks.every(check => check.ok));
   assert.equal(calls.find(call => call.url.endsWith('/partner-job-action')).options.method, 'POST');
-  for (const name of ['partner-support-admin', 'customer-job-otp', 'partner-push-drain', 'partner-kyc-cleanup', 'partner-cashfree-reconcile', 'partner-cashfree-webhook']) {
+  for (const name of ['partner-support-admin', 'customer-job-otp', 'partner-push-drain', 'partner-kyc-cleanup', 'partner-cashfree-reconcile', 'partner-cashfree-webhook', 'partner-provider-readiness']) {
     assert.ok(calls.some(call => call.url.endsWith(`/${name}`)), `Missing preflight for ${name}`);
   }
   assert.equal(calls.find(call => call.url.endsWith('/customer-job-otp')).options.method, 'POST');

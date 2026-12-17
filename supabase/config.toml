@@ -385,6 +385,9 @@ deno_version = 2
 [functions.partner-push]
 verify_jwt = false
 
+[functions.partner-provider-readiness]
+  verify_jwt = false
+
 # The function verifies either a Supabase user token or a signed customer-server request.
 [functions.customer-job-otp]
 verify_jwt = false

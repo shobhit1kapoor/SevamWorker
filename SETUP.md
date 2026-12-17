@@ -338,6 +338,15 @@ access controls before building. Configure `SUPABASE_URL` and
 release job also requires `SUPABASE_SERVICE_ROLE_KEY` for the read-only database
 readiness RPC. Restrict this environment to reviewed main-branch workflows;
 the key is privileged and must never be passed to the Android build or logs.
+
+Deploy `partner-provider-readiness` with JWT gateway verification disabled.
+The function requires the server-only service credential and returns only
+configuration booleans. The release workflow checks Twilio customer SMS,
+the customer bridge secret, FCM and push secrets, bank encryption and
+explicitly enabled production Cashfree and reconciliation configuration.
+This is a presence check, not proof of valid credentials, successful delivery,
+customer-side configuration or financial approval. Verify those independently
+in staging and obtain operator sign-off before enabling production.
 These checks do not replace authenticated staging, SMS, push, or payout tests.
 
 The customer booking integration reads approved INR prices from the private
