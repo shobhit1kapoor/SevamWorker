@@ -263,6 +263,19 @@ Apply migrations `202612160019` through `202612160021` before deploying the upda
 
 Configure Supabase Auth phone login with Twilio in the Supabase dashboard before testing real OTP.
 
+### Scheduled maintenance
+
+The `Partner maintenance` GitHub workflow runs every 5 minutes on `main` only
+when repository variable `PARTNER_MAINTENANCE_ENABLED=true`. Configure the
+protected production environment secrets `PARTNER_PROJECT_REF`,
+`PARTNER_PUSH_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` first. The push
+secret must match the Edge secret. Enable `PARTNER_RECONCILE_ENABLED=true` and
+add `CASHFREE_RECONCILE_SECRET` only after Cashfree is configured and tested.
+The workflow also supports manual dispatch on `main`. Monitor failed runs and
+the push, KYC and payout queues; GitHub schedules can be delayed or disabled.
+For stricter delivery guarantees, use a monitored dedicated scheduler instead.
+Do not run multiple schedulers without reviewing overlap and rate limits.
+
 For the existing customer web app, integrate the signed server action described in
 [`docs/integrations/customer-otp-bridge.md`](docs/integrations/customer-otp-bridge.md).
 Customers using Supabase Auth can instead call `customer-job-otp` with
