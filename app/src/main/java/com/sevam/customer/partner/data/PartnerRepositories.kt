@@ -20,6 +20,7 @@ import com.sevam.customer.AdminSupportTicket
 import com.sevam.customer.AdminClosureRequest
 import com.sevam.customer.AdminSettlement
 import com.sevam.customer.AdminServiceRate
+import com.sevam.customer.AdminCommission
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -70,6 +71,8 @@ interface PartnerRepository {
     suspend fun publishAnnouncement(title: String, body: String): Boolean = false
     suspend fun fetchAdminRates(): List<AdminServiceRate>? = null
     suspend fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String): Boolean = false
+    suspend fun fetchAdminCommission(): AdminCommission? = null
+    suspend fun saveAdminCommission(basisPoints: Int, reason: String): Boolean = false
     suspend fun cashfreePayout(jobId: String, operation: String): String? = null
     suspend fun verifyPayout(workerId: String, vpa: String): Boolean = false
     suspend fun bankDetails(workerId: String, reference: String): String? = null
@@ -587,6 +590,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
     override suspend fun fetchAdminRates() = apiClient.getAdminRates()
     override suspend fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String) = apiClient.saveAdminRate(rate, amount, reason)
+    override suspend fun fetchAdminCommission() = apiClient.getAdminCommission()
+    override suspend fun saveAdminCommission(basisPoints: Int, reason: String) = apiClient.saveAdminCommission(basisPoints, reason)
     override suspend fun cashfreePayout(jobId: String, operation: String) = apiClient.cashfreePayout(jobId, operation)
     override suspend fun verifyPayout(workerId: String, vpa: String) = apiClient.verifyPayout(workerId, vpa)
     override suspend fun bankDetails(workerId: String, reference: String) = apiClient.bankDetails(workerId, reference)
@@ -995,6 +1000,16 @@ class PartnerApiClient @Inject constructor(
         }
         return items to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
     }
+
+    suspend fun getAdminCommission(): AdminCommission? {
+        val result = getJson("partner-admin-review?action=commission") ?: return null
+        if (!result.has("basisPoints")) return null
+        return AdminCommission(if (result.isNull("basisPoints")) null else result.optInt("basisPoints"))
+    }
+
+    suspend fun saveAdminCommission(basisPoints: Int, reason: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=commission", JSONObject().put("basisPoints", basisPoints)
+            .put("reason", reason).put("confirm", true)) != null
 
     suspend fun getAdminRates(): List<AdminServiceRate>? {
         val rows = getJson("partner-admin-review?action=rates")?.optJSONArray("rates") ?: return null

@@ -472,6 +472,9 @@ private fun PartnerAdminReviewScreen(
     var selectedRate by remember { mutableStateOf<AdminServiceRate?>(null) }
     var rateAmount by remember { mutableStateOf("") }
     var rateReason by remember { mutableStateOf("") }
+    var commissionOpen by remember { mutableStateOf(false) }
+    var commissionPercent by remember { mutableStateOf("") }
+    var commissionReason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
@@ -494,6 +497,27 @@ private fun PartnerAdminReviewScreen(
         }
         TextButton(onClick = { announcementOpen = true }) { Text("Publish announcement") }
         TextButton(onClick = { ratesOpen = true; viewModel.loadAdminRates() }) { Text("Service pricing") }
+        TextButton(onClick = { commissionOpen = true; commissionPercent = ""; commissionReason = ""; viewModel.loadAdminCommission() }) {
+            Text("Worker commission")
+        }
+        if (commissionOpen) {
+            val basisPoints = commissionPercent.toBigDecimalOrNull()?.multiply(java.math.BigDecimal(100))
+                ?.let { runCatching { it.intValueExact() }.getOrNull() }
+            AlertDialog(
+                onDismissRequest = { if (!state.isProfileSaving) commissionOpen = false },
+                title = { Text("Worker share") },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(state.adminCommission?.let { "Current share: ${java.math.BigDecimal(it).movePointLeft(2).stripTrailingZeros().toPlainString()}%" } ?: "No share configured")
+                    OutlinedTextField(commissionPercent, { commissionPercent = it.take(6) }, label = { Text("Worker share (%)") })
+                    OutlinedTextField(commissionReason, { commissionReason = it.take(500) }, label = { Text("Approval reference / reason") })
+                    Text("Applies to new acceptances only. Existing agreements retain their share.")
+                } },
+                confirmButton = { TextButton(onClick = {
+                    if (basisPoints != null) viewModel.saveAdminCommission(basisPoints, commissionReason) { commissionOpen = false }
+                }, enabled = !state.isProfileSaving && basisPoints != null && basisPoints in 0..10000 && commissionReason.trim().length >= 3) { Text("Save share") } },
+                dismissButton = { TextButton(onClick = { commissionOpen = false }) { Text("Close") } },
+            )
+        }
         if (ratesOpen) {
             val rate = selectedRate
             AlertDialog(

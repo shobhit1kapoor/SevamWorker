@@ -16,6 +16,19 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "commission") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method === "GET") {
+        const policy = await db.from("partner_earning_policy").select("worker_basis_points").eq("singleton", true).maybeSingle();
+        if (policy.error) return error("Could not load commission", 500);
+        return json({ basisPoints: policy.data?.worker_basis_points ?? null });
+      }
+      const body = await readJson(request);
+      if (body.confirm !== true || !Number.isSafeInteger(body.basisPoints) || typeof body.reason !== "string") return error("Invalid commission", 422);
+      const result = await db.rpc("partner_set_commission", { p_admin: user.id, p_basis_points: body.basisPoints, p_reason: body.reason });
+      if (result.error) return error("Invalid commission or permission denied", 422);
+      return json({ ok: true });
+    }
     if (action === "rates") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method === "GET") {

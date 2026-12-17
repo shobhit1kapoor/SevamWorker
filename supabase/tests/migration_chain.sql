@@ -124,12 +124,20 @@ $$;
 \ir ../migrations/202612160054_partner_identity_links.sql
 \ir ../migrations/202612160055_partner_service_rates.sql
 \ir ../migrations/202612160056_partner_rate_audit.sql
+\ir ../migrations/202612160057_partner_commission_admin.sql
 
 do $$
 begin
   if has_function_privilege('authenticated', 'public.partner_set_service_rate(uuid,text,text,integer,text)', 'execute') then
     raise exception 'Client can change rates';
   end if;
+  if has_function_privilege('authenticated', 'public.partner_set_commission(uuid,integer,text)', 'execute') then
+    raise exception 'Client can change commission';
+  end if;
+  begin
+    perform public.partner_set_commission('00000000-0000-0000-0000-000000000099', 8000, 'test approval');
+    raise exception 'Unauthorized commission update succeeded';
+  exception when raise_exception then if sqlerrm <> 'Super admin required' then raise; end if; end;
   begin
     perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000099', 'PLUMBING', 'Tap repair', 500, 'test approval');
     raise exception 'Unauthorized rate update succeeded';
@@ -244,7 +252,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160056'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160057'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -290,6 +298,13 @@ begin
   result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000002', '+919000000002');
   other_worker := result->'worker'->>'id';
   update public.partner_admins set role = 'SUPER_ADMIN' where "userId" = '00000000-0000-0000-0000-000000000003';
+  perform public.partner_set_commission('00000000-0000-0000-0000-000000000003', 8000, 'test approval');
+  perform public.partner_set_commission('00000000-0000-0000-0000-000000000003', 7500, 'test revision');
+  if not exists (select 1 from public.partner_commission_audit where old_basis_points = 8000 and new_basis_points = 7500) then
+    raise exception 'Commission audit failed';
+  end if;
+  -- Restore the unconfigured state for the acceptance guard test below.
+  delete from public.partner_earning_policy where singleton;
   perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000003', 'PLUMBING', 'Tap repair', 500, 'test approval');
   perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000003', 'PLUMBING', 'Tap repair', 600, 'test revision');
   if public.partner_service_quote('PLUMBING', 'Tap repair') <> 600 or not exists (

@@ -80,11 +80,15 @@ export async function testStaging(env = process.env, fetcher = fetch) {
     assert(forbidden.status === 403, 'Worker cannot approve own application');
     const workerRates = await request('/functions/v1/partner-admin-review?action=rates', workerHeaders);
     assert(workerRates.status === 403, 'Worker cannot access rate administration');
+    const workerCommission = await request('/functions/v1/partner-admin-review?action=commission', workerHeaders);
+    assert(workerCommission.status === 403, 'Worker cannot access commission administration');
     const admin = await request('/rest/v1/partner_admins', { method: 'POST',
       body: { userId: ids[1], role: 'REVIEWER' } });
     assert(admin.ok, 'Provision temporary staging reviewer');
     const reviewerRates = await request('/functions/v1/partner-admin-review?action=rates', { key: anon, token: sessions[1] });
     assert(reviewerRates.status === 403, 'Reviewer cannot access super-admin pricing');
+    const reviewerCommission = await request('/functions/v1/partner-admin-review?action=commission', { key: anon, token: sessions[1] });
+    assert(reviewerCommission.status === 403, 'Reviewer cannot access commission administration');
     const approved = await request('/functions/v1/partner-admin-review', { key: anon, token: sessions[1], method: 'POST',
       body: { workerId: profiles[0], decision: 'APPROVED' } });
     assert(approved.ok && approved.data?.review?.decision === 'APPROVED', 'Reviewer approves synthetic application');
@@ -92,6 +96,8 @@ export async function testStaging(env = process.env, fetcher = fetch) {
     assert(promoted.ok, 'Promote temporary staging reviewer');
     const adminRates = await request('/functions/v1/partner-admin-review?action=rates', { key: anon, token: sessions[1] });
     assert(adminRates.ok && Array.isArray(adminRates.data?.rates) && adminRates.data.rates.length > 0, 'Super admin can read rate catalog');
+    const adminCommission = await request('/functions/v1/partner-admin-review?action=commission', { key: anon, token: sessions[1] });
+    assert(adminCommission.ok && Object.hasOwn(adminCommission.data, 'basisPoints'), 'Super admin can read commission');
     const online = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'POST', body: { isOnline: true } });
     assert(online.ok && online.data?.isOnline === true, 'Approved worker can go online');
     const missingJob = await request('/functions/v1/partner-job-action', { ...workerHeaders, method: 'POST',

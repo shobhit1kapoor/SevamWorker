@@ -149,6 +149,7 @@ data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>, val nextOffset: Int? = null)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
 data class AdminServiceRate(val type: String, val service: String, val amount: Int?)
+data class AdminCommission(val basisPoints: Int?)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
 data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false,
     val bankReference: String = "", val bankLabel: String = "")
@@ -265,6 +266,7 @@ data class SevamPartnerUiState(
     val closuresLoading: Boolean = false,
     val adminSettlements: List<AdminSettlement> = emptyList(),
     val adminRates: List<AdminServiceRate> = emptyList(),
+    val adminCommission: Int? = null,
     val nextSettlementOffset: Int? = null,
     val settlementsLoading: Boolean = false,
     val adminTicketId: String? = null,
@@ -1085,6 +1087,26 @@ class SevamAppViewModel @Inject constructor(
                 nextSettlementOffset = if (page == null) it.nextSettlementOffset else page.second,
                 settlementsLoading = false,
                 authErrorMessage = if (page == null) "Couldn't load settlements. Super admin access is required." else null) }
+        }
+    }
+
+    fun loadAdminCommission() {
+        if (!_uiState.value.isAdmin) return
+        viewModelScope.launch {
+            val result = repository.fetchAdminCommission()
+            _uiState.update { if (!it.isAdmin) it else it.copy(adminCommission = result?.basisPoints,
+                authErrorMessage = if (result == null) "Could not load commission." else null) }
+        }
+    }
+
+    fun saveAdminCommission(basisPoints: Int, reason: String, onSaved: () -> Unit) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || basisPoints !in 0..10000 || reason.trim().length !in 3..500) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.saveAdminCommission(basisPoints, reason.trim())
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                authErrorMessage = if (saved) null else "Could not save commission.", uiMessage = if (saved) "Commission saved." else null) }
+            if (saved && _uiState.value.isAdmin) { loadAdminCommission(); onSaved() }
         }
     }
 

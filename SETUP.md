@@ -301,7 +301,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160056_partner_rate_audit.sql`, run
+After applying all migrations through `202612160057_partner_commission_admin.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
@@ -333,6 +333,9 @@ requires an approval reference or reason and records the old and new amounts,
 actor and timestamp in `partner_rate_audit`. The rate editor does not approve
 business pricing on its own. Deploy the updated `partner-admin-review` function
 and Android app after the migration.
+Super admins can configure the worker share in Partner review > Worker commission.
+The percentage is stored as basis points with an audited approval reason. Changes
+apply only to new acceptances; existing agreements retain their recorded share.
 
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.
