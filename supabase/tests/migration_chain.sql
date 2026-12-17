@@ -122,6 +122,19 @@ $$;
 \ir ../migrations/202612160052_requeue_push.sql
 \ir ../migrations/202612160053_invalidate_released_otp.sql
 \ir ../migrations/202612160054_partner_identity_links.sql
+\ir ../migrations/202612160055_partner_service_rates.sql
+
+do $$
+begin
+  if has_function_privilege('authenticated', 'public.partner_service_quote(text,text)', 'execute') then
+    raise exception 'Client can read private rate card';
+  end if;
+  if public.partner_service_quote('PLUMBING', 'Tap repair') is not null then raise exception 'Unconfigured rate quoted'; end if;
+  insert into public.partner_service_rates(job_type, service_name, amount_inr) values ('PLUMBING', 'Tap repair', 500);
+  if public.partner_service_quote('PLUMBING', 'Tap repair') <> 500 then raise exception 'Rate lookup failed'; end if;
+  delete from public.partner_service_rates;
+end;
+$$;
 
 do $$
 begin
@@ -218,7 +231,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160054'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160055'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true

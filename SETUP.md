@@ -301,7 +301,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160054_partner_identity_links.sql`, run
+After applying all migrations through `202612160055_partner_service_rates.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
@@ -321,6 +321,13 @@ release job also requires `SUPABASE_SERVICE_ROLE_KEY` for the read-only database
 readiness RPC. Restrict this environment to reviewed main-branch workflows;
 the key is privileged and must never be passed to the Android build or logs.
 These checks do not replace authenticated staging, SMS, push, or payout tests.
+
+The customer booking integration reads approved INR prices from the private
+`partner_service_rates` table. An operator must populate each canonical
+`(job_type, service_name)` with a positive integer amount after business approval.
+No default prices are installed. The readiness report checks the complete catalog;
+unpriced services cannot be booked. Update rates only through a trusted operator
+connection. Deploy the matching customer integration before enabling bookings.
 
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.

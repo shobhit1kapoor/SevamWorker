@@ -35,7 +35,7 @@ index 0000000..43a2741
 +          SUPABASE_SERVICE_ROLE_KEY: synthetic-service
 +        run: npm run build
 diff --git a/app/(customer)/page.tsx b/app/(customer)/page.tsx
-index 396578b..87725e1 100644
+index 396578b..1fe5c58 100644
 --- a/app/(customer)/page.tsx
 +++ b/app/(customer)/page.tsx
 @@ -1,6 +1,6 @@
@@ -46,11 +46,13 @@ index 396578b..87725e1 100644
  import { useRouter } from "next/navigation";
  import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
  import { Select } from "@/components/ui/select";
-@@ -12,25 +12,40 @@ import { Suspense } from "react";
+@@ -11,27 +11,56 @@ import { MapErrorBoundary } from "@/components/MapErrorBoundary";
+ import { Suspense } from "react";
  import { createJob } from "@/server/actions/jobs/create-job";
  import { formatPrice } from "@/lib/utils/pricing";
- import { estimatePrice } from "@/lib/utils/pricing";
+-import { estimatePrice } from "@/lib/utils/pricing";
 -import { JOB_TYPE_META } from "@/types/job";
++import { getPartnerQuote } from "@/server/actions/jobs/partner-quote";
  import type { JobType } from "@/lib/generated/prisma/client";
  import type { LatLng } from "@/types/job";
 +import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
@@ -76,7 +78,10 @@ index 396578b..87725e1 100644
    const [location,    setLocation]    = useState<LatLng | null>(null);
    const [error,       setError]       = useState<string | null>(null);
    const [loading,     setLoading]     = useState(false);
- 
++  const [quote, setQuote] = useState<number | null>(null);
++  const [quoteLoading, setQuoteLoading] = useState(false);
++  const [quoteRevision, setQuoteRevision] = useState(0);
++
 +  useEffect(() => {
 +    const params = new URLSearchParams(window.location.search);
 +    const requestedType = params.get("type") as JobType | null;
@@ -86,27 +91,45 @@ index 396578b..87725e1 100644
 +    setType(entry[1]);
 +    if (partnerCatalog[entry[0]]?.includes(requestedService)) setServiceName(requestedService);
 +  }, []);
-+
-   const estimate = type ? estimatePrice(type as JobType) : null;
+ 
+-  const estimate = type ? estimatePrice(type as JobType) : null;
++  useEffect(() => {
++    let current = true;
++    setQuote(null);
++    if (!type || !serviceName) { setQuoteLoading(false); return; }
++    setQuoteLoading(true);
++    getPartnerQuote(type, serviceName).then(value => {
++      if (current) setQuote(value);
++    }).catch(() => { if (current) setQuote(null); }).finally(() => {
++      if (current) setQuoteLoading(false);
++    });
++    return () => { current = false; };
++  }, [type, serviceName, quoteRevision]);
  
    const handleLocationPick = useCallback((latlng: LatLng) => {
-@@ -42,6 +57,7 @@ export default function CustomerHomePage() {
+     setLocation(latlng);
+@@ -42,6 +71,8 @@ export default function CustomerHomePage() {
      setError(null);
  
      if (!type)     return setError("Please select a job type.");
 +    if (!serviceName || !city.trim() || !area.trim()) return setError("Select a service and enter your city and area.");
++    if (quote === null || quoteLoading) return setError("A confirmed price is required to book.");
      if (!address)  return setError("Please enter your address.");
      if (!location) return setError("Please pick your location on the map.");
      if (description.length < 10) return setError("Description must be at least 10 characters.");
-@@ -49,6 +65,7 @@ export default function CustomerHomePage() {
+@@ -49,6 +80,7 @@ export default function CustomerHomePage() {
      setLoading(true);
      const result = await createJob({
        type: type as JobType,
-+      serviceName, city, area,
++      serviceName, city, area, quotedPrice: quote,
        description,
        address,
        lat: location.lat,
-@@ -61,7 +78,7 @@ export default function CustomerHomePage() {
+@@ -58,10 +90,11 @@ export default function CustomerHomePage() {
+ 
+     if (!result.ok) {
+       setError(result.error);
++      setQuoteRevision(value => value + 1);
        return;
      }
  
@@ -115,7 +138,7 @@ index 396578b..87725e1 100644
    }
  
    return (
-@@ -78,8 +95,13 @@ export default function CustomerHomePage() {
+@@ -78,8 +111,13 @@ export default function CustomerHomePage() {
            options={JOB_TYPE_OPTIONS}
            placeholder="Choose a service…"
            value={type}
@@ -130,6 +153,45 @@ index 396578b..87725e1 100644
  
          {/* Description */}
          <Textarea
+@@ -117,23 +155,14 @@ export default function CustomerHomePage() {
+         </div>
+ 
+         {/* Price estimate */}
+-        {estimate && (
++        {serviceName && (
+           <Card>
+             <CardContent className="py-3">
+-              <div className="flex items-center justify-between">
+-                <div>
+-                  <p className="text-sm text-muted">Estimated Price</p>
+-                  <p className="text-xl font-bold text-foreground">
+-                    {formatPrice(estimate.total)}
+-                  </p>
+-                </div>
+-                <div className="text-right text-xs text-muted">
+-                  <p>Base: {formatPrice(estimate.base)}</p>
+-                  {estimate.distanceSurcharge > 0 && (
+-                    <p>Distance: +{formatPrice(estimate.distanceSurcharge)}</p>
+-                  )}
+-                </div>
+-              </div>
++              <p className="text-sm text-muted">Booking price</p>
++              <p className="text-xl font-bold text-foreground">
++                {quoteLoading ? "Loading quote..." : quote === null ? "Price unavailable" : formatPrice(quote)}
++              </p>
++              {!quoteLoading && quote === null && <button type="button" className="text-sm text-blue-700" onClick={() => setQuoteRevision(value => value + 1)}>Retry</button>}
+             </CardContent>
+           </Card>
+         )}
+@@ -144,7 +173,7 @@ export default function CustomerHomePage() {
+           </p>
+         )}
+ 
+-        <Button type="submit" className="w-full" size="lg" isLoading={loading}>
++        <Button type="submit" className="w-full" size="lg" isLoading={loading} disabled={quote === null || quoteLoading}>
+           Book Now
+         </Button>
+       </form>
 diff --git a/app/(customer)/track/[id]/page.tsx b/app/(customer)/track/[id]/page.tsx
 index 82578fd..3332abc 100644
 --- a/app/(customer)/track/[id]/page.tsx
@@ -271,10 +333,10 @@ index 8ca71da..ed5eb69 100644
          <div className="flex flex-1 overflow-hidden">
 diff --git a/lib/server/jobs/partner-booking.ts b/lib/server/jobs/partner-booking.ts
 new file mode 100644
-index 0000000..82a8865
+index 0000000..6c392b9
 --- /dev/null
 +++ b/lib/server/jobs/partner-booking.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,52 @@
 +import { partnerCatalog } from "./partner_catalog";
 +import type { JobType } from "@/lib/generated/prisma/client";
 +
@@ -322,6 +384,10 @@ index 0000000..82a8865
 +  if (!category || !partnerCatalog[category].includes(serviceName) ||
 +    !city.trim() || !area.trim() || city.trim().length > 120 || area.trim().length > 200) return null;
 +  return { serviceName, city: city.trim(), area: area.trim() };
++}
++
++export function confirmedPartnerPrice(quoted: number, current: number | null): boolean {
++  return current !== null && Number.isSafeInteger(current) && current > 0 && quoted === current;
 +}
 diff --git a/lib/server/jobs/partner_catalog.ts b/lib/server/jobs/partner_catalog.ts
 new file mode 100644
@@ -425,10 +491,10 @@ index 8166c08..afa5eb4 100644
  
 diff --git a/scripts/test-partner-booking.cjs b/scripts/test-partner-booking.cjs
 new file mode 100644
-index 0000000..90fb2fc
+index 0000000..934aa8f
 --- /dev/null
 +++ b/scripts/test-partner-booking.cjs
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,52 @@
 +const test = require("node:test");
 +const assert = require("node:assert/strict");
 +const fs = require("node:fs");
@@ -442,8 +508,15 @@ index 0000000..90fb2fc
 +  });
 +  module._compile(compiled.outputText, filename);
 +};
-+const { partnerBookingMetadata, partnerJobTypes, matchPartnerService } = require("../lib/server/jobs/partner-booking.ts");
++const { partnerBookingMetadata, partnerJobTypes, matchPartnerService, confirmedPartnerPrice } = require("../lib/server/jobs/partner-booking.ts");
 +const { partnerCatalog } = require("../lib/server/jobs/partner_catalog.ts");
++
++test("requires a current positive server price and explicit confirmation", () => {
++  assert.equal(confirmedPartnerPrice(500, 500), true);
++  for (const current of [null, 0, -1, 501, NaN, Infinity, 500.5]) {
++    assert.equal(confirmedPartnerPrice(500, current), false);
++  }
++});
 +
 +test("customer catalog labels resolve to canonical partner services", () => {
 +  assert.deepEqual(matchPartnerService("Plumbing", "Leak Repair"), { type: "PLUMBING", service: "Leak repair" });
@@ -475,13 +548,14 @@ index 0000000..90fb2fc
 +  ]) assert.equal(partnerBookingMetadata(...args), null);
 +});
 diff --git a/server/actions/jobs/create-job.ts b/server/actions/jobs/create-job.ts
-index 52cf4fd..0408de2 100644
+index 52cf4fd..d294c3e 100644
 --- a/server/actions/jobs/create-job.ts
 +++ b/server/actions/jobs/create-job.ts
-@@ -4,13 +4,12 @@ import { z } from "zod";
+@@ -3,14 +3,12 @@
+ import { z } from "zod";
  import { prisma } from "@/lib/db/prisma";
  import { getSession } from "@/lib/auth/session";
- import { estimatePrice } from "@/lib/utils/pricing";
+-import { estimatePrice } from "@/lib/utils/pricing";
 -import { findNearbyWorkers } from "./find-nearby-workers";
 -import { sendPushToMany } from "@/lib/utils/notifications";
  import { checkRateLimit, customerJobLimiter } from "@/lib/utils/rate-limit";
@@ -489,17 +563,18 @@ index 52cf4fd..0408de2 100644
  import { captureError } from "@/lib/utils/monitoring";
  import { JobTypeSchema, LatitudeSchema, LongitudeSchema } from "@/lib/validation/schemas";
  import type { ActionResult } from "@/types/auth";
-+import { partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
++import { confirmedPartnerPrice, partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
  
  // ─── Validation schema ────────────────────────────────────────────────────────
  
-@@ -20,6 +19,9 @@ const JobSchema = z.object({
+@@ -20,6 +18,10 @@ const JobSchema = z.object({
    address:     z.string().min(5, "Address is required"),
    lat:         LatitudeSchema,
    lng:         LongitudeSchema,
 +  serviceName: z.string().max(100),
 +  city: z.string().max(120),
 +  area: z.string().max(200),
++  quotedPrice: z.number().int().positive(),
  });
  
  export type CreateJobInput = z.infer<typeof JobSchema>;
@@ -512,15 +587,24 @@ index 52cf4fd..0408de2 100644
  
    // ── P0-B1: Redis rate limit after validation (no DB side effects yet) ──
    const rl = await checkRateLimit(customerJobLimiter, session.userId);
-@@ -66,6 +70,7 @@ export async function createJob(
+@@ -64,15 +68,19 @@ export async function createJob(
+     return { ok: false, error: sanitizedParse.error.issues[0].message, code: "SERVER_ERROR" };
+   }
  
-   // Estimate price (no worker location yet — use base price)
-   const { total: estimatedPrice } = estimatePrice(type);
-+  if (estimatedPrice <= 0) return { ok: false, error: "Pricing is not configured for this service.", code: "SERVER_ERROR" };
- 
+-  // Estimate price (no worker location yet — use base price)
+-  const { total: estimatedPrice } = estimatePrice(type);
+-
    try {
-     // Create job
-@@ -73,6 +78,7 @@ export async function createJob(
+-    // Create job
+-    const job = await prisma.job.create({
++    // Hold the rate row until the booking is committed so edits cannot race confirmation.
++    const result = await prisma.$transaction(async tx => {
++      const rates = await tx.$queryRaw<Array<{ amount_inr: number }>>`
++        select amount_inr from public.partner_service_rates
++        where job_type = ${type} and service_name = ${metadata.serviceName} for share`;
++      const estimatedPrice = rates[0]?.amount_inr ?? null;
++      if (estimatedPrice === null || !confirmedPartnerPrice(parsed.data.quotedPrice, estimatedPrice)) return null;
++      const job = await tx.job.create({
        data: {
          customerId:     session.userId,
          type,
@@ -528,9 +612,14 @@ index 52cf4fd..0408de2 100644
          description,
          address,
          lat,
-@@ -82,36 +88,7 @@ export async function createJob(
+@@ -80,40 +88,14 @@ export async function createJob(
+         estimatedPrice,
+         status: "PENDING",
        },
++      });
++      return { jobId: job.id, estimatedPrice };
      });
++    if (!result) return { ok: false, error: "The price changed or is unavailable. Refresh your quote before booking.", code: "SERVER_ERROR" };
  
 -    // Notify nearby workers — non-critical, errors are captured but don't fail the action
 -    try {
@@ -564,8 +653,11 @@ index 52cf4fd..0408de2 100644
 -    }
 +    // The database outbox dispatches eligible partner notifications.
  
-     return { ok: true, data: { jobId: job.id, estimatedPrice } };
+-    return { ok: true, data: { jobId: job.id, estimatedPrice } };
++    return { ok: true, data: result };
    } catch (err) {
+     captureError(err, { action: "createJob", userId: session.userId });
+     return { ok: false, error: "Failed to create job. Please try again.", code: "SERVER_ERROR" };
 diff --git a/server/actions/jobs/customer-jobs.ts b/server/actions/jobs/customer-jobs.ts
 index 3638623..3c63787 100644
 --- a/server/actions/jobs/customer-jobs.ts
@@ -586,6 +678,32 @@ index 3638623..3c63787 100644
      id:             job.id,
      type:           job.type,
      status:         job.status,
+diff --git a/server/actions/jobs/partner-quote.ts b/server/actions/jobs/partner-quote.ts
+new file mode 100644
+index 0000000..c4c6837
+--- /dev/null
++++ b/server/actions/jobs/partner-quote.ts
+@@ -0,0 +1,20 @@
++"use server";
++
++import { prisma } from "@/lib/db/prisma";
++import { getSession } from "@/lib/auth/session";
++import { partnerBookingMetadata, partnerJobTypes } from "@/lib/server/jobs/partner-booking";
++import type { JobType } from "@/lib/generated/prisma/client";
++
++export async function getPartnerQuote(type: JobType, service: string): Promise<number | null> {
++  const session = await getSession();
++  if (!session || session.userType !== "CUSTOMER" || !Object.values(partnerJobTypes).includes(type as never) ||
++    !partnerBookingMetadata(type, service, "validation", "validation")) return null;
++  try {
++    const rows = await prisma.$queryRaw<Array<{ amount: number | null }>>`
++      select public.partner_service_quote(${type}, ${service}) as amount`;
++    const amount = rows[0]?.amount;
++    return Number.isSafeInteger(amount) && Number(amount) > 0 ? Number(amount) : null;
++  } catch {
++    return null;
++  }
++}
 diff --git a/server/actions/jobs/request-job-otp.ts b/server/actions/jobs/request-job-otp.ts
 new file mode 100644
 index 0000000..3a46edd

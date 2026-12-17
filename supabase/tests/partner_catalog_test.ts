@@ -17,3 +17,20 @@ Deno.test("server catalog matches the Android category and service labels", asyn
     throw new Error("Invalid service accepted");
   }
 });
+
+Deno.test("operator rate readiness covers every canonical partner skill", async () => {
+  const sql = await Deno.readTextFile(new URL(
+    "../migrations/202612160055_partner_service_rates.sql", import.meta.url,
+  ));
+  const types: Record<string, string> = {
+    Electrician: "ELECTRICAL", Plumber: "PLUMBING", "House Help": "CLEANING", "House Cooking": "COOKING",
+    "Haircut/Grooming": "GROOMING", Labour: "LABOUR", Carpentry: "CARPENTRY", Miscellaneous: "OTHER",
+    "Appliance Repair": "APPLIANCE_REPAIR", "Pest Control": "PEST_CONTROL",
+  };
+  for (const [category, skills] of Object.entries(partnerCatalog)) {
+    const row = sql.match(new RegExp(`\\('${types[category]}', array\\[([^\\]]+)\\]\\)`));
+    if (!row) throw new Error(`Missing rate category: ${category}`);
+    const names = [...row[1].matchAll(/'((?:[^']|'')*)'/g)].map(match => match[1].replaceAll("''", "'"));
+    if (JSON.stringify(names) !== JSON.stringify(skills)) throw new Error(`Rate catalog differs: ${category}`);
+  }
+});
