@@ -2218,17 +2218,34 @@ private fun ActiveJobCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var locating by remember(job.id) { mutableStateOf(false) }
     var locationError by remember(job.id) { mutableStateOf<String?>(null) }
+    val locationRequest = remember(job.id) { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    DisposableEffect(lifecycle, job.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) locationRequest.value?.cancel()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            locationRequest.value?.cancel()
+        }
+    }
     fun shareLocation() {
-        if (locating) return
+        if (locating || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         locating = true
         locationError = null
-        scope.launch {
-            val location = com.sevam.customer.location.currentLocation(context)
-            locating = false
-            if (location == null) locationError = "Location unavailable. Check device location settings."
-            else onShareLocation(location.latitude, location.longitude)
+        locationRequest.value = scope.launch {
+            try {
+                val location = com.sevam.customer.location.currentLocation(context)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    if (location == null) locationError = "Location unavailable. Check device location settings."
+                    else onShareLocation(location.latitude, location.longitude)
+                }
+            } finally {
+                locating = false
+            }
         }
     }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
