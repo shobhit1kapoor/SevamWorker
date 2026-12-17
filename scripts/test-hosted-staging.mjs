@@ -1,7 +1,19 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { readFile } from 'node:fs/promises';
 
 const stagingRef = 'kzpawzcqtxynalhsncvw';
+
+export async function testStagingLifecycle(env = process.env, fetcher = fetch) {
+  if (env.STAGING_PROJECT_REF !== stagingRef || env.CONFIRM_STAGING_REF !== stagingRef ||
+      !env.SUPABASE_ACCESS_TOKEN) throw new Error('Exact staging confirmation and access token required.');
+  const sql = await readFile(new URL('../supabase/tests/hosted_job_lifecycle.sql', import.meta.url), 'utf8');
+  const response = await fetcher(`https://api.supabase.com/v1/projects/${stagingRef}/database/query`, {
+    method: 'POST', headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: sql }), redirect: 'error', signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error(`Staging lifecycle test failed (${response.status}); inspect staging SQL logs.`);
+}
 
 export async function testStaging(env = process.env, fetcher = fetch) {
   if (env.STAGING_PROJECT_REF !== stagingRef || env.CONFIRM_STAGING_REF !== stagingRef ||
@@ -154,6 +166,8 @@ delete from public.users where id in (${list});`;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     for (const check of await testStaging()) console.log(`PASS ${check.name}`);
+    await testStagingLifecycle();
+    console.log('PASS Staging job lifecycle (rolled back)');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

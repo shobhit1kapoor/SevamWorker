@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { testStaging } from './test-hosted-staging.mjs';
+import { testStaging, testStagingLifecycle } from './test-hosted-staging.mjs';
+
+test('lifecycle test requires exact staging confirmation and submits rollback-only fixture', async () => {
+  let calls = 0;
+  const fetcher = async (url, options) => {
+    calls++;
+    assert.match(url, /\/kzpawzcqtxynalhsncvw\/database\/query$/);
+    assert.match(JSON.parse(options.body).query, /rollback synthetic fixture/);
+    return new Response('[]');
+  };
+  const env = { STAGING_PROJECT_REF: 'kzpawzcqtxynalhsncvw', CONFIRM_STAGING_REF: 'wrong', SUPABASE_ACCESS_TOKEN: 'test' };
+  await assert.rejects(testStagingLifecycle(env, fetcher));
+  assert.equal(calls, 0);
+  await testStagingLifecycle({ ...env, CONFIRM_STAGING_REF: env.STAGING_PROJECT_REF }, fetcher);
+  assert.equal(calls, 1);
+});
 
 test('synthetic smoke refuses any unconfirmed or production target', async () => {
   let calls = 0;
