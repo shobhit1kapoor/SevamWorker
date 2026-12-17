@@ -17,6 +17,7 @@ test('reports provider failures without exposing credentials', async () => {
     async (url, options) => { calls.push({ url, options }); return Response.json({ failed: 1 }); });
   assert.equal(calls.length, 4);
   assert.equal(calls[1].options.headers.Authorization, `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`);
+  assert.equal(calls[1].options.headers.apikey, env.SUPABASE_SERVICE_ROLE_KEY);
   assert.ok(results.every(result => !result.ok));
   assert.ok(!JSON.stringify(results).includes('server'));
 });

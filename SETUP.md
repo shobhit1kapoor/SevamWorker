@@ -181,7 +181,7 @@ supabase functions deploy partner-device-token
 supabase functions deploy partner-inbox
 supabase functions deploy partner-push --no-verify-jwt
 supabase functions deploy partner-push-drain --no-verify-jwt
-supabase functions deploy partner-kyc-cleanup
+    supabase functions deploy partner-kyc-cleanup --no-verify-jwt
 supabase functions deploy partner-cashfree-webhook --no-verify-jwt
 supabase functions deploy partner-cashfree-reconcile --no-verify-jwt
 ```

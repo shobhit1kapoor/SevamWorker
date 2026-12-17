@@ -7,7 +7,7 @@ export function maintenanceConfig(env) {
   }
   const tasks = [
     ['partner-push-drain', 'x-sevam-webhook-secret', env.PARTNER_PUSH_WEBHOOK_SECRET],
-    ['partner-kyc-cleanup', 'Authorization', env.SUPABASE_SERVICE_ROLE_KEY && `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`],
+    ['partner-kyc-cleanup', 'apikey', env.SUPABASE_SERVICE_ROLE_KEY],
   ];
   if (env.PARTNER_RECONCILE_ENABLED === 'true') {
     tasks.push(['partner-cashfree-reconcile', 'x-reconcile-secret', env.CASHFREE_RECONCILE_SECRET]);
@@ -32,7 +32,9 @@ export async function runMaintenance(env, fetcher = fetch) {
       // Drain a bounded number of push batches without letting one run monopolize the scheduler.
       for (let batch = 0; batch < (name === 'partner-push-drain' ? 20 : 1); batch++) {
         const response = await fetcher(`https://${ref}.supabase.co/functions/v1/${name}`, {
-          method: 'POST', headers: { [header]: secret }, redirect: 'error', signal: AbortSignal.timeout(90000),
+          method: 'POST', headers: { [header]: secret,
+            ...(name === 'partner-kyc-cleanup' && !secret.startsWith('sb_secret_') ? { Authorization: `Bearer ${secret}` } : {}) },
+          redirect: 'error', signal: AbortSignal.timeout(90000),
         });
         const data = response.ok ? await response.json() : null;
         status = response.status;
