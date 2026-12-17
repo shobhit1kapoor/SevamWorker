@@ -363,6 +363,31 @@ class PartnerInteractionStateTest {
     }
 
     @Test
+    fun requestPollingRefreshesAllLoadedPages() = runTest {
+        val first = datedJob("first", "2026-12-16T10:00:00Z").copy(status = JobStatus.REQUESTED)
+        val second = datedJob("second", "2026-12-16T09:00:00Z").copy(status = JobStatus.REQUESTED)
+        val replacement = datedJob("replacement", "2026-12-16T08:00:00Z").copy(status = JobStatus.REQUESTED)
+        var refreshed = false
+        val repository = object : PartnerRepository by MockPartnerRepository() {
+            override fun initialState() = SevamPartnerUiState(
+                isLoggedIn = true, isOnline = true, approvalStatus = ApprovalStatus.APPROVED,
+                onboardingStep = OnboardingStep.APPROVED, jobRequests = listOf(first), nextRequestOffset = 50,
+            )
+            override suspend fun fetchRequestPage(current: SevamPartnerUiState, offset: Int): Pair<List<PartnerJob>, Int?> =
+                if (offset == 0) listOf(first) to 50 else listOf(if (refreshed) replacement else second) to null
+        }
+        val viewModel = createViewModel(repository = repository)
+        viewModel.loadMoreRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests).containsExactly(first, second)
+        refreshed = true
+        viewModel.refreshAvailableRequests()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.jobRequests).containsExactly(first, replacement)
+        assertThat(viewModel.uiState.value.nextRequestOffset).isNull()
+    }
+
+    @Test
     fun requestPollingUpdatesOnlineWorkersWithoutOverwritingNewerState() = runTest {
         val delegate = MockPartnerRepository()
         val request = datedJob("new", "2026-12-16T10:00:00Z").copy(status = JobStatus.REQUESTED)

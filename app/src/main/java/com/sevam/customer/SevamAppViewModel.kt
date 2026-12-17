@@ -245,7 +245,7 @@ data class SevamPartnerUiState(
     val nextActiveOffset: Int? = null,
     val activeJobsLoading: Boolean = false,
     val nextRequestOffset: Int? = null,
-    val requestPageExtended: Boolean = false,
+    val requestPagesLoaded: Int = 1,
     val requestsLoading: Boolean = false,
     val historyLoading: Boolean = false,
     val earnings: EarningsSummary = EarningsSummary(),
@@ -1564,7 +1564,7 @@ class SevamAppViewModel @Inject constructor(
                 else state.copy(
                     jobRequests = (state.jobRequests + page.first).distinctBy { it.id },
                     nextRequestOffset = page.second,
-                    requestPageExtended = true,
+                    requestPagesLoaded = state.requestPagesLoaded + 1,
                     requestsLoading = false,
                     authErrorMessage = null,
                 )
@@ -1576,13 +1576,21 @@ class SevamAppViewModel @Inject constructor(
         val current = _uiState.value
         if (!current.isLoggedIn || current.isDebugSession || !current.isOnline ||
             current.jobActionInProgress || current.requestsLoading || current.isRefreshingPartnerData ||
-            requestPollJob?.isActive == true ||
-            current.requestPageExtended
+            requestPollJob?.isActive == true
         ) return
         val generation = sessionGeneration
         requestPollJob = viewModelScope.launch {
             val page = try {
-                repository.fetchRequestPage(current, 0)
+                var offset: Int? = 0
+                var pagesLoaded = 0
+                val requests = mutableListOf<PartnerJob>()
+                while (offset != null && pagesLoaded < current.requestPagesLoaded) {
+                    val result = repository.fetchRequestPage(current, offset) ?: return@launch
+                    requests.addAll(result.first)
+                    offset = result.second
+                    pagesLoaded++
+                }
+                Triple(requests.distinctBy { it.id }, offset, pagesLoaded)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1606,6 +1614,7 @@ class SevamAppViewModel @Inject constructor(
                     jobRequests = listOfNotNull(pinned) + page.first.filterNot { it.id == pinned?.id },
                     notificationRequestId = pinned?.id,
                     nextRequestOffset = page.second,
+                    requestPagesLoaded = page.third,
                 )
             }
         }
