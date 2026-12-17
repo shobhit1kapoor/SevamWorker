@@ -137,6 +137,7 @@ $$;
 \ir ../migrations/202612160062_retire_deleted_push_sources.sql
 \ir ../migrations/202612160063_reconcile_attached_kyc_queue.sql
 \ir ../migrations/202612160064_partner_job_location.sql
+\ir ../migrations/202612160065_location_retention.sql
 
 do $$
 begin
@@ -264,7 +265,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160064'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160065'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true

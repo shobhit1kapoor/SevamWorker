@@ -50,6 +50,12 @@ begin
     perform public.partner_share_job_location(worker,job,91,73.8);
     raise exception 'Invalid coordinates accepted';
   exception when others then if sqlerrm <> 'Invalid coordinates' then raise; end if; end;
+  update public.booking_assignments set "sharedLocationMs" = 1 where "jobId" = job;
+  perform public.partner_expire_job_locations();
+  if exists (select 1 from public.booking_assignments where "jobId" = job and "sharedLat" is not null) then
+    raise exception 'Expired location retained';
+  end if;
+  if not public.partner_share_job_location(worker,job,18.5,73.8) then raise exception 'Location not reshared'; end if;
   perform public.partner_nonaccept_job_action(worker,job,'ARRIVED','');
   result := public.partner_nonaccept_job_action(worker,job,'START','000000');
   if result->>'error' is null then raise exception 'Missing start OTP was accepted'; end if;
@@ -61,6 +67,9 @@ begin
   result := public.partner_nonaccept_job_action(worker,job,'COMPLETE','000000');
   if result->>'error' is null then raise exception 'Invalid completion OTP was accepted'; end if;
   perform public.partner_nonaccept_job_action(worker,job,'COMPLETE','654321');
+  if exists (select 1 from public.booking_assignments where "jobId" = job and "sharedLat" is not null) then
+    raise exception 'Completed location retained';
+  end if;
   if not exists (select 1 from public.partner_job_earnings where "jobId" = job and "workerAmount" = 800) then
     raise exception 'Incorrect earnings';
   end if;
