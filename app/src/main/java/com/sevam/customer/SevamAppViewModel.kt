@@ -245,6 +245,7 @@ data class SevamPartnerUiState(
     val nextActiveOffset: Int? = null,
     val activeJobsLoading: Boolean = false,
     val nextRequestOffset: Int? = null,
+    val requestPageExtended: Boolean = false,
     val requestsLoading: Boolean = false,
     val historyLoading: Boolean = false,
     val earnings: EarningsSummary = EarningsSummary(),
@@ -1563,6 +1564,7 @@ class SevamAppViewModel @Inject constructor(
                 else state.copy(
                     jobRequests = (state.jobRequests + page.first).distinctBy { it.id },
                     nextRequestOffset = page.second,
+                    requestPageExtended = true,
                     requestsLoading = false,
                     authErrorMessage = null,
                 )
@@ -1575,8 +1577,7 @@ class SevamAppViewModel @Inject constructor(
         if (!current.isLoggedIn || current.isDebugSession || !current.isOnline ||
             current.jobActionInProgress || current.requestsLoading || current.isRefreshingPartnerData ||
             requestPollJob?.isActive == true ||
-            current.jobRequests.count { it.id != current.notificationRequestId } > 50 ||
-            (current.nextRequestOffset ?: 0) > 50
+            current.requestPageExtended
         ) return
         val generation = sessionGeneration
         requestPollJob = viewModelScope.launch {

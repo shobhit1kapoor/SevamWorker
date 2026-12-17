@@ -266,6 +266,17 @@ Deno.test("local gateway: worker onboarding, access gates and support", async ()
   assert(job.status === 201, `Job fixture failed: ${JSON.stringify(job.data)}`);
   const available = await call("/functions/v1/partner-jobs", anon, token);
   assert(available.data?.requests?.some((item: { id: string }) => item.id === "gateway-job"), "Eligible job missing");
+  const unrelated = Array.from({ length: 60 }, (_, index) => ({
+    id: `gateway-unrelated-${index}`, customerId, status: "PENDING", type: "ELECTRICAL",
+    serviceName: "Switchboard repair", city: "Gurugram", area: "Sector 45",
+    estimatedPrice: 500, createdAt: new Date(Date.now() + 86400000).toISOString(),
+  }));
+  const unrelatedInsert = await call("/rest/v1/jobs", service, service, "POST", unrelated);
+  assert(unrelatedInsert.status === 201, "Unrelated job fixtures failed");
+  const sparse = await call("/functions/v1/partner-jobs", anon, token);
+  assert(sparse.status === 200 && sparse.data?.requests?.some((item: { id: string }) => item.id === "gateway-job") &&
+    !sparse.data.requests.some((item: { id: string }) => item.id.startsWith("gateway-unrelated-")),
+    "Eligible request behind unrelated jobs was not returned");
   const targeted = await call("/functions/v1/partner-jobs?jobId=gateway-job", anon, token);
   assert(targeted.status === 200 && targeted.data?.requests?.length === 1 &&
     targeted.data.requests[0].id === "gateway-job", "Targeted request missing");

@@ -123,6 +123,7 @@ jobs:
           deno-version: v2.9.9
       - run: deno lint supabase/functions
       - run: deno test supabase/functions/_shared/provider_readiness_test.ts
+      - run: deno test supabase/functions/_shared/eligible_request_page_test.ts
       - name: Check function entry points
         run: |
           for entry in supabase/functions/*/index.ts; do

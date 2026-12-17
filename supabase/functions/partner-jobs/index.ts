@@ -1,5 +1,6 @@
 import { partnerAccessError, earningRates, error, handleOptions, jobAddressId, jobDto, json, partnerContext, workerAssignment } from "../_shared/partner.ts";
 import { isWorkerEligibleForJob } from "../_shared/partner_push.ts";
+import { eligibleRequestPage } from "../_shared/eligible_request_page.ts";
 
 Deno.serve(async (request) => {
   const options = handleOptions(request);
@@ -24,18 +25,28 @@ Deno.serve(async (request) => {
     const approved = worker.isApproved === true && worker.approvalStatus === "APPROVED";
     const online = worker.isOnline === true && Date.parse(String(worker.onlineUntil ?? "")) > Date.now();
 
-    let requestBuilder = db
-      .from("jobs")
-      .select("*")
-      .is("workerId", null)
-      .eq("status", "PENDING")
-      .order("createdAt", { ascending: false })
-      .order("id", { ascending: false })
-      .range(requestOffset, requestOffset + 50);
-    // The shared JobType enum may contain only a subset of partner catalog types.
-    // Passing unknown enum literals to PostgREST fails the whole query.
-    if (requestedJobId !== null) requestBuilder = requestBuilder.eq("id", requestedJobId);
-    const requestQuery = await requestBuilder;
+    const requestPage = approved && online ? await eligibleRequestPage(
+      requestedJobId === null ? requestOffset : 0,
+      async (offset, size) => {
+        let query = db.from("jobs").select("*").is("workerId", null).eq("status", "PENDING")
+          .order("createdAt", { ascending: false }).order("id", { ascending: false })
+          .range(offset, offset + size - 1);
+        if (requestedJobId !== null) query = query.eq("id", requestedJobId);
+        const result = await query;
+        if (result.error) throw result.error;
+        return result.data ?? [];
+      },
+      async (page) => {
+        if (!page.length) return [];
+        const rejected = await db.from("worker_job_rejections").select("jobId")
+          .eq("workerId", worker.id).in("jobId", page.map(job => job.id));
+        if (rejected.error) throw rejected.error;
+        const rejectedIds = new Set((rejected.data ?? []).map(item => item.jobId));
+        return page.filter(job => !rejectedIds.has(job.id) && isWorkerEligibleForJob({
+          ...worker, jobCity: job.city, jobArea: job.area,
+        }, job.type, job.serviceName));
+      },
+    ) : { rows: [], nextOffset: null };
 
     const assignedQuery = await db
       .from("jobs")
@@ -53,7 +64,6 @@ Deno.serve(async (request) => {
       .order("id", { ascending: false })
       .range(completedOffset, completedOffset + 50);
 
-    if (requestQuery.error) throw requestQuery.error;
     if (assignedQuery.error) throw assignedQuery.error;
     if (completedQuery.error) throw completedQuery.error;
 
@@ -75,21 +85,7 @@ Deno.serve(async (request) => {
     if (transfers.error) throw transfers.error;
     const reversed = new Set((transfers.data ?? []).map(row => row.jobId));
 
-    const requestRows = requestQuery.data ?? [];
-    const pageIds = requestRows.slice(0, 50).map((job) => job.id);
-    const rejections = approved && online && pageIds.length
-      ? await db.from("worker_job_rejections").select("jobId").eq("workerId", worker.id).in("jobId", pageIds)
-      : { data: [], error: null };
-    if (rejections.error) throw rejections.error;
-    const rejectedIds = new Set((rejections.data ?? []).map((item) => item.jobId));
-    const requests = approved && online ? requestRows.slice(0, 50)
-      .filter((job) => !rejectedIds.has(job.id))
-      .filter((job) => isWorkerEligibleForJob({
-        ...worker,
-        jobCity: job.city,
-        jobArea: job.area,
-      }, job.type, job.serviceName))
-      .map((job) => jobDto(job, null, null, false, rates(job.id, false))) : [];
+    const requests = requestPage.rows.map(job => jobDto(job, null, null, false, rates(job.id, false)));
 
     const active: unknown[] = [];
     const completed: unknown[] = [];
@@ -110,7 +106,7 @@ Deno.serve(async (request) => {
     }
     return json({ requests, active, upcoming: [], completed,
       nextActiveOffset: assignedRows.length > 50 ? activeOffset + 50 : null,
-      nextRequestOffset: approved && online && requestRows.length > 50 ? requestOffset + 50 : null,
+      nextRequestOffset: requestedJobId === null ? requestPage.nextOffset : null,
       nextCompletedOffset: completedRows.length > 50 ? completedOffset + 50 : null });
   } catch (cause) {
     const accessError = partnerAccessError(cause);

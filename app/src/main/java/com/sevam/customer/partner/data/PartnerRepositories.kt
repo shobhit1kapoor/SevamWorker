@@ -1325,6 +1325,7 @@ class PartnerJobsResponse(private val json: JSONObject) {
             nextCompletedOffset = completedPage().second,
             nextActiveOffset = activePage().second,
             nextRequestOffset = requestPage().second,
+            requestPageExtended = false,
         )
     }
 }
