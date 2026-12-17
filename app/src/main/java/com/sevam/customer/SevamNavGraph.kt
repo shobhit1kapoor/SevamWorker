@@ -1234,7 +1234,7 @@ private fun PartnerHomeScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         }
         if (state.jobRefreshRequired) item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                ErrorText("Job update saved. Refresh to get the latest job status.")
+                ErrorText("Refresh jobs to confirm the latest status before taking another action.")
                 TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) { Text("Refresh jobs") }
             }
         }
@@ -1355,6 +1355,14 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
         }
         state.authErrorMessage?.takeIf { selectedTab != "Active" || state.activeJobErrorId == null }?.let { message ->
             item { ErrorText(message) }
+        }
+        if (state.jobRefreshRequired) item {
+            Column(Modifier.fillMaxWidth()) {
+                ErrorText("Refresh jobs to confirm the latest status before taking another action.")
+                TextButton(onClick = viewModel::refreshPartnerData, enabled = !state.isRefreshingPartnerData) {
+                    Text("Refresh jobs")
+                }
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
