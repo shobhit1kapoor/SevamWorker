@@ -331,6 +331,10 @@ the old public broadcast publisher and subscriber together. Migration
 reassignment and expires abandoned coordinates after 24 hours through the
 scheduled `partner-kyc-cleanup` function. Verify the scheduler is running and
 review this retention period with the privacy owner before launch.
+Dedicated staging also has the hourly `partner-location-retention` pg_cron job
+installed using `scripts/schedule-staging-location-retention.mjs`. Verify its
+execution in `cron.job_run_details`. Do not run a second retention scheduler in
+production without reviewing the maintenance configuration.
 
 After applying all migrations through `202612160064_partner_job_location.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
