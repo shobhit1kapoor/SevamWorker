@@ -13,6 +13,10 @@ Production was not changed.
 - Authenticated partner endpoints rejected anonymous requests. The Cashfree
   webhook returned 503 because it is not configured, so its rejection gate did
   not pass.
+- A staging-only bank encryption key is configured with a protected local
+  backup. Synthetic UPI and bank onboarding, restricted bank reveal and
+  verification, support isolation, and rollback-only job lifecycle passed.
+  This does not verify bank ownership or transfer delivery.
 
 ## Launch blockers
 
@@ -22,8 +26,9 @@ Production was not changed.
 2. Provision a named super admin after sign-in. Obtain finance approval for
    service rates and the worker/platform split, then configure both in the
    admin interface. The staging readiness report currently fails all three.
-3. Configure the customer SMS bridge, Firebase push delivery and bank encryption
-   secrets. Verify real SMS and push delivery on staging devices.
+3. Configure the customer SMS bridge and Firebase push delivery. Verify real
+   SMS and push delivery on staging devices. Configure a separate production
+   bank encryption key with a managed backup before collecting bank details.
 4. Activate Cashfree, verify beneficiaries and test sandbox transfers and
    reconciliation. Production disbursement requires separate finance approval
    and explicit production configuration.

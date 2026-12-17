@@ -42,4 +42,7 @@ test('synthetic identity is cleaned up when login fails', async () => {
   }));
   assert.ok(calls.some(c => c.url.endsWith(`/admin/users/${id}`) && c.options.method === 'DELETE'));
   assert.ok(calls.some(c => c.url.includes('/database/query') && JSON.parse(c.options.body).query.includes(id)));
+  const cleanup = calls.find(c => c.url.includes('/database/query'));
+  assert.match(JSON.parse(cleanup.options.body).query, /delete from public\.partner_payout_verifications/);
+  assert.match(JSON.parse(cleanup.options.body).query, /delete from public\.partner_bank_access_audit/);
 });

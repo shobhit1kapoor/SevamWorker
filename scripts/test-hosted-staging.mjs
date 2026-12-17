@@ -77,12 +77,16 @@ export async function testStaging(env = process.env, fetcher = fetch) {
           'X-Kyc-Notice-Version': '2026-12-v1', 'X-Kyc-Document-Type': type, 'X-Kyc-Id-Type': 'Aadhaar' } });
       assert(upload.ok && upload.data?.uploaded, `Synthetic KYC ${type} upload`);
     }
+    const upi = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'PUT',
+      body: { payout: { upiId: 'synthetic@test' } } });
+    assert(upi.ok && upi.data?.payout?.type === 'UPI', 'Synthetic UPI saved');
     const submitted = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'PUT', body: {
       name: 'Synthetic Staging Worker', profile: { city: 'Mumbai', area: 'Test Area', category: 'Plumber' },
       skills: ['Tap repair'], kyc: { idType: 'Aadhaar', status: 'SUBMITTED' },
       workSetup: { experienceYears: 2, serviceArea: 'Test Area', availability: 'Daytime',
         preferredWorkTypes: ['Instant jobs'], selectedSkills: ['Tap repair'] },
-      payout: { upiId: 'synthetic@test' }, approvalStatus: 'UNDER_REVIEW', onboardingStep: 'ADMIN_REVIEW',
+      payout: { bank: { accountNumber: '123456789012', ifsc: 'TEST0000001', bankName: 'Synthetic Bank', holder: 'Synthetic Worker' } },
+      approvalStatus: 'UNDER_REVIEW', onboardingStep: 'ADMIN_REVIEW',
     } });
     assert(submitted.ok && submitted.data?.partner?.approvalStatus === 'UNDER_REVIEW', 'Submit synthetic onboarding for review');
     const locked = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'PUT', body: { name: 'Changed' } });
@@ -110,6 +114,18 @@ export async function testStaging(env = process.env, fetcher = fetch) {
     assert(adminRates.ok && Array.isArray(adminRates.data?.rates) && adminRates.data.rates.length > 0, 'Super admin can read rate catalog');
     const adminCommission = await request('/functions/v1/partner-admin-review?action=commission', { key: anon, token: sessions[1] });
     assert(adminCommission.ok && Object.hasOwn(adminCommission.data, 'basisPoints'), 'Super admin can read commission');
+    const account = await request(`/rest/v1/worker_payout_accounts?workerId=eq.${profiles[0]}&select=bankReference,bankCiphertext`);
+    assert(account.ok && account.data?.[0]?.bankReference && account.data[0].bankCiphertext &&
+      !account.data[0].bankCiphertext.includes('123456789012'), 'Bank account stored encrypted');
+    const bankBody = { workerId: profiles[0], reference: account.data[0].bankReference, confirm: true };
+    const workerBank = await request('/functions/v1/partner-admin-review?action=bank-details', { ...workerHeaders, method: 'POST', body: bankBody });
+    assert(workerBank.status === 403, 'Worker cannot reveal bank details');
+    const adminBank = await request('/functions/v1/partner-admin-review?action=bank-details', {
+      key: anon, token: sessions[1], method: 'POST', body: bankBody });
+    assert(adminBank.ok && adminBank.data?.accountNumber === '123456789012', 'Super admin can reveal synthetic bank details');
+    const verifiedBank = await request('/functions/v1/partner-admin-review?action=verify-bank', {
+      key: anon, token: sessions[1], method: 'POST', body: bankBody });
+    assert(verifiedBank.ok, 'Super admin can verify synthetic bank destination');
     const online = await request('/functions/v1/partner-profile', { ...workerHeaders, method: 'POST', body: { isOnline: true } });
     assert(online.ok && online.data?.isOnline === true, 'Approved worker can go online');
     const missingJob = await request('/functions/v1/partner-job-action', { ...workerHeaders, method: 'POST',
@@ -146,7 +162,9 @@ export async function testStaging(env = process.env, fetcher = fetch) {
         }
       }
       const list = ids.map(id => `'${id}'`).join(',');
-      const query = `delete from public.partner_admin_reviews where "reviewedBy" in (${list}) or "workerId" in (select id from public.worker_profiles where "userId" in (${list}));
+      const query = `delete from public.partner_payout_verifications where "verifiedBy" in (${list}) or "workerId" in (select id from public.worker_profiles where "userId" in (${list}));
+delete from public.partner_bank_access_audit where "accessedBy" in (${list}) or "workerId" in (select id from public.worker_profiles where "userId" in (${list}));
+delete from public.partner_admin_reviews where "reviewedBy" in (${list}) or "workerId" in (select id from public.worker_profiles where "userId" in (${list}));
 delete from public.partner_admins where "userId" in (${list});
 delete from public.users where id in (${list});`;
       const cleanup = await fetcher(`https://api.supabase.com/v1/projects/${stagingRef}/database/query`, {
