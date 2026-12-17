@@ -22,6 +22,7 @@ create table public.users (
 );
 create table public.worker_profiles (
   id text primary key, "userId" text references public.users(id),
+  lat double precision, lng double precision,
   skills text[], "isOnline" boolean, "isApproved" boolean, rating numeric, "totalJobs" integer,
   "totalEarnings" numeric, "lastLocUpdateMs" bigint, "updatedAt" timestamp
 );
@@ -135,6 +136,7 @@ $$;
 \ir ../migrations/202612160061_partner_operations_health.sql
 \ir ../migrations/202612160062_retire_deleted_push_sources.sql
 \ir ../migrations/202612160063_reconcile_attached_kyc_queue.sql
+\ir ../migrations/202612160064_partner_job_location.sql
 
 do $$
 begin
@@ -262,7 +264,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160063'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160064'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true

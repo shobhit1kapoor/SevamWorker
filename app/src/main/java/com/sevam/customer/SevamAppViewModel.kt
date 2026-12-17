@@ -790,6 +790,23 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun shareJobLocation(jobId: String, lat: Double, lng: Double) {
+        val current = _uiState.value
+        if (!current.isLoggedIn || current.isDebugSession || current.jobActionInProgress ||
+            current.jobs.none { it.id == jobId && it.status in setOf(JobStatus.ON_THE_WAY, JobStatus.ARRIVED, JobStatus.STARTED) }) return
+        val generation = sessionGeneration
+        _uiState.update { it.copy(jobActionInProgress = true) }
+        viewModelScope.launch {
+            val shared = try { repository.shareJobLocation(jobId, lat, lng) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { false }
+            if (generation == sessionGeneration) _uiState.update {
+                it.copy(jobActionInProgress = false, uiMessage = if (shared) "Location shared with the customer."
+                    else "Location was not shared. Check your connection or retry after 10 seconds.")
+            }
+        }
+    }
+
     fun selectJobTab(tab: String) {
         _uiState.update { it.copy(selectedJobTab = tab, notificationRequestId = null, authErrorMessage = null, activeJobErrorId = null, uiMessage = null) }
     }

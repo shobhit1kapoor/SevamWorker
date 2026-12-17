@@ -40,6 +40,16 @@ begin
     values(job,customer,'PLUMBING','Tap repair','Mumbai','Test Area','Synthetic','Synthetic',0,0,1000,now());
   perform public.partner_accept_quoted_job(worker,job,1000,8000);
   perform public.partner_nonaccept_job_action(worker,job,'ON_THE_WAY','');
+  if not public.partner_share_job_location(worker,job,18.5,73.8) then raise exception 'Location not shared'; end if;
+  if public.partner_share_job_location(worker,job,18.6,73.9) then raise exception 'Location throttle failed'; end if;
+  begin
+    perform public.partner_share_job_location('other-worker',job,18.5,73.8);
+    raise exception 'Other worker shared location';
+  exception when others then if sqlerrm <> 'Invalid active assignment' then raise; end if; end;
+  begin
+    perform public.partner_share_job_location(worker,job,91,73.8);
+    raise exception 'Invalid coordinates accepted';
+  exception when others then if sqlerrm <> 'Invalid coordinates' then raise; end if; end;
   perform public.partner_nonaccept_job_action(worker,job,'ARRIVED','');
   result := public.partner_nonaccept_job_action(worker,job,'START','000000');
   if result->>'error' is null then raise exception 'Missing start OTP was accepted'; end if;

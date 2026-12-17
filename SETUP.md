@@ -319,7 +319,17 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160063_reconcile_attached_kyc_queue.sql`, run
+### Explicit job location sharing
+
+Apply `202612160064_partner_job_location.sql` before deploying
+`partner-job-location` and the matching customer tracking update. The worker
+can share one fresh location fix from an active job after granting foreground
+permission. There is no background tracking. The customer polls authorized
+job details; coordinates expire from the response after two minutes. Remove
+the old public broadcast publisher and subscriber together. Clear retained
+assignment coordinates according to the approved privacy retention policy.
+
+After applying all migrations through `202612160064_partner_job_location.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full

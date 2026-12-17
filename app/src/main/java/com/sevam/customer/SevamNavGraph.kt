@@ -113,6 +113,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1414,6 +1416,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                         onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
                         onAdvance = { viewModel.advanceJob(job.id) },
                         onRelease = { reason -> viewModel.releaseJob(job.id, reason) },
+                        onShareLocation = { lat, lng -> viewModel.shareJobLocation(job.id, lat, lng) },
                     )
                 }
                 if (state.nextActiveOffset != null) item {
@@ -2211,8 +2214,27 @@ private fun ActiveJobCard(
     onOtpChange: (String) -> Unit,
     onAdvance: () -> Unit,
     onRelease: (String) -> Unit,
+    onShareLocation: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var locating by remember(job.id) { mutableStateOf(false) }
+    var locationError by remember(job.id) { mutableStateOf<String?>(null) }
+    fun shareLocation() {
+        if (locating) return
+        locating = true
+        locationError = null
+        scope.launch {
+            val location = com.sevam.customer.location.currentLocation(context)
+            locating = false
+            if (location == null) locationError = "Location unavailable. Check device location settings."
+            else onShareLocation(location.latitude, location.longitude)
+        }
+    }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true || permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) shareLocation()
+        else locationError = "Location permission is required to share your location."
+    }
     var releaseOpen by remember(job.id) { mutableStateOf(false) }
     var releaseReason by remember(job.id) { mutableStateOf<String?>(null) }
     if (releaseOpen) AlertDialog(
@@ -2283,6 +2305,17 @@ private fun ActiveJobCard(
                 color = Colors.warning,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        if (job.status in setOf(JobStatus.ON_THE_WAY, JobStatus.ARRIVED, JobStatus.STARTED)) {
+            OutlinedButton(onClick = {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) shareLocation()
+                else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+            }, enabled = actionsEnabled && !locating) {
+                Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(if (locating) " Getting location..." else " Share current location")
+            }
+            locationError?.let { ErrorText(it) }
         }
         errorMessage?.let { ErrorText(it) }
         PrimaryAction(nextJobAction(job.status), enabled = actionsEnabled, onClick = onAdvance)

@@ -49,6 +49,7 @@ interface PartnerRepository {
     suspend fun uploadKycDocument(current: SevamPartnerUiState, type: String, uri: Uri): SevamPartnerUiState
     suspend fun setOnline(current: SevamPartnerUiState, online: Boolean): SevamPartnerUiState
     suspend fun renewAvailability(): Boolean = true
+    suspend fun shareJobLocation(jobId: String, lat: Double, lng: Double): Boolean = false
     suspend fun updateClosure(cancel: Boolean): String? = if (cancel) "CANCELLED" else "REQUESTED"
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
@@ -607,6 +608,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun reviewClosure(workerId: String, reason: String) = apiClient.reviewClosure(workerId, reason)
     override suspend fun updateClosure(cancel: Boolean): String? = apiClient.updateClosure(cancel)
     override suspend fun renewAvailability(): Boolean = apiClient.renewAvailability()
+    override suspend fun shareJobLocation(jobId: String, lat: Double, lng: Double) = apiClient.shareJobLocation(jobId, lat, lng)
     override suspend fun fetchAdminTickets() = apiClient.getAdminTickets()
     override suspend fun fetchAdminTicketPage(offset: Int) = apiClient.getAdminTicketPage(offset)
     override suspend fun fetchAdminThread(id: String) = apiClient.getAdminThread(id)
@@ -923,6 +925,10 @@ class PartnerApiClient @Inject constructor(
             .put("notificationPreferences", notificationPreferences)
         return requestJson("PUT", "partner-profile", body)?.let(::PartnerProfileResponse)
     }
+
+    suspend fun shareJobLocation(jobId: String, lat: Double, lng: Double): Boolean =
+        requestJsonResult("POST", "partner-job-location", JSONObject().put("jobId", jobId).put("lat", lat).put("lng", lng))
+            .body?.optBoolean("shared") == true
 
     suspend fun getJobs(offset: Int = 0, requestOffset: Int = 0, activeOffset: Int = 0): PartnerJobsResponse? =
         getJson("partner-jobs?completedOffset=$offset&requestOffset=$requestOffset&activeOffset=$activeOffset")?.let(::PartnerJobsResponse)

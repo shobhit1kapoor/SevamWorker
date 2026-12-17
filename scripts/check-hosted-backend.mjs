@@ -37,9 +37,9 @@ export async function checkBackend(url, key, fetcher = fetch) {
   });
   await Promise.all(['partner-profile', 'partner-jobs', 'partner-job-action', 'partner-earnings',
     'partner-support', 'partner-support-admin', 'partner-admin-review', 'partner-kyc-upload',
-    'partner-inbox', 'partner-device-token', 'customer-job-otp'].map(async name => {
+    'partner-inbox', 'partner-device-token', 'partner-job-location', 'customer-job-otp'].map(async name => {
     // POST-only endpoints receive an empty, non-actionable body.
-    const method = ['partner-job-action', 'partner-kyc-upload', 'partner-device-token', 'customer-job-otp'].includes(name) ? 'POST' : 'GET';
+    const method = ['partner-job-action', 'partner-kyc-upload', 'partner-device-token', 'partner-job-location', 'customer-job-otp'].includes(name) ? 'POST' : 'GET';
     await check(`${name} rejects anonymous access`, `/functions/v1/${name}`,
       r => r.status === 401 || r.status === 403, method);
   }));
