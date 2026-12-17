@@ -1,9 +1,56 @@
+diff --git a/.github/workflows/partner-booking-check.yml b/.github/workflows/partner-booking-check.yml
+new file mode 100644
+index 0000000..43a2741
+--- /dev/null
++++ b/.github/workflows/partner-booking-check.yml
+@@ -0,0 +1,30 @@
++name: Partner booking integration
++
++on:
++  pull_request:
++  push:
++    branches: ["codex/partner-booking-integration"]
++
++permissions:
++  contents: read
++
++jobs:
++  verify:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++      - run: npm ci --ignore-scripts --no-audit --no-fund
++      - run: npm run prisma:generate
++      - run: npx tsc --noEmit --incremental false
++      - run: node --test scripts/test-partner-booking.cjs
++      - name: Verify production build with synthetic configuration
++        env:
++          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
++          JWT_SECRET: synthetic-build-only-secret-at-least-32-characters
++          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
++          NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-anon
++          SUPABASE_SERVICE_ROLE_KEY: synthetic-service
++        run: npm run build
 diff --git a/app/(customer)/page.tsx b/app/(customer)/page.tsx
-index 396578b..01df4ff 100644
+index 396578b..87725e1 100644
 --- a/app/(customer)/page.tsx
 +++ b/app/(customer)/page.tsx
-@@ -15,16 +15,22 @@ import { estimatePrice } from "@/lib/utils/pricing";
- import { JOB_TYPE_META } from "@/types/job";
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useState, useCallback } from "react";
++import { useState, useCallback, useEffect } from "react";
+ import { useRouter } from "next/navigation";
+ import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+ import { Select } from "@/components/ui/select";
+@@ -12,25 +12,40 @@ import { Suspense } from "react";
+ import { createJob } from "@/server/actions/jobs/create-job";
+ import { formatPrice } from "@/lib/utils/pricing";
+ import { estimatePrice } from "@/lib/utils/pricing";
+-import { JOB_TYPE_META } from "@/types/job";
  import type { JobType } from "@/lib/generated/prisma/client";
  import type { LatLng } from "@/types/job";
 +import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
@@ -27,7 +74,23 @@ index 396578b..01df4ff 100644
    const [description, setDescription] = useState("");
    const [address,     setAddress]     = useState("");
    const [location,    setLocation]    = useState<LatLng | null>(null);
-@@ -42,6 +48,7 @@ export default function CustomerHomePage() {
+   const [error,       setError]       = useState<string | null>(null);
+   const [loading,     setLoading]     = useState(false);
+ 
++  useEffect(() => {
++    const params = new URLSearchParams(window.location.search);
++    const requestedType = params.get("type") as JobType | null;
++    const requestedService = params.get("service") ?? "";
++    const entry = Object.entries(partnerJobTypes).find(([, value]) => value === requestedType);
++    if (!entry) return;
++    setType(entry[1]);
++    if (partnerCatalog[entry[0]]?.includes(requestedService)) setServiceName(requestedService);
++  }, []);
++
+   const estimate = type ? estimatePrice(type as JobType) : null;
+ 
+   const handleLocationPick = useCallback((latlng: LatLng) => {
+@@ -42,6 +57,7 @@ export default function CustomerHomePage() {
      setError(null);
  
      if (!type)     return setError("Please select a job type.");
@@ -35,7 +98,7 @@ index 396578b..01df4ff 100644
      if (!address)  return setError("Please enter your address.");
      if (!location) return setError("Please pick your location on the map.");
      if (description.length < 10) return setError("Description must be at least 10 characters.");
-@@ -49,6 +56,7 @@ export default function CustomerHomePage() {
+@@ -49,6 +65,7 @@ export default function CustomerHomePage() {
      setLoading(true);
      const result = await createJob({
        type: type as JobType,
@@ -43,7 +106,16 @@ index 396578b..01df4ff 100644
        description,
        address,
        lat: location.lat,
-@@ -78,8 +86,13 @@ export default function CustomerHomePage() {
+@@ -61,7 +78,7 @@ export default function CustomerHomePage() {
+       return;
+     }
+ 
+-    router.push(`/jobs`);
++    router.push(`/track/${encodeURIComponent(result.data.jobId)}`);
+   }
+ 
+   return (
+@@ -78,8 +95,13 @@ export default function CustomerHomePage() {
            options={JOB_TYPE_OPTIONS}
            placeholder="Choose a service…"
            value={type}
@@ -125,12 +197,56 @@ index 82578fd..3332abc 100644
      </div>
    );
  }
+diff --git a/app/customer/book-service/page.tsx b/app/customer/book-service/page.tsx
+new file mode 100644
+index 0000000..d83434c
+--- /dev/null
++++ b/app/customer/book-service/page.tsx
+@@ -0,0 +1,6 @@
++import BookingForm from "@/app/(customer)/page";
++import CustomerLayout from "@/app/(customer)/layout";
++
++export default function BookServicePage() {
++  return <CustomerLayout><BookingForm /></CustomerLayout>;
++}
+diff --git a/app/customer/services/components/ServicePopup.tsx b/app/customer/services/components/ServicePopup.tsx
+index c6caf95..9989d8e 100644
+--- a/app/customer/services/components/ServicePopup.tsx
++++ b/app/customer/services/components/ServicePopup.tsx
+@@ -2,6 +2,8 @@
+ 
+ import { X, Star, Clock, Minus, Plus } from 'lucide-react';
+ import type { SubService } from '../types';
++import Link from 'next/link';
++import { matchPartnerService } from '@/lib/server/jobs/partner-booking';
+ 
+ interface ServicePopupProps {
+   service: SubService;
+@@ -20,6 +22,7 @@ export default function ServicePopup({
+ }: ServicePopupProps) {
+   const isInCart = quantity > 0;
+   const originalPrice = Math.round(service.price * 1.3);
++  const booking = matchPartnerService(service.categoryName, service.name);
+ 
+   return (
+     <div
+@@ -99,6 +102,10 @@ export default function ServicePopup({
+ 
+           {/* CTA Button */}
+           <div className="pt-2 border-t border-gray-100">
++            {booking && <Link
++              href={`/customer/book-service?type=${encodeURIComponent(booking.type)}&service=${encodeURIComponent(booking.service)}`}
++              className="mb-3 flex h-12 items-center justify-center rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700"
++            >{booking.service ? "Book service" : "Choose a bookable service"}</Link>}
+             {isInCart ? (
+ // Stepper - Blue
+             <div className="flex items-center justify-between h-12 bg-blue-50 border border-blue-200 rounded-xl px-2">
 diff --git a/lib/server/jobs/partner-booking.ts b/lib/server/jobs/partner-booking.ts
 new file mode 100644
-index 0000000..8ea228b
+index 0000000..56dca8f
 --- /dev/null
 +++ b/lib/server/jobs/partner-booking.ts
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,28 @@
 +import { partnerCatalog } from "./partner_catalog";
 +import type { JobType } from "@/lib/generated/prisma/client";
 +
@@ -139,6 +255,19 @@ index 0000000..8ea228b
 +  Carpentry: "CARPENTRY", "Appliance Repair": "APPLIANCE_REPAIR", Miscellaneous: "OTHER",
 +  "House Cooking": "COOKING", Labour: "LABOUR", "Haircut/Grooming": "GROOMING", "Pest Control": "PEST_CONTROL",
 +} as const satisfies Record<string, JobType>;
++
++// The customer catalog uses trade names and title case; persist only the
++// canonical partner service spelling used by the matching guard.
++export function matchPartnerService(categoryName: string, serviceName: string) {
++  const aliases: Record<string, keyof typeof partnerJobTypes> = {
++    Plumbing: "Plumber", Electrical: "Electrician", Cleaning: "House Help",
++    "Chef / Cooking": "House Cooking", Grooming: "Haircut/Grooming",
++  };
++  const category = aliases[categoryName] ?? categoryName;
++  if (!Object.hasOwn(partnerJobTypes, category)) return null;
++  const service = partnerCatalog[category]?.find(value => value.toLowerCase() === serviceName.trim().toLowerCase());
++  return { type: partnerJobTypes[category as keyof typeof partnerJobTypes], service: service ?? "" };
++}
 +
 +export function partnerBookingMetadata(type: JobType, serviceName: string, city: string, area: string) {
 +  const category = Object.keys(partnerJobTypes).find(key => partnerJobTypes[key as keyof typeof partnerJobTypes] === type);
@@ -248,10 +377,10 @@ index 8166c08..afa5eb4 100644
  
 diff --git a/scripts/test-partner-booking.cjs b/scripts/test-partner-booking.cjs
 new file mode 100644
-index 0000000..decf2d2
+index 0000000..5ba3a54
 --- /dev/null
 +++ b/scripts/test-partner-booking.cjs
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,43 @@
 +const test = require("node:test");
 +const assert = require("node:assert/strict");
 +const fs = require("node:fs");
@@ -265,8 +394,14 @@ index 0000000..decf2d2
 +  });
 +  module._compile(compiled.outputText, filename);
 +};
-+const { partnerBookingMetadata, partnerJobTypes } = require("../lib/server/jobs/partner-booking.ts");
++const { partnerBookingMetadata, partnerJobTypes, matchPartnerService } = require("../lib/server/jobs/partner-booking.ts");
 +const { partnerCatalog } = require("../lib/server/jobs/partner_catalog.ts");
++
++test("customer catalog labels resolve to canonical partner services", () => {
++  assert.deepEqual(matchPartnerService("Plumbing", "Leak Repair"), { type: "PLUMBING", service: "Leak repair" });
++  assert.deepEqual(matchPartnerService("Electrician", "Wiring / Rewiring"), { type: "ELECTRICAL", service: "" });
++  assert.equal(matchPartnerService("Unknown", "Leak Repair"), null);
++});
 +
 +test("every partner service maps to its job type and structured locality", () => {
 +  assert.deepEqual(Object.keys(partnerJobTypes).sort(), Object.keys(partnerCatalog).sort());
