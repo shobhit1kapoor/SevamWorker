@@ -1,0 +1,165 @@
+name: Partner checks
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  customer-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Apply and type-check customer integration
+        run: |
+          git clone https://github.com/kris70lesgo/sevam-web.git "$RUNNER_TEMP/sevam-web"
+          git -C "$RUNNER_TEMP/sevam-web" checkout --detach fa3dd930beb7aa8d33a6ff2dcfb8914d84ba5fbf
+          git -C "$RUNNER_TEMP/sevam-web" apply --check "$GITHUB_WORKSPACE/docs/integrations/sevam-web-customer-integration.patch"
+          git -C "$RUNNER_TEMP/sevam-web" apply "$GITHUB_WORKSPACE/docs/integrations/sevam-web-customer-integration.patch"
+          cd "$RUNNER_TEMP/sevam-web"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run prisma:generate
+          npx tsc --noEmit --incremental false
+          node --test scripts/test-partner-booking.cjs
+          npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script --output "$RUNNER_TEMP/customer-schema.sql"
+          bash "$GITHUB_WORKSPACE/supabase/tests/check_prisma_migrations.sh" "$RUNNER_TEMP/customer-schema.sql"
+  credential-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/check-tracked-secrets.test.mjs
+      - run: node --test scripts/deploy-staging.test.mjs
+      - run: node --test scripts/bootstrap-staging.test.mjs
+      - run: node --test scripts/test-hosted-staging.test.mjs
+      - run: node --test scripts/check-staging-sessions.test.mjs
+      - run: node --test scripts/schedule-staging-location-retention.test.mjs
+      - run: node scripts/check-tracked-secrets.mjs
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android navigation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash gradlew :app:connectedDebugAndroidTest --console=plain
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/check-hosted-backend.test.mjs
+      - run: node --test scripts/check-database-readiness.test.mjs
+      - run: node --test scripts/check-provider-readiness.test.mjs
+      - run: node --test scripts/check-firebase-project.test.mjs
+      - run: node --test scripts/check-auth-configuration.test.mjs
+      - run: node --test scripts/run-partner-maintenance.test.mjs
+      - name: Test local Supabase gateway
+        run: bash supabase/tests/run_local_gateway.sh
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build debug
+        run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sevam-partner-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify unsigned minified release with synthetic configuration
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_ANON_KEY: sb_publishable_ci_fixture_only
+          SEVAM_REQUIRE_RELEASE_SIGNING: "false"
+        run: |
+          node scripts/prepare-release-ci.mjs
+          bash gradlew :app:lintRelease :app:assembleRelease --console=plain
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - run: deno lint supabase/functions
+      - run: deno test supabase/functions/_shared/provider_readiness_test.ts
+      - run: deno test supabase/functions/_shared/eligible_request_page_test.ts
+      - name: Check function entry points
+        run: |
+          for entry in supabase/functions/*/index.ts; do
+            deno check "$entry"
+          done
+      - run: deno test supabase/functions/_shared/partner_test.ts
+      - run: deno test supabase/functions/_shared/partner_job_errors_test.ts
+      - run: deno test supabase/functions/_shared/customer_bridge_test.ts
+      - run: deno test supabase/functions/_shared/customer_sms_test.ts
+      - run: deno test supabase/functions/_shared/cashfree_test.ts
+      - run: deno test supabase/functions/_shared/partner_bank_test.ts
+      - run: deno test supabase/functions/_shared/kyc_file_test.ts
+      - run: deno test supabase/functions/_shared/push_delivery_test.ts
+      - run: deno test supabase/functions/_shared/fcm_message_test.ts
+      - run: deno test --allow-read supabase/tests/partner_catalog_test.ts
+      - run: deno test supabase/tests/customer_booking_metadata_test.ts
+  postgres:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start PostgreSQL 16 on runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          sudo pg_ctlcluster 16 main start || sudo pg_ctlcluster 16 main status
+          sudo -u postgres psql -c "alter user postgres password 'disposable'"
+      - name: Run isolated SQL regression tests
+        env:
+          PGPASSWORD: disposable
+        run: |
+          for test in supabase/tests/*.sql; do
+            # Hosted fixture requires the deployed shared schema, not an empty database.
+            [[ $(basename "$test") == hosted_job_lifecycle.sql ]] && continue
+            db="test_$(basename "$test" .sql)"
+            createdb -h localhost -U postgres "$db"
+            psql -h localhost -U postgres -d "$db" -v ON_ERROR_STOP=1 -f "$test"
+            dropdb -h localhost -U postgres "$db"
+          done

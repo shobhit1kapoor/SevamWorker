@@ -1,0 +1,57 @@
+name: Partner maintenance
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Maintenance target
+        required: true
+        type: choice
+        default: staging
+        options: [staging, production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: partner-maintenance
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && github.ref == 'refs/heads/codex/sevam-partner-foundation'
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run staging maintenance
+        env:
+          PARTNER_PROJECT_REF: ${{ secrets.PARTNER_PROJECT_REF }}
+          CONFIRM_PARTNER_PROJECT_REF: ${{ secrets.PARTNER_PROJECT_REF }}
+          PARTNER_PUSH_WEBHOOK_SECRET: ${{ secrets.PARTNER_PUSH_WEBHOOK_SECRET }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/run-partner-maintenance.mjs
+  maintain:
+    # Enable only after configuring protected production environment secrets.
+    if: github.ref == 'refs/heads/main' && vars.PARTNER_MAINTENANCE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.target == 'production')
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run partner maintenance
+        env:
+          PARTNER_PROJECT_REF: ${{ secrets.PARTNER_PROJECT_REF }}
+          CONFIRM_PARTNER_PROJECT_REF: ${{ secrets.PARTNER_PROJECT_REF }}
+          PARTNER_PUSH_WEBHOOK_SECRET: ${{ secrets.PARTNER_PUSH_WEBHOOK_SECRET }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PARTNER_RECONCILE_ENABLED: ${{ vars.PARTNER_RECONCILE_ENABLED }}
+          CASHFREE_RECONCILE_SECRET: ${{ secrets.CASHFREE_RECONCILE_SECRET }}
+        run: node scripts/run-partner-maintenance.mjs
