@@ -20,7 +20,7 @@ Deno.test("server catalog matches the Android category and service labels", asyn
 
 Deno.test("operator rate readiness covers every canonical partner skill", async () => {
   const sql = await Deno.readTextFile(new URL(
-    "../migrations/202612160055_partner_service_rates.sql", import.meta.url,
+    "../migrations/202612160056_partner_rate_audit.sql", import.meta.url,
   ));
   const types: Record<string, string> = {
     Electrician: "ELECTRICAL", Plumber: "PLUMBING", "House Help": "CLEANING", "House Cooking": "COOKING",

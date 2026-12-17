@@ -148,6 +148,7 @@ data class PartnerNotification(
 data class SupportMessage(val id: String, val sender: String, val body: String)
 data class SupportThread(val description: String, val status: String, val messages: List<SupportMessage>, val nextOffset: Int? = null)
 data class AdminSupportTicket(val id: String, val subject: String, val status: String)
+data class AdminServiceRate(val type: String, val service: String, val amount: Int?)
 data class AdminClosureRequest(val workerId: String, val name: String, val requestedAt: String, val status: String = "REQUESTED")
 data class AdminSettlement(val jobId: String, val workerId: String, val amount: Double, val vpa: String = "", val payoutVerified: Boolean = false,
     val bankReference: String = "", val bankLabel: String = "")
@@ -263,6 +264,7 @@ data class SevamPartnerUiState(
     val nextClosureOffset: Int? = null,
     val closuresLoading: Boolean = false,
     val adminSettlements: List<AdminSettlement> = emptyList(),
+    val adminRates: List<AdminServiceRate> = emptyList(),
     val nextSettlementOffset: Int? = null,
     val settlementsLoading: Boolean = false,
     val adminTicketId: String? = null,
@@ -1083,6 +1085,26 @@ class SevamAppViewModel @Inject constructor(
                 nextSettlementOffset = if (page == null) it.nextSettlementOffset else page.second,
                 settlementsLoading = false,
                 authErrorMessage = if (page == null) "Couldn't load settlements. Super admin access is required." else null) }
+        }
+    }
+
+    fun loadAdminRates() {
+        if (!_uiState.value.isAdmin) return
+        viewModelScope.launch {
+            val rates = repository.fetchAdminRates()
+            _uiState.update { if (!it.isAdmin) it else it.copy(adminRates = rates ?: it.adminRates,
+                authErrorMessage = if (rates == null) "Could not load rates. Super admin access is required." else null) }
+        }
+    }
+
+    fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String, onSaved: () -> Unit) {
+        if (!_uiState.value.isAdmin || _uiState.value.isProfileSaving || amount !in 1..1000000 || reason.trim().length !in 3..500) return
+        _uiState.update { it.copy(isProfileSaving = true, authErrorMessage = null) }
+        viewModelScope.launch {
+            val saved = repository.saveAdminRate(rate, amount, reason.trim())
+            _uiState.update { if (!it.isAdmin) it else it.copy(isProfileSaving = false,
+                authErrorMessage = if (saved) null else "Could not save rate.", uiMessage = if (saved) "Rate saved." else null) }
+            if (saved && _uiState.value.isAdmin) { loadAdminRates(); onSaved() }
         }
     }
 

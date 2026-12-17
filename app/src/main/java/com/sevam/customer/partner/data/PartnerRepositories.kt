@@ -19,6 +19,7 @@ import com.sevam.customer.SupportThread
 import com.sevam.customer.AdminSupportTicket
 import com.sevam.customer.AdminClosureRequest
 import com.sevam.customer.AdminSettlement
+import com.sevam.customer.AdminServiceRate
 import com.sevam.customer.SevamPartnerUiState
 import com.sevam.partner.BuildConfig
 import java.io.IOException
@@ -67,6 +68,8 @@ interface PartnerRepository {
     suspend fun fetchAdminSettlementPage(offset: Int): Pair<List<AdminSettlement>, Int?>? =
         if (offset == 0) fetchAdminSettlements()?.let { it to null } else null
     suspend fun publishAnnouncement(title: String, body: String): Boolean = false
+    suspend fun fetchAdminRates(): List<AdminServiceRate>? = null
+    suspend fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String): Boolean = false
     suspend fun cashfreePayout(jobId: String, operation: String): String? = null
     suspend fun verifyPayout(workerId: String, vpa: String): Boolean = false
     suspend fun bankDetails(workerId: String, reference: String): String? = null
@@ -582,6 +585,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun fetchAdminSettlements() = apiClient.getAdminSettlements()
     override suspend fun fetchAdminSettlementPage(offset: Int) = apiClient.getAdminSettlementPage(offset)
     override suspend fun publishAnnouncement(title: String, body: String) = apiClient.publishAnnouncement(title, body)
+    override suspend fun fetchAdminRates() = apiClient.getAdminRates()
+    override suspend fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String) = apiClient.saveAdminRate(rate, amount, reason)
     override suspend fun cashfreePayout(jobId: String, operation: String) = apiClient.cashfreePayout(jobId, operation)
     override suspend fun verifyPayout(workerId: String, vpa: String) = apiClient.verifyPayout(workerId, vpa)
     override suspend fun bankDetails(workerId: String, reference: String) = apiClient.bankDetails(workerId, reference)
@@ -990,6 +995,19 @@ class PartnerApiClient @Inject constructor(
         }
         return items to if (response.isNull("nextOffset")) null else response.optInt("nextOffset").takeIf { it > offset }
     }
+
+    suspend fun getAdminRates(): List<AdminServiceRate>? {
+        val rows = getJson("partner-admin-review?action=rates")?.optJSONArray("rates") ?: return null
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            AdminServiceRate(row.optString("job_type"), row.optString("service_name"),
+                if (row.isNull("amount_inr")) null else row.optInt("amount_inr"))
+        }
+    }
+
+    suspend fun saveAdminRate(rate: AdminServiceRate, amount: Int, reason: String): Boolean =
+        requestJson("POST", "partner-admin-review?action=rates", JSONObject().put("type", rate.type)
+            .put("service", rate.service).put("amount", amount).put("reason", reason).put("confirm", true)) != null
 
     suspend fun publishAnnouncement(title: String, body: String): Boolean =
         requestJson("POST", "partner-admin-review?action=announcements", JSONObject()

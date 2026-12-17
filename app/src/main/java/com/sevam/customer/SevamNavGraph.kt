@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -467,6 +468,10 @@ private fun PartnerAdminReviewScreen(
     var announcementOpen by remember { mutableStateOf(false) }
     var announcementTitle by remember { mutableStateOf("") }
     var announcementBody by remember { mutableStateOf("") }
+    var ratesOpen by remember { mutableStateOf(false) }
+    var selectedRate by remember { mutableStateOf<AdminServiceRate?>(null) }
+    var rateAmount by remember { mutableStateOf("") }
+    var rateReason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { onRefresh(); viewModel.loadAdminSupport() }
 
     Column(
@@ -488,6 +493,35 @@ private fun PartnerAdminReviewScreen(
             TextButton(onClick = viewModel::loadAdminSettlements) { Text("Settlements") }
         }
         TextButton(onClick = { announcementOpen = true }) { Text("Publish announcement") }
+        TextButton(onClick = { ratesOpen = true; viewModel.loadAdminRates() }) { Text("Service pricing") }
+        if (ratesOpen) {
+            val rate = selectedRate
+            AlertDialog(
+                onDismissRequest = { if (!state.isProfileSaving) { selectedRate = null; ratesOpen = false } },
+                title = { Text(if (rate == null) "Service pricing" else rate.service) },
+                text = {
+                    if (rate == null) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                            items(state.adminRates, key = { "${it.type}:${it.service}" }) { row ->
+                                TextButton(onClick = { selectedRate = row; rateAmount = row.amount?.toString() ?: ""; rateReason = "" }) {
+                                    Text("${row.type} · ${row.service}: ${row.amount?.let { "₹$it" } ?: "Not set"}")
+                                }
+                            }
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(rateAmount, { rateAmount = it.filter(Char::isDigit).take(7) }, label = { Text("Price in INR") })
+                        OutlinedTextField(rateReason, { rateReason = it.take(500) }, label = { Text("Approval reference / reason") })
+                    }
+                },
+                confirmButton = {
+                    if (rate != null) TextButton(onClick = {
+                        rateAmount.toIntOrNull()?.let { viewModel.saveAdminRate(rate, it, rateReason) { selectedRate = null } }
+                    }, enabled = !state.isProfileSaving && (rateAmount.toIntOrNull() ?: 0) in 1..1000000 && rateReason.trim().length >= 3) { Text("Save price") }
+                    else TextButton(onClick = { viewModel.loadAdminRates() }) { Text("Refresh") }
+                },
+                dismissButton = { TextButton(onClick = { if (rate != null) selectedRate = null else ratesOpen = false }) { Text(if (rate != null) "Back" else "Close") } },
+            )
+        }
         if (announcementOpen) {
             AlertDialog(
                 onDismissRequest = { announcementOpen = false },

@@ -123,6 +123,19 @@ $$;
 \ir ../migrations/202612160053_invalidate_released_otp.sql
 \ir ../migrations/202612160054_partner_identity_links.sql
 \ir ../migrations/202612160055_partner_service_rates.sql
+\ir ../migrations/202612160056_partner_rate_audit.sql
+
+do $$
+begin
+  if has_function_privilege('authenticated', 'public.partner_set_service_rate(uuid,text,text,integer,text)', 'execute') then
+    raise exception 'Client can change rates';
+  end if;
+  begin
+    perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000099', 'PLUMBING', 'Tap repair', 500, 'test approval');
+    raise exception 'Unauthorized rate update succeeded';
+  exception when raise_exception then if sqlerrm <> 'Super admin required' then raise; end if; end;
+end;
+$$;
 
 do $$
 begin
@@ -231,7 +244,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160055'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160056'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -277,6 +290,15 @@ begin
   result := public.partner_ensure_profile('00000000-0000-0000-0000-000000000002', '+919000000002');
   other_worker := result->'worker'->>'id';
   update public.partner_admins set role = 'SUPER_ADMIN' where "userId" = '00000000-0000-0000-0000-000000000003';
+  perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000003', 'PLUMBING', 'Tap repair', 500, 'test approval');
+  perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000003', 'PLUMBING', 'Tap repair', 600, 'test revision');
+  if public.partner_service_quote('PLUMBING', 'Tap repair') <> 600 or not exists (
+    select 1 from public.partner_rate_audit where old_amount = 500 and new_amount = 600
+  ) then raise exception 'Rate audit failed'; end if;
+  begin
+    perform public.partner_set_service_rate('00000000-0000-0000-0000-000000000003', 'PLUMBING', 'Unknown', 500, 'test approval');
+    raise exception 'Unknown service accepted';
+  exception when raise_exception then if sqlerrm <> 'Invalid rate' then raise; end if; end;
   perform public.partner_update_profile_atomic(
     other_worker, '00000000-0000-0000-0000-000000000002', 'Bank Worker', '+919000000002',
     array['PLUMBING'], 'PAYOUT', false, 'Plumber', 'Gurugram', 'Sector 45',

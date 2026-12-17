@@ -16,6 +16,23 @@ Deno.serve(async (request) => {
     if (!admin.data) return error("Admin access required", 403);
 
     const action = new URL(request.url).searchParams.get("action");
+    if (action === "rates") {
+      if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
+      if (request.method === "GET") {
+        const [catalog, rates] = await Promise.all([db.rpc("partner_rate_catalog"),
+          db.from("partner_service_rates").select("job_type,service_name,amount_inr")]);
+        if (catalog.error || rates.error) return error("Could not load rates", 500);
+        return json({ rates: (catalog.data ?? []).map((row: { job_type: string; service_name: string }) => ({
+          ...row, amount_inr: (rates.data ?? []).find(r => r.job_type === row.job_type && r.service_name === row.service_name)?.amount_inr ?? null,
+        })) });
+      }
+      const body = await readJson(request);
+      if (body.confirm !== true || !Number.isSafeInteger(body.amount) || typeof body.reason !== "string") return error("Invalid rate", 422);
+      const result = await db.rpc("partner_set_service_rate", { p_admin: user.id, p_type: String(body.type ?? ""),
+        p_service: String(body.service ?? ""), p_amount: body.amount, p_reason: body.reason });
+      if (result.error) return error("Invalid rate or permission denied", 422);
+      return json({ ok: true });
+    }
     if (action === "bank-details") {
       if (admin.data.role !== "SUPER_ADMIN") return error("Super admin required", 403);
       if (request.method !== "POST") return error("Method not allowed", 405);

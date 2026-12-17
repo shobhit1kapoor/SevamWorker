@@ -301,7 +301,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160055_partner_service_rates.sql`, run
+After applying all migrations through `202612160056_partner_rate_audit.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
@@ -328,6 +328,11 @@ The customer booking integration reads approved INR prices from the private
 No default prices are installed. The readiness report checks the complete catalog;
 unpriced services cannot be booked. Update rates only through a trusted operator
 connection. Deploy the matching customer integration before enabling bookings.
+Super admins can maintain prices in Partner review > Service pricing. Each change
+requires an approval reference or reason and records the old and new amounts,
+actor and timestamp in `partner_rate_audit`. The rate editor does not approve
+business pricing on its own. Deploy the updated `partner-admin-review` function
+and Android app after the migration.
 
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.
