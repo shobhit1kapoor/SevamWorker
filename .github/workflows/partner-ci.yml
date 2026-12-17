@@ -149,6 +149,8 @@ jobs:
           PGPASSWORD: disposable
         run: |
           for test in supabase/tests/*.sql; do
+            # Hosted fixture requires the deployed shared schema, not an empty database.
+            [[ $(basename "$test") == hosted_job_lifecycle.sql ]] && continue
             db="test_$(basename "$test" .sql)"
             createdb -h localhost -U postgres "$db"
             psql -h localhost -U postgres -d "$db" -v ON_ERROR_STOP=1 -f "$test"
