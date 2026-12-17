@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
@@ -41,6 +41,16 @@ export async function testStaging(env = process.env, fetcher = fetch) {
     if (!condition) throw new Error(`Failed: ${name}`);
   };
   try {
+    if (env.CUSTOMER_OTP_BRIDGE_SECRET) {
+      const body = JSON.stringify({ customerId: `synthetic-${randomBytes(16).toString('hex')}`,
+        jobId: 'synthetic-nonexistent', kind: 'START' });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = createHmac('sha256', env.CUSTOMER_OTP_BRIDGE_SECRET)
+        .update(`customer-job-otp\n${timestamp}\n${body}`).digest('hex');
+      const bridge = await request('/functions/v1/customer-job-otp', { method: 'POST', key: anon, token: anon,
+        raw: body, headers: { 'x-sevam-timestamp': timestamp, 'x-sevam-signature': signature } });
+      assert(bridge.status === 403, 'Signed bridge rejects unknown customer without SMS');
+    }
     const sessions = [];
     for (let i = 0; i < 2; i++) {
       // NANP 555-0100..0199 is reserved for fictional use. No SMS is sent.

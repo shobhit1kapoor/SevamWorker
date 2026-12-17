@@ -17,6 +17,11 @@ Production was not changed.
   backup. Synthetic UPI and bank onboarding, restricted bank reveal and
   verification, support isolation, and rollback-only job lifecycle passed.
   This does not verify bank ownership or transfer delivery.
+- Staging customer-bridge and push-webhook secrets were generated with
+  Windows DPAPI-protected local backups. A signed request for a nonexistent
+  customer was rejected before SMS. Customer-server deployment and push
+  delivery are not yet verified. Back up these secrets in a managed secret
+  store before relying on them outside this machine.
 
 ## Launch blockers
 
@@ -26,9 +31,11 @@ Production was not changed.
 2. Provision a named super admin after sign-in. Obtain finance approval for
    service rates and the worker/platform split, then configure both in the
    admin interface. The staging readiness report currently fails all three.
-3. Configure the customer SMS bridge and Firebase push delivery. Verify real
-   SMS and push delivery on staging devices. Configure a separate production
-   bank encryption key with a managed backup before collecting bank details.
+3. Configure the matching customer-server bridge secret and fresh Twilio
+   delivery credentials, then configure Firebase push delivery and the scheduled
+   drain. Verify real SMS and push delivery on staging devices. Configure a
+   separate production bank encryption key with a managed backup before
+   collecting bank details.
 4. Activate Cashfree, verify beneficiaries and test sandbox transfers and
    reconciliation. Production disbursement requires separate finance approval
    and explicit production configuration.
