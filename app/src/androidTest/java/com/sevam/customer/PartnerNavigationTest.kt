@@ -87,6 +87,7 @@ class PartnerNavigationTest {
         compose.onNodeWithText("Manage your service jobs").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Customer completion OTP"))
         compose.onNodeWithText("Customer completion OTP").assertIsDisplayed()
+        compose.onNodeWithText("Share current location").assertDoesNotExist()
     }
 
     @Test

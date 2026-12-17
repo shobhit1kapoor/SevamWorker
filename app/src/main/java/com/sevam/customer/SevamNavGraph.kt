@@ -1411,6 +1411,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                     ActiveJobCard(
                         job = job,
                         actionsEnabled = !state.jobActionInProgress && !state.jobRefreshRequired,
+                        locationSharingEnabled = !state.isDebugSession,
                         otp = state.jobOtpInputs[job.id].orEmpty(),
                         errorMessage = state.authErrorMessage.takeIf { state.activeJobErrorId == job.id },
                         onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
@@ -2209,6 +2210,7 @@ private fun JobRequestCard(job: PartnerJob, onAccept: () -> Unit, onReject: () -
 private fun ActiveJobCard(
     job: PartnerJob,
     actionsEnabled: Boolean,
+    locationSharingEnabled: Boolean,
     otp: String,
     errorMessage: String?,
     onOtpChange: (String) -> Unit,
@@ -2323,7 +2325,7 @@ private fun ActiveJobCard(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (job.status in setOf(JobStatus.ON_THE_WAY, JobStatus.ARRIVED, JobStatus.STARTED)) {
+        if (locationSharingEnabled && job.status in setOf(JobStatus.ON_THE_WAY, JobStatus.ARRIVED, JobStatus.STARTED)) {
             OutlinedButton(onClick = {
                 if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) shareLocation()

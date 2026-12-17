@@ -792,7 +792,11 @@ class SevamAppViewModel @Inject constructor(
 
     fun shareJobLocation(jobId: String, lat: Double, lng: Double) {
         val current = _uiState.value
-        if (!current.isLoggedIn || current.isDebugSession || current.jobActionInProgress ||
+        if (current.isDebugSession) {
+            _uiState.update { it.copy(uiMessage = "Location sharing is unavailable in demo mode.") }
+            return
+        }
+        if (!current.isLoggedIn || current.jobActionInProgress ||
             current.jobs.none { it.id == jobId && it.status in setOf(JobStatus.ON_THE_WAY, JobStatus.ARRIVED, JobStatus.STARTED) }) return
         val generation = sessionGeneration
         _uiState.update { it.copy(jobActionInProgress = true) }
