@@ -301,7 +301,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160058_worker_release.sql`, run
+After applying all migrations through `202612160059_release_status_guard.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
