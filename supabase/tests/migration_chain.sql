@@ -134,6 +134,7 @@ $$;
 \ir ../migrations/202612160060_release_customer_notification.sql
 \ir ../migrations/202612160061_partner_operations_health.sql
 \ir ../migrations/202612160062_retire_deleted_push_sources.sql
+\ir ../migrations/202612160063_reconcile_attached_kyc_queue.sql
 
 do $$
 begin
@@ -261,7 +262,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160062'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160063'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -376,6 +377,12 @@ begin
     or not exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/old')
     or exists (select 1 from public.partner_kyc_cleanup_candidates() path where path = worker || '/selfie/new') then
     raise exception 'KYC cleanup did not preserve current document';
+  end if;
+  perform public.partner_clear_attached_kyc_queue();
+  if exists (select 1 from public.partner_kyc_cleanup where path = worker || '/selfie/new')
+    or not exists (select 1 from public.partner_kyc_cleanup where path = worker || '/selfie/old')
+    or not exists (select 1 from public.worker_kyc_documents where "workerId" = worker and "selfieUrl" = worker || '/selfie/new') then
+    raise exception 'Attached queue reconciliation removed the wrong data';
   end if;
   perform public.partner_update_profile_atomic(
     worker, '00000000-0000-0000-0000-000000000001', 'Ramesh', '+919000000001',
