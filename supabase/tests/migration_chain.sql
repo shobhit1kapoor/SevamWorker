@@ -133,6 +133,7 @@ $$;
 \ir ../migrations/202612160059_release_status_guard.sql
 \ir ../migrations/202612160060_release_customer_notification.sql
 \ir ../migrations/202612160061_partner_operations_health.sql
+\ir ../migrations/202612160062_retire_deleted_push_sources.sql
 
 do $$
 begin
@@ -260,7 +261,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160061'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160062'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -848,6 +849,26 @@ begin
   end if;
   if not exists (select 1 from public.partner_push_outbox where id = item.id and "availableAt" > now()
     and "leaseId" is null and "completedAt" is null) then raise exception 'Push retry missing'; end if;
+end;
+$$;
+do $$
+declare inbox_id uuid;
+begin
+  insert into public.partner_inbox ("workerId", "eventKey", title, body)
+    values ((select id from public.worker_profiles limit 1), 'delete-push-test', 'Test', 'Test')
+    returning id into inbox_id;
+  if not exists (select 1 from public.partner_push_outbox where "eventTable" = 'partner_inbox' and "recordId" = inbox_id::text) then
+    raise exception 'Inbox push was not enqueued';
+  end if;
+  delete from public.partner_inbox where id = inbox_id;
+  if exists (select 1 from public.partner_push_outbox where "eventTable" = 'partner_inbox' and "recordId" = inbox_id::text) then
+    raise exception 'Deleted inbox push remains';
+  end if;
+  insert into public.jobs (id, status, type) values ('delete-push-test', 'PENDING', 'PLUMBING');
+  delete from public.jobs where id = 'delete-push-test';
+  if exists (select 1 from public.partner_push_outbox where "eventTable" = 'jobs' and "recordId" = 'delete-push-test') then
+    raise exception 'Deleted job push remains';
+  end if;
 end;
 $$;
 rollback;
