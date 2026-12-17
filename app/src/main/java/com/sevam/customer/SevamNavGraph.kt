@@ -1405,6 +1405,7 @@ private fun PartnerJobsScreen(state: SevamPartnerUiState, viewModel: SevamAppVie
                         errorMessage = state.authErrorMessage.takeIf { state.activeJobErrorId == job.id },
                         onOtpChange = { value -> viewModel.updateJobOtp(job.id, value) },
                         onAdvance = { viewModel.advanceJob(job.id) },
+                        onRelease = { reason -> viewModel.releaseJob(job.id, reason) },
                     )
                 }
                 if (state.nextActiveOffset != null) item {
@@ -2201,8 +2202,25 @@ private fun ActiveJobCard(
     errorMessage: String?,
     onOtpChange: (String) -> Unit,
     onAdvance: () -> Unit,
+    onRelease: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    var releaseOpen by remember(job.id) { mutableStateOf(false) }
+    var releaseReason by remember(job.id) { mutableStateOf<String?>(null) }
+    if (releaseOpen) AlertDialog(
+        onDismissRequest = { releaseOpen = false },
+        title = { Text("Release job?") },
+        text = { Column {
+            Text("The job will return to the request pool. You cannot accept it again.")
+            listOf("UNAVAILABLE" to "Unavailable", "TRAVEL_ISSUE" to "Travel issue",
+                "SERVICE_MISMATCH" to "Service mismatch", "OTHER" to "Other").forEach { (value, label) ->
+                TextButton(onClick = { releaseReason = value }) { Text(if (releaseReason == value) "Selected: $label" else label) }
+            }
+        } },
+        confirmButton = { TextButton(onClick = { releaseReason?.let(onRelease); releaseOpen = false; releaseReason = null },
+            enabled = releaseReason != null && actionsEnabled) { Text("Release job") } },
+        dismissButton = { TextButton(onClick = { releaseOpen = false }) { Text("Keep job") } },
+    )
     PartnerCard(contentPadding = 20.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
             JobIconBubble(job.serviceName)
@@ -2260,6 +2278,9 @@ private fun ActiveJobCard(
         }
         errorMessage?.let { ErrorText(it) }
         PrimaryAction(nextJobAction(job.status), enabled = actionsEnabled, onClick = onAdvance)
+        if (job.status in setOf(JobStatus.ACCEPTED, JobStatus.ON_THE_WAY, JobStatus.ARRIVED)) {
+            TextButton(onClick = { releaseReason = null; releaseOpen = true }, enabled = actionsEnabled) { Text("Release job") }
+        }
     }
 }
 

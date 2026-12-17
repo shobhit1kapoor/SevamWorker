@@ -52,6 +52,7 @@ interface PartnerRepository {
     suspend fun updateClosure(cancel: Boolean): String? = if (cancel) "CANCELLED" else "REQUESTED"
     suspend fun acceptJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
     suspend fun rejectJob(current: SevamPartnerUiState, jobId: String): SevamPartnerUiState
+    suspend fun releaseJob(current: SevamPartnerUiState, jobId: String, reason: String): SevamPartnerUiState = current.copy(authErrorMessage = "Release unavailable.")
     suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String? = null): SevamPartnerUiState
     suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState
     suspend fun fetchSupportTickets(current: SevamPartnerUiState): List<PartnerSupportTicket>?
@@ -394,6 +395,9 @@ class MockPartnerRepository @Inject constructor() : PartnerRepository {
         return current.copy(jobRequests = current.jobRequests.filterNot { job -> job.id == jobId })
     }
 
+    override suspend fun releaseJob(current: SevamPartnerUiState, jobId: String, reason: String): SevamPartnerUiState =
+        current.copy(jobs = current.jobs.filterNot { it.id == jobId })
+
     override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
         return current.copy(
             jobs = current.jobs.map { job ->
@@ -720,6 +724,12 @@ class RemoteFirstPartnerRepository @Inject constructor(
         return refreshAfterJobAction(current)
     }
 
+    override suspend fun releaseJob(current: SevamPartnerUiState, jobId: String, reason: String): SevamPartnerUiState {
+        if (current.isDebugSession) return mockRepository.releaseJob(current, jobId, reason)
+        val result = apiClient.updateJob(jobId, "RELEASE", reason = reason)
+        return if (result.success) refreshAfterJobAction(current) else current.copy(authErrorMessage = result.errorMessage)
+    }
+
     override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.advanceJob(current, jobId, otp)
         val job = current.jobs.firstOrNull { it.id == jobId }
@@ -912,11 +922,12 @@ class PartnerApiClient @Inject constructor(
         return getJson("partner-jobs?jobId=$encoded")?.let(::PartnerJobsResponse)?.requestPage()?.first?.firstOrNull()
     }
 
-    suspend fun updateJob(jobId: String, action: String, otp: String? = null, quote: PartnerJob? = null): PartnerAuthResult {
+    suspend fun updateJob(jobId: String, action: String, otp: String? = null, quote: PartnerJob? = null, reason: String? = null): PartnerAuthResult {
         val body = JSONObject()
             .put("jobId", jobId)
             .put("action", action)
         if (otp != null) body.put("otp", otp)
+        if (reason != null) body.put("reason", reason)
         if (action == "ACCEPT" && quote?.quotePrice != null && quote.quoteBasisPoints != null) {
             body.put("quotePrice", quote.quotePrice).put("quoteBasisPoints", quote.quoteBasisPoints)
         }

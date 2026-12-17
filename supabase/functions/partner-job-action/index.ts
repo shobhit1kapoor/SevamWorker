@@ -19,7 +19,9 @@ Deno.serve(async (request) => {
       !Number.isInteger(body.quoteBasisPoints) || Number(body.quoteBasisPoints) < 0 || Number(body.quoteBasisPoints) > 10000)) {
       return error("Refresh and review the job quote before accepting.", 409);
     }
-    const result = action === "ACCEPT"
+    const result = action === "RELEASE"
+      ? await db.rpc("partner_release_job", { p_worker: worker.id, p_job: jobId, p_reason: String(body.reason ?? "") })
+      : action === "ACCEPT"
       ? await db.rpc("partner_accept_quoted_job", {
         p_worker_id: worker.id, p_job_id: jobId, p_price: body.quotePrice, p_basis_points: body.quoteBasisPoints,
       })

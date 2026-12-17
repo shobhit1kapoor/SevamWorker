@@ -301,7 +301,7 @@ together. Acceptance now requires the exact price and commission basis points
 from the displayed request. Older apps cannot accept jobs until upgraded.
 If the quote changes, refresh and review it before accepting again.
 
-After applying all migrations through `202612160057_partner_commission_admin.sql`, run
+After applying all migrations through `202612160058_worker_release.sql`, run
 `select public.partner_readiness_report();` in the trusted SQL Editor. Confirm
 all boolean fields are true, including the approved earnings policy and
 super-admin provisioning. This checks selected database objects, not the full
@@ -336,6 +336,11 @@ and Android app after the migration.
 Super admins can configure the worker share in Partner review > Worker commission.
 The percentage is stored as basis points with an audited approval reason. Changes
 apply only to new acceptances; existing agreements retain their recorded share.
+
+Migration `202612160058_worker_release.sql` enables workers to release an
+accepted, not-started job with a reason. The agreement is archived, OTPs are
+invalidated, and the worker is excluded from reclaiming it. Started jobs require
+support intervention. Deploy `partner-job-action` and the matching Android app.
 
 Apply `202612160037_strict_job_approval.sql` before deploying `partner-jobs`.
 New assignments require both `isApproved = true` and `approvalStatus = APPROVED`.

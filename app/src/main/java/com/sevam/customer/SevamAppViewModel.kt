@@ -847,6 +847,20 @@ class SevamAppViewModel @Inject constructor(
         }
     }
 
+    fun releaseJob(jobId: String, reason: String) {
+        if (reason !in setOf("UNAVAILABLE", "TRAVEL_ISSUE", "SERVICE_MISMATCH", "OTHER")) return
+        if (!beginJobAction()) return
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            val updated = repository.releaseJob(_uiState.value, jobId, reason)
+            if (generation != sessionGeneration) return@launch
+            _uiState.value = updated.copy(jobActionInProgress = false,
+                activeJobErrorId = if (updated.authErrorMessage != null) jobId else null,
+                jobOtpInputs = updated.jobOtpInputs - jobId,
+                uiMessage = if (updated.authErrorMessage == null) "Job released." else null)
+        }
+    }
+
     fun rejectJob(jobId: String) {
         if (!beginJobAction()) return
         val generation = sessionGeneration

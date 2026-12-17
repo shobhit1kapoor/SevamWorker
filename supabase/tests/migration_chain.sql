@@ -125,6 +125,7 @@ $$;
 \ir ../migrations/202612160055_partner_service_rates.sql
 \ir ../migrations/202612160056_partner_rate_audit.sql
 \ir ../migrations/202612160057_partner_commission_admin.sql
+\ir ../migrations/202612160058_worker_release.sql
 
 do $$
 begin
@@ -252,7 +253,7 @@ begin
     raise exception 'Unicode location normalization failed';
   end if;
   if (public.partner_readiness_report()->>'requiredObjectsPresent')::boolean is not true
-    or public.partner_readiness_report()->>'schemaVersion' <> '202612160057'
+    or public.partner_readiness_report()->>'schemaVersion' <> '202612160058'
     or (public.partner_readiness_report()->>'suspendedJobGuard')::boolean is not true
     or (public.partner_readiness_report()->>'customerJobTypes')::boolean is not true
     or (public.partner_readiness_report()->>'jobMetadataContract')::boolean is not true
@@ -463,6 +464,16 @@ begin
     if not exists (select 1 from public.partner_job_earnings where "jobId" = 'secondary-job') then
       raise exception 'Secondary service assignment failed';
     end if;
+    perform public.partner_release_job(worker, 'secondary-job', 'TRAVEL_ISSUE');
+    if not exists (select 1 from public.jobs where id = 'secondary-job' and status = 'PENDING' and "workerId" is null)
+      or not exists (select 1 from public.partner_worker_releases where "jobId" = 'secondary-job' and reason = 'TRAVEL_ISSUE')
+      or not exists (select 1 from public.partner_agreement_releases where "jobId" = 'secondary-job' and reason = 'REASSIGNED') then
+      raise exception 'Release did not preserve and requeue agreement';
+    end if;
+    begin
+      perform public.partner_accept_quoted_job(worker, 'secondary-job', 500, 8000);
+      raise exception 'Released job was reclaimed';
+    exception when raise_exception then if sqlerrm <> 'Worker already rejected this job' then raise; end if; end;
     raise exception 'rollback secondary fixture';
   exception when raise_exception then if sqlerrm <> 'rollback secondary fixture' then raise; end if; end;
   insert into public.jobs (id, "customerId", status, type, "serviceName", city, area, "estimatedPrice", "scheduledAt")
