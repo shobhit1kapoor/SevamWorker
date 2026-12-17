@@ -9,6 +9,7 @@ import com.sevam.customer.partner.data.PartnerJobsResponse
 import com.sevam.customer.partner.data.PartnerProfileResponse
 import com.sevam.customer.partner.data.PartnerRepository
 import com.sevam.customer.partner.data.jobActionErrorMessage
+import com.sevam.customer.partner.data.jobActionOutcomeUncertain
 import com.sevam.customer.partner.data.parsePartnerSession
 import com.sevam.customer.notifications.PartnerPushTokenRegistrar
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,18 @@ class PartnerInteractionStateTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun transportAndServerFailuresRequireJobReconciliation() {
+        assertThat(jobActionOutcomeUncertain(0)).isTrue()
+        assertThat(jobActionOutcomeUncertain(200)).isTrue()
+        assertThat(jobActionOutcomeUncertain(302)).isTrue()
+        assertThat(jobActionOutcomeUncertain(408)).isTrue()
+        assertThat(jobActionOutcomeUncertain(502)).isTrue()
+        assertThat(jobActionOutcomeUncertain(500)).isTrue()
+        assertThat(jobActionOutcomeUncertain(409)).isFalse()
+        assertThat(jobActionOutcomeUncertain(422)).isFalse()
+    }
 
     @Test
     fun jobErrorsExplainOtpAndConflictWithoutDisplayingInternalErrors() {

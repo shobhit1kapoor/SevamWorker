@@ -107,7 +107,10 @@ interface PartnerAuthTokenProvider {
 data class PartnerAuthResult(
     val success: Boolean,
     val errorMessage: String? = null,
+    val outcomeUncertain: Boolean = false,
 )
+
+internal fun jobActionOutcomeUncertain(status: Int): Boolean = status !in 400..499 || status == 408
 
 internal data class PartnerSession(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long)
 
@@ -710,7 +713,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
         val quote = current.jobRequests.firstOrNull { it.id == jobId }
         val result = apiClient.updateJob(jobId, "ACCEPT", quote = quote)
         if (!result.success) {
-            return current.copy(authErrorMessage = result.errorMessage)
+            return current.jobActionFailure(result)
         }
         return refreshAfterJobAction(current)
     }
@@ -719,7 +722,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
         if (current.isDebugSession) return mockRepository.rejectJob(current, jobId)
         val result = apiClient.updateJob(jobId, "REJECT")
         if (!result.success) {
-            return current.copy(authErrorMessage = result.errorMessage)
+            return current.jobActionFailure(result)
         }
         return refreshAfterJobAction(current)
     }
@@ -727,7 +730,7 @@ class RemoteFirstPartnerRepository @Inject constructor(
     override suspend fun releaseJob(current: SevamPartnerUiState, jobId: String, reason: String): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.releaseJob(current, jobId, reason)
         val result = apiClient.updateJob(jobId, "RELEASE", reason = reason)
-        return if (result.success) refreshAfterJobAction(current) else current.copy(authErrorMessage = result.errorMessage)
+        return if (result.success) refreshAfterJobAction(current) else current.jobActionFailure(result)
     }
 
     override suspend fun advanceJob(current: SevamPartnerUiState, jobId: String, otp: String?): SevamPartnerUiState {
@@ -742,7 +745,8 @@ class RemoteFirstPartnerRepository @Inject constructor(
         }
         val result = action?.let { apiClient.updateJob(jobId, it, otp = otp) }
         if (result?.success != true) {
-            return current.copy(authErrorMessage = result?.errorMessage ?: "This job cannot be updated in its current state. Refresh and try again.")
+            return if (result != null) current.jobActionFailure(result)
+            else current.copy(authErrorMessage = "This job cannot be updated in its current state. Refresh and try again.")
         }
         return refreshAfterJobAction(current)
     }
@@ -754,6 +758,12 @@ class RemoteFirstPartnerRepository @Inject constructor(
             authErrorMessage = "Job update was saved, but the latest jobs could not be loaded. Refresh before taking another action.",
         ) else updated
     }
+
+    private fun SevamPartnerUiState.jobActionFailure(result: PartnerAuthResult): SevamPartnerUiState =
+        if (result.outcomeUncertain) copy(
+            jobRefreshRequired = true,
+            authErrorMessage = "The job update may have been saved. Refresh jobs before trying again.",
+        ) else copy(authErrorMessage = result.errorMessage)
 
     override suspend fun createSupportTicket(current: SevamPartnerUiState, category: String, subject: String, description: String): SevamPartnerUiState {
         if (current.isDebugSession) return mockRepository.createSupportTicket(current, category, subject, description)
@@ -933,7 +943,8 @@ class PartnerApiClient @Inject constructor(
         }
         val response = requestJsonResult("POST", "partner-job-action", body)
         return if (response.body != null) PartnerAuthResult(true)
-        else PartnerAuthResult(false, jobActionErrorMessage(response.status, response.error))
+        else PartnerAuthResult(false, jobActionErrorMessage(response.status, response.error),
+            outcomeUncertain = jobActionOutcomeUncertain(response.status))
     }
 
     suspend fun getInbox(): List<PartnerNotification>? =
