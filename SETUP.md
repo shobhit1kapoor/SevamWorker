@@ -338,6 +338,11 @@ access controls before building. Configure `SUPABASE_URL` and
 release job also requires `SUPABASE_SERVICE_ROLE_KEY` for the read-only database
 readiness RPC. Restrict this environment to reviewed main-branch workflows;
 the key is privileged and must never be passed to the Android build or logs.
+The release job also needs a protected `SUPABASE_ACCESS_TOKEN` to read the
+project's Auth configuration through the management API. Use the least-privileged
+available token. The check requires Twilio, six-digit OTP, no auto-confirm,
+no test OTP and no custom SMS hook. It does not send an SMS or verify delivery.
+Use this check on staging before attempting a real phone login.
 
 Deploy `partner-provider-readiness` with JWT gateway verification disabled.
 The function requires the server-only service credential and returns only
